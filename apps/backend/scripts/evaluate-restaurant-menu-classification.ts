@@ -38,9 +38,19 @@ import { MenuClassifier } from './kakao-map/menu-classifier';
 const DEFAULT_OUTPUT = 'kakao-map/menu-classification/evaluation.jsonl';
 const DEFAULT_PRICES: TokenPrices = { input: 0.1, output: 0.4 };
 
-type EvaluationLine =
-  | { set: 'case'; caseIndex: number; record: ClassificationRecord }
-  | { set: 'sample'; record: ClassificationRecord };
+// 예시는 배열 위치가 아니라 menu_key + 입력(이름·카테고리)으로 찾는다. 예시를 추가·삭제·수정해도 이전 결과가 엉뚱한 예시와 섞이지 않는다.
+type EvaluationLine = { set: 'case' | 'sample'; record: ClassificationRecord };
+
+function sameInput(
+  record: ClassificationRecord,
+  target: ClassificationTarget,
+): boolean {
+  return (
+    record.menuKey === target.key &&
+    record.sampleName === target.sampleName &&
+    record.restaurantCategory === target.restaurantCategory
+  );
+}
 
 function numberArg(name: string, fallback: number, min: number, max: number) {
   const raw = arg(name);
@@ -130,12 +140,24 @@ async function main(): Promise<void> {
   }
 
   const existing = await readLines(outputPath);
+  // 같은 예시·표본은 나중 ok 레코드를 쓴다(ok가 없으면 마지막 실패).
+  const latestCase = new Map<string, ClassificationRecord>();
+  const latestSample = new Map<string, ClassificationRecord>();
+  const remember = (line: EvaluationLine) => {
+    const latest = line.set === 'case' ? latestCase : latestSample;
+    const current = latest.get(line.record.menuKey);
+    if (line.record.status === 'ok' || current?.status !== 'ok') {
+      latest.set(line.record.menuKey, line.record);
+    }
+  };
+  existing.forEach(remember);
   const doneCases = new Set(
-    existing.flatMap((line) =>
-      line.set === 'case' && line.record.status === 'ok'
-        ? [line.caseIndex]
-        : [],
-    ),
+    caseTargets
+      .filter((target) => {
+        const record = latestCase.get(target.key);
+        return record?.status === 'ok' && sameInput(record, target);
+      })
+      .map((target) => target.key),
   );
   const doneSamples = new Set(
     existing.flatMap((line) =>
@@ -144,11 +166,9 @@ async function main(): Promise<void> {
         : [],
     ),
   );
-  const caseIndexByKey = new Map(
-    caseTargets.map((target, index) => [target.key, index]),
-  );
+  const caseKeySet = new Set(caseTargets.map((target) => target.key));
   const pending = [
-    ...caseTargets.filter((_, index) => !doneCases.has(index)),
+    ...caseTargets.filter((target) => !doneCases.has(target.key)),
     ...sampleTargets.filter((target) => !doneSamples.has(target.key)),
   ];
   console.log('[MENU_CLASS_EVALUATE] input', {
@@ -183,13 +203,12 @@ async function main(): Promise<void> {
       retryBaseDelayMs: 2_000,
       timeoutMs,
       onRecord: (record) => {
-        const caseIndex = caseIndexByKey.get(record.menuKey);
-        const line: EvaluationLine =
-          caseIndex != null
-            ? { set: 'case', caseIndex, record }
-            : { set: 'sample', record };
+        const line: EvaluationLine = {
+          set: caseKeySet.has(record.menuKey) ? 'case' : 'sample',
+          record,
+        };
         appendFileSync(outputPath, `${JSON.stringify(line)}\n`, 'utf8');
-        existing.push(line);
+        remember(line);
       },
     });
     const stats = await classifier.run(pending);
@@ -208,30 +227,21 @@ async function main(): Promise<void> {
     }
   }
 
-  // 같은 예시·표본은 나중 ok 레코드를 쓴다.
-  const latestCase = new Map<number, ClassificationRecord>();
-  const latestSample = new Map<string, ClassificationRecord>();
-  for (const line of existing) {
-    if (line.set === 'case') {
-      if (line.record.status === 'ok' || !latestCase.has(line.caseIndex)) {
-        latestCase.set(line.caseIndex, line.record);
-      }
-    } else if (
-      line.record.status === 'ok' ||
-      !latestSample.has(line.record.menuKey)
-    ) {
-      latestSample.set(line.record.menuKey, line.record);
-    }
-  }
-  const caseRows = [...latestCase.entries()]
-    .filter(([index]) => index < CLASSIFICATION_EVALUATION_CASES.length)
-    .map(([index, record]) => ({
-      testCase: CLASSIFICATION_EVALUATION_CASES[
-        index
-      ] as ClassificationEvaluationCase,
-      record,
-    }));
-  const records = [...latestCase.values(), ...latestSample.values()];
+  // 지금 예시 목록에 있고 입력이 같은 결과만 채점한다. 표본도 이번에 뽑은 것만 요약한다.
+  const caseRows = CLASSIFICATION_EVALUATION_CASES.flatMap(
+    (testCase, index) => {
+      const record = latestCase.get(caseTargets[index].key);
+      return record && sameInput(record, caseTargets[index])
+        ? [{ testCase: testCase as ClassificationEvaluationCase, record }]
+        : [];
+    },
+  );
+  const sampleRecords = (
+    sampleTargets.length > 0
+      ? sampleTargets.map((target) => latestSample.get(target.key))
+      : [...latestSample.values()]
+  ).filter((record): record is ClassificationRecord => record != null);
+  const records = [...caseRows.map((row) => row.record), ...sampleRecords];
   const tokens = records.reduce(
     (sum, record) => ({
       input: sum.input + record.inputTokens,
@@ -242,7 +252,7 @@ async function main(): Promise<void> {
   const summary = {
     model,
     cases: summarizeClassificationEvaluation(caseRows),
-    samples: [...latestSample.values()].map((record) => ({
+    samples: sampleRecords.map((record) => ({
       sampleName: record.sampleName,
       restaurantCategory: record.restaurantCategory,
       side: record.side,

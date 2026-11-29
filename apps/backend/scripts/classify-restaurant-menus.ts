@@ -30,9 +30,9 @@ import { MenuClassifier } from './kakao-map/menu-classifier';
 
 // 식당 메뉴 분류·AI 태그(#52)를 JSONL로 쓴다. DB에는 쓰지 않는다(적재는 restaurant:menu-class:import).
 //   대상: 카카오 구 폴더의 개인 식당 메뉴(#41 정규화 이름 + 양 표기 등급 + 식당 쪽 단위) + 브랜드 메뉴(--brand-menus)
-//   순서: 브랜드 메뉴 → 개인 식당 키(매장 수 많은 순). --limit은 이 순서의 앞에서 자른다.
+//   순서: 브랜드 메뉴 → 개인 식당 키(매장 수 많은 순). --limit은 이 순서의 앞에서 자르는 누적 상한이다(끝난 키를 빼기 전).
 //   재시작: 결과 파일에 status ok로 있는 키는 건너뛴다. 추가 수집분은 같은 명령에 새 폴더를 넣어 다시 실행한다.
-//   중지: Gemini가 429·402(·401·403)를 주면 새 요청을 멈추고 종료 코드 2로 끝난다.
+//   중지: Gemini가 429·402(·401·403, API 키 오류·결제 미설정 400)를 주면 새 요청을 멈추고 종료 코드 2로 끝난다.
 
 const DEFAULT_OUTPUT = 'kakao-map/menu-classification/classifications.jsonl';
 // Standard 가격(2026-10-18 gemini-2.5-flash-lite, 1M 토큰당 USD). 실행 전 현재 단가를 다시 확인한다.

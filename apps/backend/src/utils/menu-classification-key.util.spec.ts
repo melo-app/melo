@@ -27,6 +27,15 @@ describe('menuPortionOf', () => {
     ['대패삼겹살', 'regular'],
     ['12인치 피자', 'regular'],
     ['특수부위', 'regular'],
+    ['짜장면(특대)', 'large'],
+    ['족발(대자)', 'large'],
+    ['피자(XL)', 'large'],
+    ['짬뽕(大)', 'large'],
+    ['짜장면 곱배기', 'large'],
+    ['보쌈(1~2인)', 'regular'],
+    ['보쌈 1 ~ 2인', 'regular'],
+    ['L.A갈비', 'regular'],
+    ['L.A 갈비', 'regular'],
   ])('%s → %s', (name, portion) => {
     expect(menuPortionOf(name)).toBe(portion);
   });

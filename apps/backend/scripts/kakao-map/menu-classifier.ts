@@ -2,7 +2,7 @@
 // GeminiClient 뒤에 있으므로 테스트는 FakeGeminiClient로 응답·오류·타임아웃을 주입한다.
 //
 // 즉시 중지(#41에서 402 크레딧 소진·429 월 지출 한도를 재시도하며 실패를 쌓은 일을 막는다):
-//   HTTP 429·402(그리고 다시 보내도 소용없는 401·403)를 받으면 새 묶음을 시작하지 않고 멈춘다.
+//   HTTP 429·402와, 다시 보내도 소용없는 401·403·400(API 키 오류·결제 미설정)을 받으면 새 묶음을 시작하지 않고 멈춘다.
 //   멈춘 묶음의 메뉴는 결과를 쓰지 않으므로 같은 명령을 다시 실행하면 이어서 처리한다.
 import type {
   GeminiClient,
@@ -24,6 +24,35 @@ import {
 export const STOP_HTTP_STATUSES: ReadonlySet<number> = new Set([
   401, 402, 403, 429,
 ]);
+
+/**
+ * 실행 전체를 멈출 오류면 그 HTTP 상태를 돌려준다.
+ * 400은 프롬프트 문제일 수도 있어 기본은 재시도 대상이다. 다만 Gemini가 잘못된 API 키(INVALID_ARGUMENT + API_KEY_INVALID)와
+ * 결제 미설정(FAILED_PRECONDITION)도 400으로 돌려주므로, 이 둘은 멈춘다.
+ */
+export function stopStatusOf(error: unknown): number | null {
+  const status = httpStatusOf(error);
+  if (status == null) return null;
+  if (STOP_HTTP_STATUSES.has(status)) return status;
+  if (status !== 400) return null;
+  const body = (
+    error as {
+      response?: {
+        data?: {
+          error?: { status?: unknown; message?: unknown; details?: unknown };
+        };
+      };
+    }
+  ).response?.data?.error;
+  if (body?.status === 'FAILED_PRECONDITION') return status;
+  const reasons = Array.isArray(body?.details)
+    ? body.details.map((detail) => (detail as { reason?: unknown })?.reason)
+    : [];
+  if (reasons.includes('API_KEY_INVALID')) return status;
+  return typeof body?.message === 'string' && /api key/i.test(body.message)
+    ? status
+    : null;
+}
 
 export interface ClassifierOptions {
   client: GeminiClient;
@@ -268,8 +297,8 @@ export class MenuClassifier {
           },
         });
       } catch (error) {
-        const status = httpStatusOf(attemptError) ?? httpStatusOf(error);
-        if (status != null && STOP_HTTP_STATUSES.has(status)) {
+        const status = stopStatusOf(attemptError) ?? stopStatusOf(error);
+        if (status != null) {
           this.stop(status, attemptError ?? error);
           return { kind: 'stopped' };
         }

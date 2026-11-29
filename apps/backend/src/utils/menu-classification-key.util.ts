@@ -25,9 +25,10 @@ const NOT_AFTER_WORD = `(?<!${WORD_CHAR})`;
 const NOT_BEFORE_WORD = `(?!${WORD_CHAR})`;
 
 // 다인분: 2인 이상(2인분·3인·2인세트·2인이상·2~3인), 패밀리, 파티(팩).
+// 숫자 앞이 숫자·`~`·`-`·`.`이면 범위·소수의 뒷부분이라 보지 않는다(`1~2인`은 다인분이 아님).
 const MULTI_PORTION_PATTERN = new RegExp(
   [
-    `(?:[2-9]|[1-9]\\d)\\s*(?:인분|인용|인)(?:\\s*(?:이상|세트|set))?${NOT_BEFORE_WORD}`,
+    `(?<![\\p{N}.~-]\\s*)(?:[2-9]|[1-9]\\d)\\s*(?:인분|인용|인)(?:\\s*(?:이상|세트|set))?${NOT_BEFORE_WORD}`,
     `[2-9]\\s*[~-]\\s*\\d+\\s*인`,
     '패밀리',
     'family',
@@ -36,15 +37,18 @@ const MULTI_PORTION_PATTERN = new RegExp(
   ].join('|'),
   'iu',
 );
-// 큰 양: 단독 대·특·L, 라지·점보·곱빼기·대용량. 소·중·S·M·R은 보통으로 본다.
+// 큰 양: 단독 대·특·특대·대자·大·L·XL, 라지·점보·곱빼기(곱배기)·대용량. 소·중·S·M·R은 보통으로 본다.
+// #41 정규화가 괄호 안 표기((특대)·(대자)·(XL) 등)를 지우므로 여기서 빠짐없이 잡아야 키가 나뉜다.
+// `L.A갈비`처럼 점이 이어지는 L은 크기 표기가 아니다.
 const LARGE_PORTION_PATTERN = new RegExp(
   [
-    `${NOT_AFTER_WORD}(?:대|특|l)${NOT_BEFORE_WORD}`,
+    `${NOT_AFTER_WORD}(?:특대|대자|대|특|大|xl|l(?![.&]))${NOT_BEFORE_WORD}`,
     '라지',
     'large',
     '점보',
     'jumbo',
     '곱빼기',
+    '곱배기',
     '대용량',
   ].join('|'),
   'iu',

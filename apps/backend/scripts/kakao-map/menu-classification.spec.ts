@@ -105,6 +105,41 @@ describe('brand menus', () => {
     expect(targets.every((target) => target.scope === 'brand')).toBe(true);
   });
 
+  it('uses the first non-empty brand category for every menu of the brand', () => {
+    const targets = collectBrandClassificationTargets([
+      {
+        brand: '빽다방',
+        brandCategory: null,
+        menuName: '아메리카노',
+        menuCategory: '커피',
+      },
+      {
+        brand: '빽다방',
+        brandCategory: '카페',
+        menuName: '라떼',
+        menuCategory: '커피',
+      },
+      {
+        brand: '빽다방',
+        brandCategory: '베이커리',
+        menuName: '스콘',
+        menuCategory: null,
+      },
+    ]);
+
+    expect(
+      targets.map((target) => [
+        target.menuName,
+        target.restaurantCategory,
+        target.side,
+      ]),
+    ).toEqual([
+      ['라떼', '카페', 'cafe'],
+      ['스콘', '카페', 'cafe'],
+      ['아메리카노', '카페', 'cafe'],
+    ]);
+  });
+
   it('fails clearly when a column is missing', () => {
     expect(() => parseBrandMenuRows([['메뉴', '브랜드']])).toThrow(
       '브랜드 카테고리, 메뉴 카테고리',

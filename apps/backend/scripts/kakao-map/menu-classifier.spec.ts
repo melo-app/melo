@@ -218,6 +218,49 @@ describe('MenuClassifier', () => {
     },
   );
 
+  it.each([
+    [
+      'invalid API key',
+      {
+        status: 'INVALID_ARGUMENT',
+        message: 'API key not valid. Please pass a valid API key.',
+        details: [{ reason: 'API_KEY_INVALID' }],
+      },
+    ],
+    [
+      'billing not enabled',
+      {
+        status: 'FAILED_PRECONDITION',
+        message: 'User location is not supported',
+      },
+    ],
+  ])('stops on HTTP 400 for %s', async (_, body) => {
+    const client = new FakeGeminiClient().failWith(
+      Object.assign(new Error('Request failed with status code 400'), {
+        response: { status: 400, data: { error: body } },
+      }),
+    );
+    const { classifier, records } = createClassifier(client);
+
+    const stats = await classifier.run(kakaoTargets(['제육덮밥']));
+
+    expect(client.requests).toHaveLength(1);
+    expect(stats.stopped?.status).toBe(400);
+    expect(records).toEqual([]);
+  });
+
+  it('retries other HTTP 400 errors as ordinary failures', async () => {
+    const client = new FakeGeminiClient()
+      .failWith(httpError(400, 'Request contains an invalid argument.'))
+      .respondJson([item('1')]);
+    const { classifier, records } = createClassifier(client);
+
+    const stats = await classifier.run(kakaoTargets(['제육덮밥']));
+
+    expect(stats.stopped).toBeNull();
+    expect(records[0]).toMatchObject({ status: 'ok' });
+  });
+
   it('reads the HTTP status passed to onAttemptError (HttpGeminiClient wraps it)', async () => {
     const client = new FakeGeminiClient();
     jest

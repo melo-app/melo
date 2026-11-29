@@ -206,15 +206,29 @@ export interface BrandMenuInput {
   menuCategory: string | null;
 }
 
-/** 브랜드 메뉴를 (브랜드, 메뉴명, 메뉴 카테고리) 키로 중복 제거한다. 브랜드·메뉴명 순으로 정렬한다. */
+/**
+ * 브랜드 메뉴를 (브랜드, 메뉴명, 메뉴 카테고리) 키로 중복 제거한다. 브랜드·메뉴명 순으로 정렬한다.
+ * 브랜드 카테고리(식당 쪽 판단)는 restaurant:import처럼 브랜드마다 처음 나온 비어 있지 않은 값을 모든 메뉴에 쓴다.
+ * 브랜드 키에는 식당 쪽이 없으므로, 행마다 다르게 정하면 #53이 DB의 restaurant.category와 다른 쪽으로 볼 수 있다.
+ */
 export function collectBrandClassificationTargets(
   menus: Iterable<BrandMenuInput>,
 ): ClassificationTarget[] {
+  const brandKeyOf = (menu: BrandMenuInput) =>
+    (menu.brandKey ?? '').trim() || normalizeBrandName(menu.brand);
+  const rows = [...menus];
+  const categoryByBrand = new Map<string, string>();
+  for (const menu of rows) {
+    const category = (menu.brandCategory ?? '').trim();
+    const brandKey = brandKeyOf(menu);
+    if (category && brandKey && !categoryByBrand.has(brandKey)) {
+      categoryByBrand.set(brandKey, category);
+    }
+  }
   const targets = new Map<string, ClassificationTarget>();
-  for (const menu of menus) {
+  for (const menu of rows) {
     const menuName = (menu.menuName ?? '').trim();
-    const brandKey =
-      (menu.brandKey ?? '').trim() || normalizeBrandName(menu.brand);
+    const brandKey = brandKeyOf(menu);
     if (!menuName || !brandKey) continue;
     const menuCategory = (menu.menuCategory ?? '').trim() || null;
     const key = brandMenuClassificationKey({
@@ -227,7 +241,7 @@ export function collectBrandClassificationTargets(
       existing.rowCount += 1;
       continue;
     }
-    const brandCategory = (menu.brandCategory ?? '').trim() || null;
+    const brandCategory = categoryByBrand.get(brandKey) ?? null;
     targets.set(key, {
       key,
       scope: 'brand',
