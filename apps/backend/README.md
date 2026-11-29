@@ -260,6 +260,26 @@ $ npm run restaurant:menu-nutrition:import -- kakao-map/nutrition-estimate/estim
 $ npm run restaurant:menu-nutrition:import -- kakao-map/nutrition-estimate/estimates.jsonl
 ```
 
+## Restaurant menu classification · AI tags
+
+식당 BEST 5를 계산으로 고르기 위한 메뉴 분류(식사·음료·옵션·비음식 등)와 AI 태그(단백질 중심·구성 균형·가벼움 1~5점)를
+메뉴마다 Gemini로 한 번 매겨 `restaurant_menu_classification`에 적재한다(#52). 영양성분 숫자는 보지 않는다.
+개인 식당은 #41 정규화 메뉴명 + 양 표기 등급 + 식당 쪽(카페/식사), 브랜드는 브랜드 + 메뉴명 + 메뉴 카테고리 단위다.
+아직 API에서 쓰지 않는다(순위 계산은 #53). 방식·옵션·비용은 `docs/kakao-menu-classification.md`. Gemini 호출·적재는 허락받은 뒤에만 실행한다.
+
+```bash
+# 대상 수·예상 토큰·비용만 확인 (호출·DB 쓰기 없음). 지역 폴더만 넘긴다(trial*/ 제외). 브랜드 메뉴는 CSV 또는 --brand-menus=db(읽기 전용)
+$ npm run restaurant:menu-class:classify -- kakao-map/{서울,경기,인천,부산,대구,광주,대전,울산,세종}/*/ --brand-menus=brand-nutrition/all-menus.csv --brands-file=kakao-map/prod-brand-names.txt --dry-run
+
+# 시범 평가 / 분류 (Gemini 호출, 결과는 kakao-map/menu-classification/*.jsonl, 429·402면 즉시 멈추고 종료 코드 2)
+$ npm run restaurant:menu-class:evaluate -- kakao-map/{서울,경기,인천,부산,대구,광주,대전,울산,세종}/*/ --brands-file=kakao-map/prod-brand-names.txt --sample=200
+$ npm run restaurant:menu-class:classify -- kakao-map/{서울,경기,인천,부산,대구,광주,대전,울산,세종}/*/ --brand-menus=db --brands-file=kakao-map/prod-brand-names.txt
+
+# 적재 계획 확인 → 적재 (restaurant_menu_classification 마이그레이션 후)
+$ npm run restaurant:menu-class:import -- kakao-map/menu-classification/classifications.jsonl --validate-only
+$ npm run restaurant:menu-class:import -- kakao-map/menu-classification/classifications.jsonl
+```
+
 ## Naver map menu crawl (internal analysis)
 
 네이버 지도에서 송파구 식당 메뉴명·가격·사진 URL을 수집하는 내부 분석용 스크립트다.
