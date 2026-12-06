@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 
-// chat.service.spec.ts에서 사용자 기록 조회를 직접 검사하던 테스트 6건을 provider로 옮겼다(#48). 입력·기대값은 그대로다.
+// 앞의 6건은 chat.service.spec.ts에서 사용자 기록 조회를 직접 검사하던 테스트를 provider로 옮긴 것이다(#48). 입력·기대값은 그대로다.
+// 마지막 'requires a saved user profile'은 이번에 새로 더했다.
 // 저장소는 테스트마다 필요한 메서드만 가진 객체를 필드에 넣는다(DB 없음).
 const createReader = (): any =>
   new ChatUserRecordReader(

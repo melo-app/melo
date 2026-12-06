@@ -9,6 +9,11 @@ import { GeminiClient } from '../gemini/gemini-client';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FileStorage } from '../storage/file-storage';
 import { FakeFileStorage } from '../storage/fake-file-storage';
+import { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
+import { MealEntity } from '../home/entity/meal.entity';
+import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
+import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
+import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
 // ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
@@ -20,7 +25,12 @@ describe('ChatModule', () => {
     const moduleRef = await Test.createTestingModule({ imports: [ChatModule] })
       .useMocker((token) =>
         token === DataSource
-          ? { getRepository: () => ({}), options: {}, entityMetadatas: [] }
+          ? {
+              // 저장소마다 어느 엔티티로 만들었는지 표식을 남긴다(forFeature 누락을 잡기 위해).
+              getRepository: (entity: unknown) => ({ entity }),
+              options: {},
+              entityMetadatas: [],
+            }
           : {},
       )
       .overrideProvider(GeminiClient)
@@ -62,14 +72,11 @@ describe('ChatModule', () => {
 
     expect(reader).toBeInstanceOf(ChatUserRecordReader);
     expect(service.chatUserRecordReader).toBe(reader);
-    for (const repository of [
-      'userInfoRepository',
-      'mealRepository',
-      'workoutRecordRepository',
-      'weightStepsRepository',
-      'waterIntakeRepository',
-    ]) {
-      expect(reader[repository]).toBeDefined();
-    }
+    // ChatModule의 TypeOrmModule.forFeature에서 엔티티가 빠지면 그 자리는 useMocker의 {}가 되어 entity가 없다.
+    expect(reader.userInfoRepository.entity).toBe(UserInfoEntity);
+    expect(reader.mealRepository.entity).toBe(MealEntity);
+    expect(reader.workoutRecordRepository.entity).toBe(WorkoutRecordEntity);
+    expect(reader.weightStepsRepository.entity).toBe(WeightStepsEntity);
+    expect(reader.waterIntakeRepository.entity).toBe(WaterIntakeEntity);
   });
 });

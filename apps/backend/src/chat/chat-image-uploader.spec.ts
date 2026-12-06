@@ -2,7 +2,8 @@ import { ChatImageUploader } from './chat-image-uploader';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { runWithRequestAbortSignal } from '../utils/request-abort.util';
 
-// chat-external-clients.spec.ts의 "ChatService with FileStorage" 테스트를 provider로 옮겼다(#48). 입력·기대값은 그대로다.
+// 앞의 3건은 chat-external-clients.spec.ts의 "ChatService with FileStorage" 테스트를 provider로 옮긴 것이다(#48). 입력·기대값은 그대로다.
+// 마지막 'skips the failed image upload when the request was cancelled'는 이번에 새로 더했다.
 const user = { id: 7 } as any;
 const file = { buffer: Buffer.from('image'), mimetype: 'image/jpeg' } as any;
 
