@@ -71,7 +71,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **훅.** `.claude/settings.json`의 PreToolUse 훅(`.claude/hooks/guard.py`)이 생성 파일 편집, main 커밋과 main으로의 push, 인증서·서명 키를 여는 셸 명령을 exit 2로 막는다. 훅이 실패하거나 시간을 넘겨도 막는다(`onFailure: "block"`). 규칙을 바꾸면 `.claude/hooks/test_guard.py`도 고친다(`make hooks-test`, `make check`·CI에 포함).
 - **연쇄 수정은 문서로.** 하나를 바꾸면 여러 곳을 함께 고쳐야 하는 경우 그 목록을 해당 폴더 `CLAUDE.md`에 "X를 바꾸면 Y도" 형식으로 적는다(앱별은 `apps/*/CLAUDE.md`, 루트 파일은 아래 "X를 바꾸면 Y도").
 - **병렬 작업.** 이슈 번호로 로컬 포트·DB 이름을 자동 분리한다(브랜치 `#N` → API `13000+N`, 웹 `15000+N`, Metro `18000+N`, DB `melo_dev_N`. `make dev-env`로 확인). 공유 컨테이너는 메인 체크아웃에서만 띄운다. 프로세스는 이름(`pkill`)이 아니라 직접 띄운 PID로만 끈다. 병렬 PR이 충돌하면 나중에 머지되는 쪽이 rebase하고 검사를 다시 돌린다.
-- **배포.** 지금은 기존 저장소에서 나간다(맨 위 참고). 전환 후 백엔드: `apps/backend/**`가 바뀐 `main` push만 EC2로(루트 `deploy.yml`, #4). 서버에서는 설치·빌드하지 않고 CI가 만든 결과물을 받는다. DB 마이그레이션은 배포에 넣지 않는다. 웹: Vercel. 앱: EAS(빌드·제출·OTA 업데이트).
+- **배포.** 지금은 기존 저장소에서 나간다(맨 위 참고). 전환 후 백엔드: `apps/backend/**` 등 백엔드 관련 경로가 바뀐 `main` push만 EC2로(루트 `deploy.yml`). 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돌고, 켜는 일은 전환 단계에서 사용자가 한다. 서버에서는 설치·빌드하지 않고 CI가 만든 tar(dist + 백엔드 운영 의존성)를 받는다. DB 마이그레이션은 배포에 넣지 않는다. 절차·서버 구조는 `apps/backend/docs/deployment.md`. 웹: Vercel. 앱: EAS(빌드·제출·OTA 업데이트).
 
 ## X를 바꾸면 Y도 (루트 파일)
 
