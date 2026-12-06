@@ -2,12 +2,19 @@ import { API_ERROR_MESSAGE, resolveApiErrorMessage } from "@/shared/api/apiError
 import { isNativeApp, requestToApp } from "@/shared/api/bridge/nativeBridge";
 import { isRequestAbortError } from "@/shared/api/requestCancellation";
 import { captureScreenRequestScope } from "@/shared/api/screenRequests";
+import type {
+  ApiEndpointData,
+  ApiEndpointRequest,
+  ApiHttpMethod,
+  ApiPath,
+} from "@/shared/api/types/apiEndpoint.types";
 import {
   type ApiFailResponse,
   type ApiResponse,
   isApiSuccess,
 } from "@/shared/api/types/apiResponse.types";
 
+// 런타임에 앱 브리지·fetch로 보내는 요청 모양. 호출부는 생성 타입으로 검사하는 ApiEndpointRequest를 쓴다
 export type RequestOptions = {
   endpoint: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -123,7 +130,14 @@ async function parseApiResponse<T>(response: Response): Promise<ApiResponse<T>> 
   }
 }
 
-export async function appApi<T>(options: RequestOptions): Promise<ApiResponse<T>> {
+// ApiEndpointRequest(조건부 타입을 섞은 교집합)를 런타임 모양으로 넓힌다. 보내는 값은 그대로다
+function toRequestOptions<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
+): RequestOptions {
+  return options as RequestOptions;
+}
+
+async function requestAppApi(options: RequestOptions): Promise<ApiResponse<unknown>> {
   const screen = captureScreenRequestScope();
   if (!isNativeApp()) {
     return {
@@ -135,7 +149,7 @@ export async function appApi<T>(options: RequestOptions): Promise<ApiResponse<T>
 
   const { timeoutMs, ...payload } = options;
   try {
-    const response = await requestToApp<ApiResponse<T>>(payload, { timeoutMs });
+    const response = await requestToApp<ApiResponse<unknown>>(payload, { timeoutMs });
     screen.assertActive();
     return response;
   } catch (error) {
@@ -147,10 +161,10 @@ export async function appApi<T>(options: RequestOptions): Promise<ApiResponse<T>
   }
 }
 
-export async function webApi<T>(
+async function requestWebApi(
   options: RequestOptions,
   webOptions?: WebRequestOptions,
-): Promise<ApiResponse<T>> {
+): Promise<ApiResponse<unknown>> {
   const { endpoint, method, body, params, timeoutMs } = options;
   const url = new URL(`${API_BASE_URL}${endpoint}`);
   const bearerToken = webOptions?.bearerToken;
@@ -183,7 +197,7 @@ export async function webApi<T>(
       signal: abortController?.signal,
     });
 
-    return await parseApiResponse<T>(response);
+    return await parseApiResponse<unknown>(response);
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
       return {
@@ -270,30 +284,50 @@ function resolveApiData<T>(response: ApiResponse<T>): T {
   return response.data;
 }
 
-export async function appApiData<T>(options: RequestOptions): Promise<T> {
-  const response = await appApi<T>(options);
+// 아래 공개 함수의 응답 타입은 생성 타입(문서)을 믿는다. 런타임 검증은 하지 않는다
+export function appApi<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
+): Promise<ApiResponse<ApiEndpointData<P, M>>> {
+  return requestAppApi(toRequestOptions(options)) as Promise<
+    ApiResponse<ApiEndpointData<P, M>>
+  >;
+}
+
+export function webApi<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
+  webOptions?: WebRequestOptions,
+): Promise<ApiResponse<ApiEndpointData<P, M>>> {
+  return requestWebApi(toRequestOptions(options), webOptions) as Promise<
+    ApiResponse<ApiEndpointData<P, M>>
+  >;
+}
+
+export async function appApiData<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
+): Promise<ApiEndpointData<P, M>> {
+  const response = await appApi(options);
   return resolveApiData(response);
 }
 
-export async function webApiData<T>(
-  options: RequestOptions,
+export async function webApiData<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
   webOptions?: WebRequestOptions,
-): Promise<T> {
-  const response = await webApi<T>(options, webOptions);
+): Promise<ApiEndpointData<P, M>> {
+  const response = await webApi(options, webOptions);
   return resolveApiData(response);
 }
 
-export function platformApi<T>(
-  options: RequestOptions,
+export function platformApi<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
   webOptions?: WebRequestOptions,
-): Promise<ApiResponse<T>> {
-  return isNativeApp() ? appApi<T>(options) : webApi<T>(options, webOptions);
+): Promise<ApiResponse<ApiEndpointData<P, M>>> {
+  return isNativeApp() ? appApi(options) : webApi(options, webOptions);
 }
 
-export async function platformApiData<T>(
-  options: RequestOptions,
+export async function platformApiData<P extends ApiPath, M extends ApiHttpMethod<P>>(
+  options: ApiEndpointRequest<P, M>,
   webOptions?: WebRequestOptions,
-): Promise<T> {
-  const response = await platformApi<T>(options, webOptions);
+): Promise<ApiEndpointData<P, M>> {
+  const response = await platformApi(options, webOptions);
   return resolveApiData(response);
 }

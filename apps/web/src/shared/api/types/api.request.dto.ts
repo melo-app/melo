@@ -92,7 +92,8 @@ export interface UpsertWorkoutRecordRequestDto {
   workout_duration: number;
   burned_calories: number;
   workout_type: "cardio" | "weight";
-  intensity?: 0 | 1 | 2;
+  // 서버 응답 기록의 intensity는 null일 수 있고(생성 타입 number | null) 화면이 그 값을 그대로 다시 보낸다
+  intensity?: 0 | 1 | 2 | null;
   set_list?: WorkoutSetRequestDto[];
 }
 
