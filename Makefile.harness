@@ -70,18 +70,21 @@ endif
 # gh 일부 버전(예: Ubuntu 패키지 2.45.0)은 `gh issue view N --comments`·`gh pr view N`이 classic Projects 지원 종료 오류
 # (`projectCards`)로 실패한다. 필드를 --json으로 지정하면 그 필드를 조회하지 않아 버전과 상관없이 동작한다.
 # --jq는 gh에 들어 있는 jq라 따로 설치하지 않는다. 레시피 줄 안의 #은 주석이 아니라 셸로 그대로 넘어간다.
-_harness_require_n = @echo '$(N)' | grep -qxE '[1-9][0-9]*' || { echo "$@: 번호를 N=<번호>로 지정하세요(받은 값: '$(N)')" >&2; exit 1; }
+# N은 셸에 넘기기 전에 make 함수로만 검사한다(따옴표가 든 값이 셸 명령으로 실행되지 않게). 한 단어, 앞자리 0 없음, 숫자만.
+_harness_strip_digits = $(subst 0,,$(subst 1,,$(subst 2,,$(subst 3,,$(subst 4,,$(subst 5,,$(subst 6,,$(subst 7,,$(subst 8,,$(subst 9,,$(1)))))))))))
+_harness_n_ok = $(and $(filter 1,$(words $(N))),$(filter-out 0%,$(N)),$(if $(call _harness_strip_digits,$(N)),,yes))
+_harness_require_n = @$(if $(_harness_n_ok),,$(error $@: 번호를 N=<번호>로 지정하세요(받은 값: '$(N)')))
 
 .PHONY: issue-read pr-read
 issue-read: ## 이슈 본문+댓글 읽기(N=번호)
 	$(_harness_require_n)
 	@gh issue view '$(N)' --json title,state,url,body,comments --jq '"# \(.title) [\(.state)]\n\(.url)\n\n\(.body)", (.comments[] | "\n---- \(.author.login) \(.createdAt)\n\(.body)")'
 
-# 대화 댓글과 리뷰(본문이 있거나 승인·변경 요청인 것)를 시간순으로, 이어서 코드 줄 댓글(path:line)을 보여 준다.
+# 대화 댓글과 리뷰(제출된 것 중 본문이 있거나 승인·변경 요청인 것)를 시간순으로, 이어서 코드 줄 댓글(path:line)을 보여 준다.
 pr-read: ## PR 본문+댓글+리뷰+코드 댓글 읽기(N=번호)
 	$(_harness_require_n)
-	@gh pr view '$(N)' --json title,state,headRefName,url,body,comments,reviews --jq '"# \(.title) [\(.state)] \(.headRefName)\n\(.url)\n\n\(.body)", ([.comments[] | {a: .author.login, t: .createdAt, s: "", b: .body}] + [.reviews[] | select(.body != "" or .state != "COMMENTED") | {a: .author.login, t: .submittedAt, s: " 리뷰 \(.state)", b: .body}] | sort_by(.t)[] | "\n---- \(.a) \(.t)\(.s)\n\(.b)")'
-	@gh api 'repos/{owner}/{repo}/pulls/$(N)/comments' --paginate --jq '.[] | "\n---- \(.user.login) \(.created_at) 코드 댓글 \(.path):\(.line // .original_line)\n\(.body)"'
+	@gh pr view '$(N)' --json title,state,headRefName,url,body,comments,reviews --jq '"# \(.title) [\(.state)] \(.headRefName)\n\(.url)\n\n\(.body)", ([.comments[] | {a: .author.login, t: .createdAt, s: "", b: .body}] + [.reviews[] | select(.state != "PENDING" and (.body != "" or .state != "COMMENTED")) | {a: .author.login, t: .submittedAt, s: " 리뷰 \(.state)", b: .body}] | sort_by(.t)[] | "\n---- \(.a) \(.t)\(.s)\n\(.b)")'
+	@gh api 'repos/{owner}/{repo}/pulls/$(N)/comments' --paginate --jq '.[] | "\n---- \(.user.login) \(.created_at) 코드 댓글 \(.path):\(.line // .original_line // "파일")\n\(.body)"'
 
 .PHONY: dev-env dev-ports
 dev-env: ## 이 worktree의 이슈 번호·포트·DB 이름 출력(비밀값 아님)

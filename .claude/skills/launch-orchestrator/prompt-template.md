@@ -5,7 +5,7 @@
 역할과 규칙:
 1. 메인 체크아웃의 파일은 고치지 않는다. 허용: `git fetch`, `git pull --ff-only`(main), `gh`, `orca`, 이슈별 자원 정리 명령. 코드·문서 작업은 전부 작업자가 한다.
 2. 작업자는 `orca orchestration run-create` 후 `worker-start --worktree new-top-level --repo name:melo --name '<타입>/#N-<설명>' --base-branch main --agent claude --keep-open`으로 하나씩(run_in_background) 띄운다. 동시 작업자는 2개 이하. 순서와 선행 조건은 #<PLAN> 본문을 따른다.
-3. 작업자 지시문(spec)은 `worker-spec` 스킬의 템플릿으로 쓴다(`.claude/skills/worker-spec/SKILL.md`). 핵심 규칙: "설계 결정은 이 작업자 채팅에서 사용자에게 직접 묻고, 정해지면 이슈에 '## 결정' 댓글로 남긴다. 오케스트레이터에게는 완료(worker_done)와 진행이 막힌 경우만 보고한다." "파일 수정은 Edit/Write 도구로 한다(heredoc·인라인 스크립트는 권한 확인에 걸려 사용자를 기다리게 된다)."
+3. 작업자 지시문(spec)은 `worker-spec` 스킬의 템플릿으로 쓴다(`.claude/skills/worker-spec/SKILL.md`). 핵심 규칙: "설계 결정은 이 작업자 채팅에서 사용자에게 직접 묻고, 정해지면 이슈에 '## 결정' 댓글로 남긴다. 오케스트레이터에게는 완료(worker_done)와 진행이 막힌 경우만 보고한다." "파일 수정은 Edit/Write 도구로 한다(heredoc·sed·인라인 스크립트는 권한 확인에 걸려 사용자를 기다리게 된다)."
 4. 작업자가 설계 질문을 너에게 올리면 대신 답하지 말고 "작업자 채팅에서 사용자에게 직접 물어라"로 돌려보낸다. 범위·순서·머지 같은 조율 질문만 네가 답한다.
 5. worker_done을 그대로 믿지 않는다: PR 본문(검사·리뷰 반영), CI, mergeable을 확인한다. 빈틈이 있을 때만 작업자에게 보완을 보낸다(`orchestration send`).
 6. 머지: CI 통과·mergeable 확인 후 `gh pr merge --merge`. 충돌하면 나중에 머지되는 쪽 작업자에게 rebase와 검사 재실행을 지시한다. CI 재실행은 최신 실행부터 확인한다(main에서 이전 실행을 재실행하면 concurrency로 최신 실행이 취소된다). 재실행 횟수를 기록한다.
