@@ -2,19 +2,13 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
-import { FakeFileStorage } from '../storage/fake-file-storage';
-import { runWithRequestAbortSignal } from '../utils/request-abort.util';
 
-const user = { id: 7 } as any;
-const file = { buffer: Buffer.from('image'), mimetype: 'image/jpeg' } as any;
-
+// FileStorage 테스트("ChatService with FileStorage")는 chat-image-uploader.spec.ts로 옮겼다(#48).
 function createService() {
   const gemini = new FakeGeminiClient();
-  const fileStorage = new FakeFileStorage();
   const service = Object.create(ChatService.prototype) as any;
   service.chatGeminiCaller = new ChatGeminiCaller(gemini);
-  service.fileStorage = fileStorage;
-  return { service, gemini, fileStorage };
+  return { service, gemini };
 }
 
 describe('ChatService with GeminiClient', () => {
@@ -154,63 +148,5 @@ describe('ChatService restaurant menu rankings', () => {
         menus,
       }),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
-  });
-});
-
-describe('ChatService with FileStorage', () => {
-  it('uploads chat images under the image type prefix with the request abort signal', async () => {
-    const { service, fileStorage } = createService();
-    const controller = new AbortController();
-
-    const url = await runWithRequestAbortSignal(controller.signal, () =>
-      service.uploadChatImage(user, file, 'menu-board'),
-    );
-
-    expect(fileStorage.uploads[0].key).toMatch(
-      /^chat-images\/menu-board\/7\/\d{8}\/[0-9a-z]+\.jpg$/,
-    );
-    expect(fileStorage.uploads[0].abortSignal).toBe(controller.signal);
-    expect(url).toBe(
-      `https://fake-bucket.s3.test.amazonaws.com/${fileStorage.uploads[0].key}`,
-    );
-  });
-
-  it('keeps going when uploading a failed image also fails', async () => {
-    const { service, fileStorage } = createService();
-    fileStorage.failNextUploadWith(new Error('s3 down'));
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await expect(
-      service.uploadFailedChatImageIfPossible(
-        user,
-        file,
-        'food-image-feedback',
-        new Error('gemini failed'),
-      ),
-    ).resolves.toBeUndefined();
-
-    expect(warn).toHaveBeenCalledWith(
-      '[CHAT] failed chat image upload failed',
-      expect.objectContaining({ uploadErrorMessage: 's3 down' }),
-    );
-    warn.mockRestore();
-  });
-
-  it('uploads failed images without the request abort signal', async () => {
-    const { service, fileStorage } = createService();
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-
-    await service.uploadFailedChatImageIfPossible(
-      user,
-      file,
-      'nutrition-label-feedback',
-      new Error('gemini failed'),
-    );
-
-    expect(fileStorage.uploads[0].key).toMatch(
-      /^chat-images\/failed\/nutrition-label-feedback\/7\/\d{8}\//,
-    );
-    expect(fileStorage.uploads[0].abortSignal).toBeUndefined();
-    warn.mockRestore();
   });
 });

@@ -1,5 +1,6 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -26,7 +27,7 @@ describe('ChatService conversation memory', () => {
       {} as never,
       {} as never,
       new ChatGeminiCaller(geminiClient),
-      fileStorage,
+      new ChatImageUploader(fileStorage),
       {} as never,
       {} as never,
     );

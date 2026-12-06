@@ -1,5 +1,6 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -94,7 +95,7 @@ describe('ChatService vector search fallback (#39)', () => {
       {} as never,
       {} as never,
       new ChatGeminiCaller(new HttpGeminiClient({} as never)),
-      new FakeFileStorage(),
+      new ChatImageUploader(new FakeFileStorage()),
       {
         getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
       } as never,
@@ -177,7 +178,7 @@ describe('ChatService vector search fallback (#39)', () => {
           candidates: CANDIDATES,
         });
       jest
-        .spyOn(service, 'uploadChatImage')
+        .spyOn(service.chatImageUploader, 'uploadChatImage')
         .mockResolvedValue('https://example.com/menu-board.jpg');
       return jest
         .spyOn(service, 'recommendWithPreparedContext')

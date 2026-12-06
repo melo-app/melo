@@ -72,7 +72,6 @@ import {
   FOOD_IMAGE_DISH_GROUPING_PROMPT_RULES,
 } from '../utils/food-image-recognition.util';
 import {
-  getRequestAbortSignal,
   isRequestCancellationError,
   throwIfRequestAborted,
 } from '../utils/request-abort.util';
@@ -83,8 +82,6 @@ import {
   FoodImageMenuCandidate,
   FoodImageMenuMatch,
 } from '../food-image/food-image.types';
-import { FileStorage } from '../storage/file-storage';
-import { buildDatedImageKey } from '../storage/image-key.util';
 import { calculateMifflinStJeorBmr } from '../utils/bmr.util';
 import {
   asNonEmptyString,
@@ -174,6 +171,7 @@ import {
   goalToLabel,
 } from './chat-text-prompt.util';
 import { ChatGeminiCaller, ChatTimingLogger } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -565,7 +563,7 @@ export class ChatService {
     @InjectRepository(ChatUserMemoryEntity)
     private readonly chatUserMemoryRepository: Repository<ChatUserMemoryEntity>,
     private readonly chatGeminiCaller: ChatGeminiCaller,
-    private readonly fileStorage: FileStorage,
+    private readonly chatImageUploader: ChatImageUploader,
     private readonly foodImageMenuCatalog: FoodImageMenuCatalog,
     private readonly foodImageMenuMatcher: FoodImageMenuMatcher,
     @Optional()
@@ -1119,7 +1117,11 @@ ${JSON.stringify({
       brand: menu.brand ?? inferredBrand ?? null,
       category: menu.category ?? null,
     }));
-    const imageUrl = await this.uploadChatImage(user, file, 'menu-board');
+    const imageUrl = await this.chatImageUploader.uploadChatImage(
+      user,
+      file,
+      'menu-board',
+    );
     timing.mark('image_uploaded');
 
     const response = (await this.recommendWithPreparedContext({
@@ -1290,7 +1292,7 @@ ${JSON.stringify({
         this.toFoodImageRecognizedMenuResponse(food),
       );
       response.image_summary = foodImageRecognition.imageSummary ?? undefined;
-      response.image_url = await this.uploadChatImage(
+      response.image_url = await this.chatImageUploader.uploadChatImage(
         user,
         file,
         'food-image-feedback',
@@ -1313,7 +1315,7 @@ ${JSON.stringify({
 
       return response;
     } catch (error) {
-      await this.uploadFailedChatImageIfPossible(
+      await this.chatImageUploader.uploadFailedChatImageIfPossible(
         user,
         file,
         'food-image-feedback',
@@ -1417,7 +1419,7 @@ ${JSON.stringify({
       response.recognized_nutrition = new NutritionLabelRecognitionResponseDto(
         recognition.nutrition,
       );
-      response.image_url = await this.uploadChatImage(
+      response.image_url = await this.chatImageUploader.uploadChatImage(
         user,
         file,
         'nutrition-label-feedback',
@@ -1436,7 +1438,7 @@ ${JSON.stringify({
 
       return response;
     } catch (error) {
-      await this.uploadFailedChatImageIfPossible(
+      await this.chatImageUploader.uploadFailedChatImageIfPossible(
         user,
         file,
         'nutrition-label-feedback',
@@ -9670,77 +9672,6 @@ ${JSON.stringify(candidates)}
     });
 
     return await this.chatGeminiCaller.callGeminiText(prompt);
-  }
-  private async uploadChatImage(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType:
-      | 'menu-board'
-      | 'food-image-feedback'
-      | 'nutrition-label-feedback',
-  ): Promise<string> {
-    throwIfRequestAborted();
-    const imageUrl = await this.fileStorage.upload({
-      key: buildDatedImageKey(
-        `chat-images/${imageType}/${user.id}`,
-        file.mimetype,
-      ),
-      body: file.buffer,
-      contentType: file.mimetype,
-      abortSignal: getRequestAbortSignal(),
-    });
-
-    throwIfRequestAborted();
-
-    return imageUrl;
-  }
-
-  private async uploadFailedChatImageIfPossible(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType: 'food-image-feedback' | 'nutrition-label-feedback',
-    error: unknown,
-  ): Promise<void> {
-    if (isRequestCancellationError(error)) {
-      return;
-    }
-
-    try {
-      const imageUrl = await this.uploadFailedChatImage(user, file, imageType);
-
-      console.warn('[CHAT] failed chat image uploaded', {
-        userId: user.id,
-        imageType,
-        imageUrl,
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-    } catch (uploadError) {
-      console.warn('[CHAT] failed chat image upload failed', {
-        userId: user.id,
-        imageType,
-        originalErrorMessage:
-          error instanceof Error ? error.message : String(error),
-        uploadErrorMessage:
-          uploadError instanceof Error
-            ? uploadError.message
-            : String(uploadError),
-      });
-    }
-  }
-
-  private async uploadFailedChatImage(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType: 'food-image-feedback' | 'nutrition-label-feedback',
-  ): Promise<string> {
-    return await this.fileStorage.upload({
-      key: buildDatedImageKey(
-        `chat-images/failed/${imageType}/${user.id}`,
-        file.mimetype,
-      ),
-      body: file.buffer,
-      contentType: file.mimetype,
-    });
   }
 
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
