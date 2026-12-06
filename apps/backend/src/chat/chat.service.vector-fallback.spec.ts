@@ -1,4 +1,5 @@
 import { ChatService } from './chat.service';
+import { ChatGeminiCaller } from './chat-gemini-caller';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -92,7 +93,7 @@ describe('ChatService vector search fallback (#39)', () => {
       {} as never,
       {} as never,
       {} as never,
-      new HttpGeminiClient({} as never),
+      new ChatGeminiCaller(new HttpGeminiClient({} as never)),
       new FakeFileStorage(),
       {
         getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),

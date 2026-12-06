@@ -31,7 +31,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 
 | 모듈 | 역할 |
 |---|---|
-| `src/chat` | Gemini 코칭: 대화, 개인화 관리, 30일 패턴 분석, 식단 점수 피드백, 메뉴판·음식 사진·영양성분표 이미지 분석, 자연어 식사 기록, 대화 세션 요약·장기 기억. `chat.service.ts` 한 파일이 약 10,600줄이고 단계별로 나누는 중이다(순서는 #23 분리 지도). 떼어 낸 순수 함수는 같은 폴더 `*.util.ts`(`chat-value`·`menu-text-similarity`·`food-image-geometry`·`chat-intent`·`chat-recommendation-score`)에 있고, `ChatService`에는 기존 `this.X` 호출부를 위한 한 줄 위임 메서드가 남아 있다 |
+| `src/chat` | Gemini 코칭: 대화, 개인화 관리, 30일 패턴 분석, 식단 점수 피드백, 메뉴판·음식 사진·영양성분표 이미지 분석, 자연어 식사 기록, 대화 세션 요약·장기 기억. `chat.service.ts` 한 파일이 약 10,100줄이고 단계별로 나누는 중이다(순서는 #23 분리 지도). 떼어 낸 순수 함수는 같은 폴더 `*.util.ts`(`chat-value`·`menu-text-similarity`·`food-image-geometry`·`chat-intent`·`chat-recommendation-score`·`chat-text-prompt`)에 있고, `ChatService`에는 기존 `this.X` 호출부를 위한 한 줄 위임 메서드가 남아 있다. 떼어 낸 provider(`ChatGeminiCaller`)는 `ChatModule` providers에 등록하고, 위임 없이 주입한 필드로 바로 부르며 테스트도 그 필드를 가로챈다(#42 결정). 대화·기록 문맥 타입은 `chat-context.ts` |
 | `src/home` | 메뉴 검색, 식사 기록, 폴더·세트, 개인 메뉴, 사진·영양성분표 인식, 운동·체중·걸음·물 기록, 캘린더·30일 분석, CSV import |
 | `src/auth` | Kakao·Apple·관리자 로그인, JWT access/refresh, 구독 코드, 온보딩, 기본 칼로리·탄단지 계산 |
 | `src/restaurant` | 프랜차이즈 식당 검색, 필터별 메뉴 추천, 카카오 장소 ID → 수집 식당·지점 메뉴, 개인 식당 `/detail`(아래 흐름) |
@@ -52,7 +52,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - **응답 형식**: 컨트롤러마다 `@UseInterceptors(ResponseTransformInterceptor)` + `@ResponseMsg('...')`로 성공 응답을, 전역 `CustomHttpExceptionFilter`가 에러 응답을 만든다. Swagger 문서는 `src/decorators/*-api-response-decorator.ts`로 붙인다.
 - **인증**: `AuthGuard()`(passport 기본 전략 `jwt`)가 JWT의 `id`·`email`로 DB 사용자를 다시 읽는다. role은 토큰이 아니라 DB 값이 적용된다. `RolesGuard`는 `USER` 요구 시 `TESTER`도 통과시킨다(`docs/tester-accounts.md`).
 - **요청 취소 전파**: `LoggingInterceptor`가 `x-request-id`를 붙이고, 연결이 끊기면 `AsyncLocalStorage` 기반 `AbortSignal`(`utils/request-abort.util.ts`)을 abort한다. Gemini·S3 호출은 `getRequestAbortSignal()`을 넘기고 `throwIfRequestAborted()`로 확인한다. 취소 오류(`isRequestCancellationError`)는 fallback·로깅 없이 다시 던진다.
-- **Gemini 호출**: chat의 `callGeminiText`/`callGeminiJson`/`callGeminiJsonWithImage`, home의 `callGeminiJsonWithImage`는 프롬프트·설정만 만들고 `GeminiClient`에 넘긴다. 모델은 `GEMINI_MODEL`(이미지는 `GEMINI_IMAGE_MODEL` 우선) → fallback env → `gemini-2.5-flash-lite` 순이고 404·429·5xx·타임아웃일 때만 다음 모델로 넘어간다. `responseSchema`는 쓰지 않고 호출부가 결과를 검증한다.
+- **Gemini 호출**: chat의 `ChatGeminiCaller`(`callGeminiText`/`callGeminiJson`/`callGeminiJsonWithImage`. 일반 채팅 프롬프트는 `ChatService.callGeminiText`가 날짜를 계산해 `buildChatTextPrompt`로 조립한다), home의 `callGeminiJsonWithImage`는 프롬프트·설정만 만들고 `GeminiClient`에 넘긴다. 모델은 `GEMINI_MODEL`(이미지는 `GEMINI_IMAGE_MODEL` 우선) → fallback env → `gemini-2.5-flash-lite` 순이고 404·429·5xx·타임아웃일 때만 다음 모델로 넘어간다. `responseSchema`는 쓰지 않고 호출부가 결과를 검증한다.
 - **메뉴 데이터 모델**: `menu.user`가 null이면 공용 메뉴(`data_source=0`), 아니면 개인 메뉴(`data_source=1`). 삭제는 `is_deleted=1` soft delete. 공용 메뉴명의 `(식약처_음식)`·`(식약처_가공)` 접두어는 응답에서 `stripPublicMenuSourcePrefix`로 지운다. 검색은 `search_name`·`canonical_name`(별칭 정규화)을 함께 쓴다.
 - **섭취 영양 계산**: 기록량은 `meal_menu.quantity`(g/ml), 영양값은 `menu.weight` 기준. 배수는 `getRecordedWeightMultiplier(quantity, weight)`이고 weight가 0이면 0.
 - **음식 사진 인식**: home·chat이 각자 Gemini 1차 인식(프롬프트·응답 형식이 다르고 chat은 위치 보정 포함)을 한 뒤 `FoodImageMenuMatcher.match()`로 매칭한다. 후보 수집(벡터, 로컬 점수, 브랜드, 제품명 정확 일치, 개인·자주 먹은 메뉴, 일반 선호 메뉴: 밥·달걀후라이·찐고구마·정제염 `PREFERRED_REFINED_SALT_MENU_ID=219056`) → 이미지+후보로 Gemini rematch → 누락분 로컬 보충 → 개인 메뉴 우선 치환 → 중복 제거. 공용 메뉴 목록은 `FoodImageMenuCatalog`의 TTL 캐시(`FOOD_IMAGE_PUBLIC_MENU_CACHE_TTL_MS`)이고, chat 벡터 검색이 꺼졌을 때 일반 메뉴 매칭도 이 목록을 쓴다.
@@ -69,6 +69,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - Swagger 문서 설정(제목·인증 방식)은 `src/swagger/swagger-config.ts` 한 곳이다. 서버 `/api`(`main.ts`)와 추출 스크립트(`scripts/generate-openapi.ts`)가 함께 쓴다.
 - `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
 - 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
+- `ChatService`에서 provider를 새로 떼면 → `chat.module.ts` providers에 등록하고 `chat.module.spec.ts`에 주입 검사를 더한다. `ChatService` 생성자 인자 순서가 바뀌면 `new ChatService(...)`로 만드는 spec(`chat.service.spec.ts`·`chat.service.vector-fallback.spec.ts`)과, 필드를 직접 넣는 `Object.create(ChatService.prototype)` spec도 고친다.
 - 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.

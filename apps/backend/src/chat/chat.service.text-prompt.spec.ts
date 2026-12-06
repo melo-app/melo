@@ -1,4 +1,5 @@
 import { ChatService } from './chat.service';
+import { ChatGeminiCaller } from './chat-gemini-caller';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { GeminiGenerateRequest } from '../gemini/gemini-client';
 
@@ -187,7 +188,7 @@ const userInfo = {
 function createService() {
   const gemini = new FakeGeminiClient();
   const service = Object.create(ChatService.prototype) as any;
-  service.geminiClient = gemini;
+  service.chatGeminiCaller = new ChatGeminiCaller(gemini);
   return { service, gemini };
 }
 

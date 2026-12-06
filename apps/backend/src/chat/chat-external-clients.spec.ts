@@ -1,5 +1,6 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ChatService } from './chat.service';
+import { ChatGeminiCaller } from './chat-gemini-caller';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { runWithRequestAbortSignal } from '../utils/request-abort.util';
@@ -11,7 +12,7 @@ function createService() {
   const gemini = new FakeGeminiClient();
   const fileStorage = new FakeFileStorage();
   const service = Object.create(ChatService.prototype) as any;
-  service.geminiClient = gemini;
+  service.chatGeminiCaller = new ChatGeminiCaller(gemini);
   service.fileStorage = fileStorage;
   return { service, gemini, fileStorage };
 }
@@ -27,73 +28,7 @@ describe('ChatService with GeminiClient', () => {
     consoleError.mockRestore();
   });
 
-  it('sends JSON prompts to the text model group with the caller options', async () => {
-    const { service, gemini } = createService();
-    gemini.respondJson({ ok: true });
-
-    await expect(
-      service.callGeminiJson('prompt', {
-        context: 'meal-parse',
-        timeoutMs: 7000,
-        systemInstruction: 'system',
-      }),
-    ).resolves.toEqual({ ok: true });
-
-    expect(gemini.requests[0]).toEqual(
-      expect.objectContaining({
-        modelGroup: 'text',
-        systemInstruction: 'system',
-        contents: [{ role: 'user', parts: [{ text: 'prompt' }] }],
-        generationConfig: {
-          temperature: 0.2,
-          responseMimeType: 'application/json',
-        },
-        timeoutMs: 7000,
-        unavailableMessage: 'Gemini recommendation pipeline is unavailable',
-      }),
-    );
-  });
-
-  it('logs failed attempts with the existing chat context labels', async () => {
-    const { service, gemini } = createService();
-    gemini.respondJson({});
-    await service.callGeminiJson('prompt', { context: 'meal-parse' });
-    const { onAttemptError } = gemini.requests[0];
-
-    onAttemptError({ response: { status: 429 } }, { index: 0, model: 'a' });
-    onAttemptError({ code: 'ECONNABORTED' }, { index: 1, model: 'b' });
-
-    expect(consoleError.mock.calls.map(([, log]) => log.context)).toEqual([
-      'meal-parse',
-      'meal-parse-fallback:b',
-    ]);
-    expect(consoleError.mock.calls[1][1].networkCode).toBe('ECONNABORTED');
-  });
-
-  it('sends images with the chat system instruction to the image model group', async () => {
-    const { service, gemini } = createService();
-    gemini.respondJson({ foods: [] });
-
-    await service.callGeminiJsonWithImage('prompt', file);
-
-    const request = gemini.requests[0];
-    expect(request.modelGroup).toBe('image');
-    expect(request.systemInstruction).toEqual(expect.any(String));
-    expect(request.timeoutMs).toBe(30000);
-    expect(request.contents[0].parts[1]).toEqual({
-      inline_data: { mime_type: 'image/jpeg', data: 'aW1hZ2U=' },
-    });
-  });
-
-  it('propagates the unavailable error when every Gemini model fails', async () => {
-    const { service, gemini } = createService();
-    gemini.failUnavailable();
-
-    await expect(service.callGeminiJson('prompt')).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    );
-  });
-
+  // callGeminiJson·callGeminiJsonWithImage 자체 동작은 chat-gemini-caller.spec.ts에서 검사한다(#42).
   describe('menu-board rematch fallback', () => {
     const recognition = { recognizedTexts: ['아메리카노'] };
     const candidates = [{ id: 1, name: '아메리카노' }];
