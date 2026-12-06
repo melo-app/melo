@@ -91,7 +91,7 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
    GRANT ALL ON `melo\_dev\_%`.* TO 'melo'@'localhost';
    ```
 2. 같은 계정을 `~/.my.cnf`에 적는다(`[client]` 아래 `user`·`password`, `chmod 600`). `mysql` CLI가 자동으로 읽으므로 make에 비밀번호를 넘기지 않는다.
-3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다.
+3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다. `make backend-env`는 이 두 값을 그대로 복사하고 `DB_HOST`·`DB_PORT`·`DB_NAME`만 바꾼다. 메인 `.env`가 로컬이 아닌 DB를 가리켜 계정을 바꿀 수 없으면, `make backend-env` 뒤 worktree `apps/backend/.env`의 두 값을 로컬 계정으로 직접 고친다.
 
 ```sh
 make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
@@ -121,7 +121,7 @@ make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-
 
 | 앱 | 방식 | 상태 |
 |---|---|---|
-| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 변수가 없어 skip된다 |
+| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있다 |
 | 웹 | Vercel | 전환 때 연결 |
 | 앱 | EAS(빌드·제출·OTA 업데이트) | 전환 때 연결 |
 
