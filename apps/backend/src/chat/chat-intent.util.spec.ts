@@ -1,76 +1,35 @@
-import { ChatService } from './chat.service';
+import * as intentUtil from './chat-intent.util';
 
-// 첫 커밋: 이동 전 ChatService 메서드로 기대값을 고정한다(#41).
-const service = Object.create(ChatService.prototype) as any;
-
-const buildFallbackIntent = (input: string) =>
-  service.buildFallbackIntent(input);
-const extractFallbackIncludeConditions = (input: string) =>
-  service.extractFallbackIncludeConditions(input);
-const extractFallbackExcludeConditions = (input: string) =>
-  service.extractFallbackExcludeConditions(input);
-const extractBrandKeyword = (input: string) =>
-  service.extractBrandKeyword(input);
-const extractCategoryKeyword = (input: string) =>
-  service.extractCategoryKeyword(input);
-const normalizeCategoryKeyword = (input: string | null) =>
-  service.normalizeCategoryKeyword(input);
-const normalizeContextAction = (value: unknown) =>
-  service.normalizeContextAction(value);
-const inferContextAction = (
-  input: string,
-  chatCategory: string,
-  contextDependent: boolean,
-) => service.inferContextAction(input, chatCategory, contextDependent);
-const isContextDependentInput = (input: string) =>
-  service.isContextDependentInput(input);
-const isContextualNutritionQuestion = (input: string) =>
-  service.isContextualNutritionQuestion(input);
-const isContextualFoodFollowUp = (input: string) =>
-  service.isContextualFoodFollowUp(input);
-const hasFoodOrMealCardSignal = (input: string) =>
-  service.hasFoodOrMealCardSignal(input);
-const isExerciseOnlyGeneralQuestion = (input: string) =>
-  service.isExerciseOnlyGeneralQuestion(input);
-const shouldForceGeneralWithoutMenuCards = (
-  input: string,
-  classification: any,
-  chatContext: any,
-) =>
-  service.shouldForceGeneralWithoutMenuCards(
-    input,
-    classification,
-    chatContext,
-  );
-const isContextPointerText = (value: string) =>
-  service.isContextPointerText(value);
-const extractMenuNamesFromPreviousUserInput = (input: string | null) =>
-  service.extractMenuNamesFromPreviousUserInput(input);
-const getContextMenuNames = (chatContext: any) =>
-  service.getContextMenuNames(chatContext);
-const hasPreviousFoodContext = (chatContext: any) =>
-  service.hasPreviousFoodContext(chatContext);
-const applyChatContextToIntent = (
-  intent: any,
-  chatContext: any,
-  classification: any,
-) => service.applyChatContextToIntent(intent, chatContext, classification);
-const applyChatContextToClassification = (
-  classification: any,
-  chatContext: any,
-) => service.applyChatContextToClassification(classification, chatContext);
-const normalizeMultiBrandSelectionIntent = (intent: any) =>
-  service.normalizeMultiBrandSelectionIntent(intent);
-const extractFeedbackMenuNamesFallback = (input: string, chatContext?: any) =>
-  service.extractFeedbackMenuNamesFallback(input, chatContext);
-const normalizeFreeTextArray = (value: unknown, fallback: string[]) =>
-  service.normalizeFreeTextArray(value, fallback);
-const normalizeLightweightIntentConditionGroup = (
-  value: unknown,
-  fallback: any,
-) => service.normalizeLightweightIntentConditionGroup(value, fallback);
-const emptyIntentConditionGroup = () => service.emptyIntentConditionGroup();
-const emptyNutritionConstraints = () => service.emptyNutritionConstraints();
+// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
+// 테스트에서는 필요한 필드만 있는 문맥·분류 객체를 넘긴다.
+const {
+  buildFallbackIntent,
+  extractFallbackIncludeConditions,
+  extractFallbackExcludeConditions,
+  extractBrandKeyword,
+  extractCategoryKeyword,
+  normalizeCategoryKeyword,
+  normalizeContextAction,
+  inferContextAction,
+  isContextDependentInput,
+  isContextualNutritionQuestion,
+  isContextualFoodFollowUp,
+  hasFoodOrMealCardSignal,
+  isExerciseOnlyGeneralQuestion,
+  shouldForceGeneralWithoutMenuCards,
+  isContextPointerText,
+  extractMenuNamesFromPreviousUserInput,
+  getContextMenuNames,
+  hasPreviousFoodContext,
+  applyChatContextToIntent,
+  applyChatContextToClassification,
+  normalizeMultiBrandSelectionIntent,
+  extractFeedbackMenuNamesFallback,
+  normalizeFreeTextArray,
+  normalizeLightweightIntentConditionGroup,
+  emptyIntentConditionGroup,
+  emptyNutritionConstraints,
+} = intentUtil as Record<keyof typeof intentUtil, (...args: any[]) => any>;
 
 const emptyGroup = () => ({
   brands: [],
@@ -130,20 +89,20 @@ describe('normalizeCategoryKeyword / extractCategoryKeyword / extractBrandKeywor
 
 describe('buildFallbackIntent', () => {
   it('reads meal time, category, include and exclude terms from the text', () => {
-    expect(buildFallbackIntent('  점심에 버거만 추천해줘, 맥도날드 빼고 ')).toEqual(
-      {
-        normalized_request: '점심에 버거만 추천해줘, 맥도날드 빼고',
-        meal_time: 1,
-        desired_brand: null,
-        desired_category: '버거',
-        nutrition_focus: [],
-        amount_preference: null,
-        keywords: [],
-        include: { ...emptyGroup(), categories: ['버거'] },
-        exclude: { ...emptyGroup(), menu_names: ['맥도날드'] },
-        nutrition_constraints: emptyConstraints(),
-      },
-    );
+    expect(
+      buildFallbackIntent('  점심에 버거만 추천해줘, 맥도날드 빼고 '),
+    ).toEqual({
+      normalized_request: '점심에 버거만 추천해줘, 맥도날드 빼고',
+      meal_time: 1,
+      desired_brand: null,
+      desired_category: '버거',
+      nutrition_focus: [],
+      amount_preference: null,
+      keywords: [],
+      include: { ...emptyGroup(), categories: ['버거'] },
+      exclude: { ...emptyGroup(), menu_names: ['맥도날드'] },
+      nutrition_constraints: emptyConstraints(),
+    });
   });
 
   it('checks meal words in 아침 → 점심 → 저녁 → 간식 → 야식 order', () => {
@@ -192,18 +151,18 @@ describe('normalizeContextAction / inferContextAction / isContextDependentInput'
   });
 
   it('infers an action from the text only when context dependent', () => {
-    expect(inferContextAction('그거 말고 다른 거', 'recommendation', false)).toBe(
-      null,
-    );
-    expect(inferContextAction('그거 말고 다른 거', 'recommendation', true)).toBe(
-      'exclude_previous_recommendations',
-    );
+    expect(
+      inferContextAction('그거 말고 다른 거', 'recommendation', false),
+    ).toBe(null);
+    expect(
+      inferContextAction('그거 말고 다른 거', 'recommendation', true),
+    ).toBe('exclude_previous_recommendations');
     expect(inferContextAction('아까 거 먹어도 돼?', 'feedback', true)).toBe(
       'evaluate_previous_menus',
     );
-    expect(inferContextAction('아까처럼 추천해줘', 'recommendation', true)).toBe(
-      'reuse_previous_conditions',
-    );
+    expect(
+      inferContextAction('아까처럼 추천해줘', 'recommendation', true),
+    ).toBe('reuse_previous_conditions');
     expect(inferContextAction('그거 먹어도 돼?', 'recommendation', true)).toBe(
       null,
     );
@@ -422,7 +381,10 @@ describe('normalizeMultiBrandSelectionIntent', () => {
     expect(normalizeMultiBrandSelectionIntent(intent)).toEqual({
       ...intent,
       desired_brand: null,
-      include: { ...intent.include, brands: ['버거킹', '맥도날드', '맥 도날드'] },
+      include: {
+        ...intent.include,
+        brands: ['버거킹', '맥도날드', '맥 도날드'],
+      },
     });
   });
 
@@ -444,9 +406,9 @@ describe('normalizeMultiBrandSelectionIntent', () => {
 
 describe('extractFeedbackMenuNamesFallback', () => {
   it('removes feedback words and splits on 랑/하고/과/와/,', () => {
-    expect(extractFeedbackMenuNamesFallback('김밥이랑 라면 먹어도 돼?')).toEqual(
-      ['김밥이', '라면'],
-    );
+    expect(
+      extractFeedbackMenuNamesFallback('김밥이랑 라면 먹어도 돼?'),
+    ).toEqual(['김밥이', '라면']);
     expect(extractFeedbackMenuNamesFallback('그거 어때?')).toEqual(['그거']);
     expect(extractFeedbackMenuNamesFallback('괜찮아?', buildContext())).toEqual(
       [],

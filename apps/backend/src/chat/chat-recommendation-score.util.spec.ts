@@ -1,49 +1,22 @@
-import { ChatService } from './chat.service';
+import * as score from './chat-recommendation-score.util';
 
-// 첫 커밋: 이동 전 ChatService 메서드로 기대값을 고정한다(#41).
-const service = Object.create(ChatService.prototype) as any;
+// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
+// MenuEntity·UserInfoEntity를 받는 함수라 테스트에서는 필요한 필드만 있는 객체를 넘긴다.
 const MEAL_TIME_SHARE_MAP = [0.24, 0.34, 0.28, 0.08, 0.06];
-service.mealTimeShareMap = MEAL_TIME_SHARE_MAP;
-
-const normalizeTargetRatio = (targetRatio: any) =>
-  service.normalizeTargetRatio(targetRatio);
-const getEffectiveCarbs = (menu: any) => service.getEffectiveCarbs(menu);
-const getEffectiveFat = (menu: any) => service.getEffectiveFat(menu);
-const clampScore = (value: number) => service.clampScore(value);
-const getMacroRatioFromMenu = (menu: any, fallbackRatio: number[]) =>
-  service.getMacroRatioFromMenu(menu, fallbackRatio);
-const getRemainingMacroRatio = (remaining: any, fallbackRatio: number[]) =>
-  service.getRemainingMacroRatio(remaining, fallbackRatio);
-const calculateMacroOveragePenalty = (
-  menuMacros: any,
-  macroOverages: any,
-  targetMacroGrams: any,
-) =>
-  service.calculateMacroOveragePenalty(
-    menuMacros,
-    macroOverages,
-    targetMacroGrams,
-  );
-const calculateIntentScore = (menu: any, intent: any) =>
-  service.calculateIntentScore(menu, intent);
-const buildLocalReason = (menu: any, scores: any) =>
-  service.buildLocalReason(menu, scores);
-const formatAmount = (menu: any) => service.formatAmount(menu);
-const buildRecommendationBasis = (
-  userInfo: any,
-  dailyNutrition: any,
-  mealTime: number,
-  amountPreference: any,
-  _mealTimeShareMap: number[],
-) =>
-  service.buildRecommendationBasis(
-    userInfo,
-    dailyNutrition,
-    mealTime,
-    amountPreference,
-  );
-const scoreMenu = (menu: any, intent: any, userInfo: any, basis: any) =>
-  service.scoreMenu(menu, intent, userInfo, basis);
+const {
+  normalizeTargetRatio,
+  getEffectiveCarbs,
+  getEffectiveFat,
+  clampScore,
+  getMacroRatioFromMenu,
+  getRemainingMacroRatio,
+  calculateMacroOveragePenalty,
+  calculateIntentScore,
+  buildLocalReason,
+  formatAmount,
+  buildRecommendationBasis,
+  scoreMenu,
+} = score as Record<keyof typeof score, (...args: any[]) => any>;
 
 const emptyGroup = () => ({
   brands: [],
