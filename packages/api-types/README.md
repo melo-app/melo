@@ -60,7 +60,11 @@ type Fields = ApiUploadFields<'/home/uploadMealImage', 'post'>;       // { date:
 - **JSON 성공 응답이 없는 엔드포인트**는 `ApiData`·`ApiSuccess`가 `never`다: `GET /`(text/html 문자열), 카카오·애플 로그인 페이지(302 리다이렉트, `Location` 헤더), `POST /adminAuth/signin`(항상 403). 래퍼 없이 JSON을 주는 `GET /health`는 `ApiResponseBody`로 꺼낸다.
 - data가 항상 null인 엔드포인트(`NullApiResponse` 데코레이터, 예: `/home/registerMeal`)는 문서에 `nullable + enum: [null]`로 적혀 `ApiData`가 `null`이다.
 - **nullable**: DB nullable 컬럼을 그대로 내보내는 필드는 `T | null`이다(예: `MenuResponseDto.brand`). `MenuSimpleResponseDto`의 `sugars`·`sat_fat`·`trans_fat`·`un_sat_fat`은 키가 항상 있고, 탄수화물·지방이 0 또는 null일 때만 값이 채워진다(그 밖에는 null).
-- **multipart 파일 필드**(`format: binary`)는 `Blob`이다. 웹의 `File`은 그대로 넣고, RN은 `{ uri, name, type }`을 `Blob`으로 캐스팅해 `FormData`에 넣는다. 파일 외 필드(`ApiUploadFields`)는 문서 타입 그대로라 숫자는 `number`이고, `FormData`에는 문자열로 바꿔 넣는다.
+- **multipart 파일 필드**(`format: binary`)는 `Blob`이다. 웹의 `File`은 그대로 넣고, RN은 `{ uri, name, type }`을 `Blob`으로 캐스팅해 `FormData`에 넣는다. 파일 외 필드(`ApiUploadFields`)는 백엔드 요청 DTO 타입 그대로라 숫자는 `number`다. `FormData`는 값을 문자열로 보낸다.
+
+### 알려진 문제(이 패키지 밖, 동작 변경이라 별도 이슈)
+
+- `POST /home/uploadMealImage`의 `time`: 요청 DTO가 `@IsNumber()`만 있고 숫자 변환(`@Type(() => Number)`)이 없어, multipart로 보낸 문자열 `"1"`은 400으로 거절된다. 지금 웹·앱은 이 엔드포인트를 부르지 않는다.
 
 ### 한계
 

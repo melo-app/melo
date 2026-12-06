@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ChatHistoryEntity } from '../../entity/chat-history.entity';
-import { ChatRecommendResponseDto } from './chat-recommend-response-dto';
 import { ChatMealRecordResponseDto } from './chat-meal-record-response-dto';
 import { stripPublicMenuSourcePrefix } from '../../../utils/menu-name.util';
 
@@ -39,7 +38,7 @@ export class ChatHistoryItemResponseDto {
       '- meal_record_parse: 자연어 식사 기록 후보(`meal_record_parse`)  \n' +
       '옛 기록은 `chat_category`가 없을 수 있다.',
   })
-  response_payload: ChatRecommendResponseDto;
+  response_payload: Record<string, unknown>;
 
   @ApiProperty({
     type: String,
@@ -63,7 +62,7 @@ export class ChatHistoryItemResponseDto {
     this.createdAt = chatHistory.createdAt;
     this.response_payload = this.stripMenuSourcePrefixesFromPayload(
       chatHistory.response_payload,
-    ) as unknown as ChatRecommendResponseDto;
+    ) as Record<string, unknown>;
     this.image_url =
       typeof chatHistory.response_payload?.image_url === 'string'
         ? chatHistory.response_payload.image_url

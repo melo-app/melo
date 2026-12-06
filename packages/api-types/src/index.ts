@@ -123,7 +123,8 @@ export type ApiUploadFileField<
 
 /**
  * multipart 업로드에서 파일을 뺀 나머지 필드. 없으면 `{}`. multipart가 아니면 never.
- * 문서 타입 그대로라 숫자 필드는 number다. FormData에는 문자열로 바꿔 넣는다.
+ * 백엔드 요청 DTO 타입 그대로라 숫자 필드는 number다(FormData는 문자열로 보낸다.
+ * 서버가 숫자로 바꾸지 않는 필드가 있다: README "알려진 문제").
  */
 export type ApiUploadFields<P extends ApiPath, M extends ApiMethod<P>> = [
   MultipartBody<P, M>,

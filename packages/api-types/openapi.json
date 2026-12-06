@@ -11653,6 +11653,7 @@
                   }
                 },
                 "required": [
+                  "image",
                   "date",
                   "time"
                 ],

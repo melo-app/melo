@@ -8870,7 +8870,7 @@ export interface operations {
                      * Format: binary
                      * @description 이미지 파일
                      */
-                    image?: Blob;
+                    image: Blob;
                     /**
                      * @description 끼니
                      *     0:아침

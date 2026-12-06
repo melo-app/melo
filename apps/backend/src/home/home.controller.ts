@@ -388,7 +388,8 @@ export class HomeController {
           example: 1,
         },
       },
-      required: ['date', 'time'],
+      // 파일이 없으면 서비스가 file.buffer에서 500으로 실패하므로 image도 필수로 적는다.
+      required: ['image', 'date', 'time'],
     },
   })
   @UseGuards(AuthGuard())

@@ -71,10 +71,20 @@ function flatten(doc: OpenApiDocument, schema: Schema): Schema {
   // `{ $ref, nullable: true }`처럼 $ref 옆에 적은 nullable은 참조 대상에 없으므로 따로 옮긴다.
   const nullable = schema.nullable || resolved.nullable;
   if (!resolved.allOf) return { ...resolved, nullable };
-  const merged: Schema = { ...resolved, nullable, allOf: undefined };
-  for (const part of resolved.allOf.map((p) => flatten(doc, p))) {
+  const parts = resolved.allOf.map((p) => flatten(doc, p));
+  // allOf는 모든 조각을 만족해야 하므로 null은 모든 조각이 nullable일 때만 허용한다
+  // (allOf 옆에 직접 적은 nullable은 위에서 따로 반영했다).
+  const merged: Schema = {
+    ...resolved,
+    nullable: nullable || parts.every((part) => part.nullable),
+    allOf: undefined,
+  };
+  for (const part of parts) {
+    // 합치면 의미가 바뀌는 키워드는 조용히 버리지 않고 실패시킨다.
+    if (part.oneOf || part.enum) {
+      throw new Error('allOf 안의 oneOf·enum은 지원하지 않는다');
+    }
     merged.type ??= part.type;
-    merged.nullable = merged.nullable || part.nullable;
     merged.properties = { ...merged.properties, ...part.properties };
     merged.required = [...(merged.required ?? []), ...(part.required ?? [])];
     merged.additionalProperties ??= part.additionalProperties;
