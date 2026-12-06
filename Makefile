@@ -18,7 +18,7 @@ DEV_DB_PREFIX       := melo
 # (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
 GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := generate-check api-types-typecheck backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -44,7 +44,12 @@ BACKEND := apps/backend
 # 로컬에서 배포 tar를 만들어 볼 때의 출력 경로(git 제외). 배포 workflow는 $RUNNER_TEMP에 만든다.
 BACKEND_RELEASE ?= $(BACKEND)/release/melo-backend.tar.gz
 
-.PHONY: backend-test backend-build backend-lint backend-dev backend-release backend-deploy-test backend-migrate-test
+.PHONY: backend-test backend-build backend-lint backend-dev backend-release backend-deploy-test backend-migrate-test backend-deps-check
+# 루트 package.json overrides(NestJS 10이 고정한 하위 패키지의 취약점 수정 버전, #25)가 lock에 남아 있는지 본다.
+# npm 10.8.2는 workspaces에서 `npm dedupe` 등으로 lock을 다시 풀면 이 노드를 원래 버전으로 되돌린다. lock만 읽고 설치는 필요 없다.
+backend-deps-check: ## 루트 overrides 버전이 package-lock.json에 반영돼 있는지 검사
+	node $(BACKEND)/scripts/check-lock-overrides.js
+
 backend-test: install ## 백엔드 단위 테스트(jest --runInBand)
 	npm test -w $(BACKEND) -- --runInBand
 
