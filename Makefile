@@ -15,7 +15,7 @@ HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
 DEV_DB_PREFIX       := melo
 GENERATED_PATHS     :=
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := backend-test backend-build web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := backend-test backend-build backend-deploy-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -36,10 +36,12 @@ setup: install ## 처음 준비: 루트 npm ci(세 앱 의존성 설치). 로컬
 install: node_modules/.package-lock.json ## 의존성 설치(lock이 바뀌었을 때만 npm ci)
 
 # ---- 백엔드(apps/backend, NestJS) ----
-# 검사 내용은 menu-ranker CI(apps/backend/.github/workflows/deploy.yml)와 같다: npm test -- --runInBand → npm run build.
+# 배포 workflow(.github/workflows/deploy.yml)도 배포 전에 backend-test → backend-build를 돈다.
 BACKEND := apps/backend
+# 로컬에서 배포 tar를 만들어 볼 때의 출력 경로(git 제외). 배포 workflow는 $RUNNER_TEMP에 만든다.
+BACKEND_RELEASE ?= $(BACKEND)/release/melo-backend.tar.gz
 
-.PHONY: backend-test backend-build backend-lint backend-dev
+.PHONY: backend-test backend-build backend-lint backend-dev backend-release backend-deploy-test
 backend-test: install ## 백엔드 단위 테스트(jest --runInBand)
 	npm test -w $(BACKEND) -- --runInBand
 
@@ -54,6 +56,14 @@ backend-lint: install ## 백엔드 lint 검사만(--fix 없음, 기존 오류 �
 # PORT는 .env에 없어서 여기서 넘긴 값이 쓰인다. DB 등 나머지는 apps/backend/.env(dotenv override)를 따른다.
 backend-dev: ## 백엔드 개발 서버(nest --watch, 포트 API_PORT)
 	PORT=$(API_PORT) npm run start:dev -w $(BACKEND)
+
+# 배포 workflow와 같은 스크립트로 tar를 만든다(dist + 백엔드 운영 의존성). 임시 폴더에서 설치하므로 node_modules는 그대로다.
+backend-release: backend-build ## 배포 tar 만들기(apps/backend/release/, 서버에 보내지 않음)
+	bash $(BACKEND)/deploy/pack-release.sh $(BACKEND_RELEASE)
+
+# 서버 배포 스크립트(deploy-ec2.sh)를 가짜 pm2·curl로 검사한다. 운영 서버에 접속하지 않는다.
+backend-deploy-test: ## 배포 스크립트 테스트(성공·되돌림·잠금·인자 검사)
+	bash $(BACKEND)/deploy/test-deploy-ec2.sh
 
 # ---- 웹(apps/web, React + Vite) ----
 WEB := apps/web

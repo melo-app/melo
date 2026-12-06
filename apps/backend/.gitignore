@@ -1,5 +1,7 @@
 # compiled output
 /dist
+# 배포 tar(make backend-release)
+/release
 /node_modules
 /build
 
