@@ -61,7 +61,7 @@ make hooks-test      # Claude Code 훅 테스트
 
 ## 로컬 실행
 
-개발 서버는 이슈별 포트로 띄운다(병렬 worktree끼리 겹치지 않게, 아래 "병렬 작업 포트·DB").
+개발 서버는 이슈별 포트로 띄운다(병렬 worktree끼리 겹치지 않게, 아래 "병렬 작업 포트·DB"). 개발 서버 타깃은 설치하지 않으므로 처음과 `git pull`로 lock이 바뀐 뒤에는 `make setup`을 먼저 돌린다.
 
 ```sh
 make backend-dev   # 백엔드(nest --watch), PORT=API_PORT

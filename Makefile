@@ -30,6 +30,8 @@ node_modules/.package-lock.json: package-lock.json
 	@touch $@
 
 .PHONY: setup install
+# 개발 서버 타깃(*-dev)은 install에 의존하지 않는다. 터미널 여러 개에서 동시에 띄우면 lock이 바뀐 직후 npm ci가
+# 같은 폴더에서 겹쳐 돌기 때문이다. pull 뒤에는 make setup을 먼저 한 번 돌린다.
 setup: install ## 처음 준비: 루트 npm ci(세 앱 의존성 설치). 로컬 DB는 README "로컬 MySQL"
 install: node_modules/.package-lock.json ## 의존성 설치(lock이 바뀌었을 때만 npm ci)
 
@@ -50,7 +52,7 @@ backend-lint: install ## 백엔드 lint 검사만(--fix 없음, 기존 오류 �
 	npm exec -w $(BACKEND) -- eslint "{src,apps,libs,test}/**/*.ts"
 
 # PORT는 .env에 없어서 여기서 넘긴 값이 쓰인다. DB 등 나머지는 apps/backend/.env(dotenv override)를 따른다.
-backend-dev: install ## 백엔드 개발 서버(nest --watch, 포트 API_PORT)
+backend-dev: ## 백엔드 개발 서버(nest --watch, 포트 API_PORT)
 	PORT=$(API_PORT) npm run start:dev -w $(BACKEND)
 
 # ---- 웹(apps/web, React + Vite) ----
@@ -67,7 +69,7 @@ web-lint: install ## 웹 lint(eslint .)
 web-build: install ## 웹 빌드(tsc -b && vite build → apps/web/dist)
 	npm run build -w $(WEB)
 
-web-dev: install ## 웹 개발 서버(vite, 포트 WEB_PORT)
+web-dev: ## 웹 개발 서버(vite, 포트 WEB_PORT)
 	npm run dev -w $(WEB) -- --port $(WEB_PORT) --strictPort
 
 # ---- 앱(apps/mobile, Expo) ----
@@ -81,7 +83,7 @@ mobile-typecheck: install ## 앱 타입 검사(tsc --noEmit)
 mobile-lint: install ## 앱 lint(expo lint)
 	npm run lint -w $(MOBILE)
 
-mobile-dev: install ## 앱 개발 서버(expo start, Metro 포트 METRO_PORT)
+mobile-dev: ## 앱 개발 서버(expo start, Metro 포트 METRO_PORT)
 	npm run start -w $(MOBILE) -- --port $(METRO_PORT)
 
 # ---- 로컬 MySQL(이슈별 DB melo_dev_N) ----
