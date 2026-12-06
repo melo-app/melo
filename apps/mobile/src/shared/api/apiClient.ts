@@ -9,7 +9,8 @@ import { Tokens } from "@/features/auth/types";
 import {
   API_BASE_URL,
   postPublicApi,
-  type ApiPostBody,
+  toAxiosPostArgs,
+  type ApiPostArgs,
   type ApiPostPath,
   type ApiPostResponse,
 } from "@/src/shared/api/publicApi";
@@ -21,13 +22,10 @@ export const apiClient = create({
 
 /**
  * apiClient(요청마다 Bearer 토큰, 401이면 재발급 후 한 번 재시도)로 POST한다.
- * endpoint 문자열에서 body·응답 타입이 정해진다(publicApi.ts).
+ * endpoint 문자열에서 body·query·응답 타입이 정해진다(publicApi.ts).
  */
-export function postApi<P extends ApiPostPath>(
-  endpoint: P,
-  body?: ApiPostBody<P>,
-  config?: AxiosRequestConfig,
-) {
+export function postApi<P extends ApiPostPath>(endpoint: P, ...args: ApiPostArgs<P>) {
+  const [body, config] = toAxiosPostArgs<P>(args);
   return apiClient.post<ApiPostResponse<P>>(endpoint, body, config);
 }
 
@@ -50,7 +48,9 @@ async function reissueTokens(): Promise<Tokens> {
     refreshToken,
   });
 
-  // 계약상 항상 래퍼 안 data에 온다. 래퍼 없는 응답 대비 대체 경로는 동작을 바꾸지 않으려고 유지한다
+  // 계약상 항상 래퍼 안 data에 온다. `?? response.data`는 래퍼 없는 옛 형식 대비 대체 경로로,
+  // 동작을 바꾸지 않으려고 유지한다. 캐스팅은 그 경우만 가정한 것이다(data가 null이면 래퍼가 들어와
+  // 토큰이 없으므로 아래 검사에서 실패한다). 이 값을 토큰 검사 없이 쓰지 않는다
   const tokenData: Partial<Tokens> | undefined =
     response.data?.data ?? (response.data as Partial<Tokens> | undefined);
 

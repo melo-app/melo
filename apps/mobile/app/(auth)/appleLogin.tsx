@@ -2,7 +2,7 @@ import { postHasUserInfo } from "@/features/auth/api/onboardingStatusApi";
 import { saveLastLoginMethod } from "@/features/auth/store/lastLoginMethodStore";
 import { saveTokens } from "@/features/auth/store/tokenStore";
 import { LoadingOverlay } from "@/src/shared/ui";
-import type { ApiData, ApiError } from "@melo/api-types";
+import type { ApiData } from "@melo/api-types";
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
@@ -22,7 +22,9 @@ type AppleTokenPayload = Partial<
 
 type AppleLoginResponse = {
   data?: AppleTokenPayload;
-  message?: ApiError["message"];
+  // ApiError의 message는 검증 실패(400)면 배열이지만, 이 콜백의 실패(401 "ID_Token is invalid")는
+  // 문자열이고 아래 includes는 문자열 부분 검색을 가정한다. 그래서 string으로 둔다
+  message?: string;
   error?: string;
 } & AppleTokenPayload;
 

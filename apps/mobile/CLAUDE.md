@@ -35,7 +35,7 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 
 ## API 타입
 
-- 앱이 직접 부르는 API는 `postApi`·`postPublicApi`로 부른다. endpoint 문자열에서 body(`ApiRequestBody`)·응답(`ApiSuccess`) 타입이 정해지고, 호출부는 타입 인자를 쓰지 않는다(웹과 같은 방식, #28·#27 "## 결정"). 생성 타입 보조 타입(`@melo/api-types`)은 API 함수 파일(`features/*/api`, `src/shared/api`)에서 쓰고, 화면은 그 함수의 반환 타입을 쓴다.
+- 앱이 직접 부르는 API는 `postApi`·`postPublicApi`로 부른다. endpoint 문자열에서 body(`ApiRequestBody`)·query(`config.params`, `ApiQuery`)·응답(`ApiSuccess`) 타입이 정해지고, 문서상 필수인 body·query는 빠뜨리면 타입 오류다. 호출부는 타입 인자를 쓰지 않는다(웹과 같은 방식, #28·#27 "## 결정"). 생성 타입 보조 타입(`@melo/api-types`)은 API 함수 파일(`features/*/api`, `src/shared/api`)에서 쓰고, 화면은 그 함수의 반환 타입을 쓴다.
 - 브리지(`requestFromWeb`·`IMAGE_UPLOAD_REQUEST`)는 웹이 보낸 endpoint를 그대로 보내므로 타입을 좁히지 않는다. 앱이 직접 채우는 signout body만 생성 타입으로 검사한다.
 - `POST /adminAuth/signin`은 백엔드가 항상 403이라 생성 타입에 성공 응답이 없다. `authTokenApi.ts`의 관리자 로그인 타입은 손으로 쓴 정의로 둔다.
 - `@melo/api-types`는 `package.json`에 없지만 workspaces 루트 링크로 해석되고 `import type`이라 번들에 들어가지 않는다.
