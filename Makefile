@@ -122,8 +122,9 @@ backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로
 	@echo "$(BACKEND_ENV) 생성: DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME)"
 
 # 로컬 DB에만 마이그레이션을 실행한다(운영 DB 마이그레이션은 메인 체크아웃에서 사용자가 한다).
-# .env가 로컬 DB를 가리키는지 먼저 확인하고, 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
+# .env와 LOCAL_DB_HOST가 모두 로컬인지 먼저 확인하고, 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
 db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행. .env의 DB_HOST가 로컬이 아니면 거부
+	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
 	@h=$$(sed -nE 's/^DB_HOST=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); n=$$(sed -nE 's/^DB_NAME=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); \
 	case "$$h" in 127.0.0.1|localhost) ;; *) echo "$(BACKEND_ENV)의 DB_HOST가 로컬(127.0.0.1·localhost)이 아니라 중단합니다(make backend-env 참고)" >&2; exit 1;; esac; \
 	[ "$$n" = "$(DB_NAME)" ] || { echo "$(BACKEND_ENV)의 DB_NAME이 $(DB_NAME)이 아니라 중단합니다" >&2; exit 1; }

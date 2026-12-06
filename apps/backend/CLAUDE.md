@@ -22,7 +22,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 ```
 
 - `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
-- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4).
+- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4). 이 파일과 `scripts/deploy-ec2.sh`는 `apps/backend/package-lock.json`으로 `npm ci`하는데, 그 lock은 workspaces(#3)로 루트에 합쳐져 없다. #4에서 루트 lock 기준으로 바꾸되 EC2(메모리 911MB)에 웹·앱 의존성까지 설치하지 않게 한다.
 
 ## 코드 구조
 
