@@ -3,8 +3,8 @@
 #
 # 세 앱(apps/backend·web·mobile)은 루트 package.json의 npm workspaces로 묶여 있다. 설치는 루트 package-lock.json 하나로
 # `make setup`(npm ci), 앱별 명령은 `npm <명령> -w apps/<앱>`으로 부른다.
-# 남은 합치기 작업(계획 이슈 `plan: 모노레포 합치기`):
-#   - API 타입 이슈: GENERATED_PATHS := packages/api-types, generate 타깃, CHECK_TARGETS 맨 앞에 generate-check
+# API 타입: 백엔드 컨트롤러·DTO의 Swagger 데코레이터가 원본이다. `make generate`가 packages/api-types를 다시 만들고,
+# `make generate-check`(CHECK_TARGETS 맨 앞)가 커밋된 생성물이 최신인지 검사한다.
 
 # 이름:기본포트:이슈별 기준포트 → API_PORT, WEB_PORT, METRO_PORT. 예) 브랜치 feat/#12-x → 13012, 15012, 18012
 #   API   = 백엔드(NestJS, apps/backend). 기본 3000은 백엔드 PORT 기본값
@@ -13,9 +13,11 @@
 HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
 # 로컬 MySQL DB 이름 → melo_dev_<이슈번호> (DB_NAME)
 DEV_DB_PREFIX       := melo
-GENERATED_PATHS     :=
+# 생성물 위치. generate-check가 make generate 후 이 경로에 git 변경이 있으면 실패한다.
+# 폴더 전체가 아니라 생성 파일만 적는다(손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게)
+GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/schema.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := backend-test backend-build backend-deploy-test web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check api-types-typecheck backend-test backend-build backend-deploy-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -65,6 +67,20 @@ backend-release: backend-build ## 배포 tar 만들기(apps/backend/release/, �
 # flock·GNU coreutils가 없는 macOS에서는 건너뛰고 CI(Linux)에서는 반드시 돈다.
 backend-deploy-test: ## 배포 스크립트 테스트(성공·되돌림·잠금·인자 검사)
 	bash $(BACKEND)/deploy/test-deploy-ec2.sh
+
+# ---- API 타입(packages/api-types) ----
+# 1) 백엔드 scripts/generate-openapi.ts: 서버를 띄우지 않고(Nest preview 모드, DB·외부 연결 없음) Swagger 문서를
+#    키 정렬해 packages/api-types/openapi.json에 쓴다. 2) openapi-typescript가 그 문서로 src/schema.gen.ts를 만든다.
+# 생성물은 직접 고치지 않는다(훅이 막는다). 컨트롤러·DTO·Swagger 데코레이터를 바꾸면 make generate 후 생성물을 커밋한다.
+API_TYPES := packages/api-types
+
+.PHONY: generate api-types-typecheck
+generate: install ## API 타입 생성(백엔드 Swagger → openapi.json → schema.gen.ts)
+	npm run openapi:generate -w $(BACKEND)
+	npm run generate -w $(API_TYPES)
+
+api-types-typecheck: install ## API 타입 패키지 타입 검사(보조 타입 src/index.ts + test/*.check.ts)
+	npm run typecheck -w $(API_TYPES)
 
 # ---- 웹(apps/web, React + Vite) ----
 WEB := apps/web
