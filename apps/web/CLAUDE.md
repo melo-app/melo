@@ -42,6 +42,7 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - Vercel이 빌드·배포한다(`vercel.json`은 모든 경로를 `index.html`로 rewrite). 빌드 명령은 `npm run build`(`tsc -b && vite build`). `make check`의 `web-build`가 같은 명령을 돈다.
 - `VITE_*`(`.env.example` 참고)는 번들에 그대로 들어가는 공개값이다. Amplitude 키는 개발 서버면 `VITE_DEV_*`, 빌드면 `VITE_PROD_*`. Sentry는 빌드에서 `VITE_SENTRY_DSN`이 있을 때만 켜지고 `VITE_VERCEL_ENV`를 environment로 쓴다.
 - `SENTRY_AUTH_TOKEN`(비밀값, `VITE_`가 아니라 번들에 안 들어감)이 있는 빌드만 소스맵을 올린다. 업로드가 실패해도 빌드는 계속한다(`vite.config.ts`).
+- React·Amplitude·Sentry는 `vite.config.ts`의 `VENDOR_CHUNKS`로 `vendor-*` 청크에 따로 묶는다(첫 화면에서 정적으로 불러오는 모듈만, #29). 큰 라이브러리를 첫 화면에 추가해 청크 경고가 다시 나면 여기에 넣는다.
 - 새 배포 뒤 옛 청크를 못 받으면 `vitePreloadError.ts`가 새로고침 토스트를 띄운다.
 
 ## 앱 ↔ 웹 연결
@@ -66,4 +67,3 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 ## 알려진 문제
 
 - Vercel이 workspaces 루트 `package-lock.json`으로 설치·빌드하는지 아직 확인하지 않았다(전환 #7. 지금 배포는 기존 저장소).
-- `web-lint` 경고 1건: `stackflowRouter.tsx`의 `react-hooks/exhaustive-deps`.
