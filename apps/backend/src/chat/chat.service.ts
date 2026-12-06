@@ -83,7 +83,23 @@ import {
 import { FileStorage } from '../storage/file-storage';
 import { buildDatedImageKey } from '../storage/image-key.util';
 import { calculateMifflinStJeorBmr } from '../utils/bmr.util';
-import { asNullableNumber } from './chat-value.util';
+import {
+  asNonEmptyString,
+  asNullableNumber,
+  escapeRegExp,
+  firstDefined,
+  inferDominantValue,
+  mergeMenusById,
+  mergeTextValues,
+} from './chat-value.util';
+import { mapWithConcurrency } from '../utils/concurrency.util';
+import {
+  SimilarityMenu,
+  findMostSimilarMenu,
+  findMostSimilarMenuAboveThreshold,
+  normalizeCompactText,
+  normalizeMenuMatchText,
+} from './menu-text-similarity.util';
 import {
   FoodImageDimensions,
   FoodImagePosition,
@@ -593,13 +609,6 @@ type FoodImagePrediction = FoodImageMatchPrediction & {
 
 type RecognizedFoodImageMenu = FoodImageMenuMatch & {
   position: FoodImagePosition;
-};
-
-// 이름 유사도 계산에 필요한 필드. MenuEntity와 FoodImageMenuCandidate 모두 만족한다.
-type SimilarityMenu = {
-  name: string;
-  brand?: string | null;
-  category?: string | null;
 };
 
 type GenericMenuCandidate = {
@@ -4225,8 +4234,9 @@ ${JSON.stringify(
     }, 0);
   }
 
+  // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return escapeRegExp(value);
   }
 
   private withKoreanObjectParticle(value: string): string {
@@ -5753,39 +5763,9 @@ ${JSON.stringify(candidates)}
     }
   }
 
+  // 텍스트 유사도 묶음(#40)은 menu-text-similarity.util로 옮겼다. 아래 위임들은 this.X 호출부를 그대로 두려고 남겼다.
   private normalizeCompactText(value: string): string {
-    return this.normalizeComparableText(value).replace(/\s+/g, '');
-  }
-
-  private calculateCharacterDiceScore(left: string, right: string): number {
-    if (left.length === 0 || right.length === 0) {
-      return 0;
-    }
-
-    if (left.length === 1 || right.length === 1) {
-      return left === right ? 1 : 0;
-    }
-
-    const leftBigrams = this.toBigramCounts(left);
-    const rightBigrams = this.toBigramCounts(right);
-    let intersection = 0;
-
-    leftBigrams.forEach((count, bigram) => {
-      intersection += Math.min(count, rightBigrams.get(bigram) ?? 0);
-    });
-
-    return (2 * intersection) / (left.length - 1 + right.length - 1);
-  }
-
-  private toBigramCounts(value: string): Map<string, number> {
-    const counts = new Map<string, number>();
-
-    for (let index = 0; index < value.length - 1; index += 1) {
-      const bigram = value.slice(index, index + 2);
-      counts.set(bigram, (counts.get(bigram) ?? 0) + 1);
-    }
-
-    return counts;
+    return normalizeCompactText(value);
   }
 
   private assertFoodImageRecognizable(value: any): void {
@@ -8242,16 +8222,9 @@ ${JSON.stringify(
     );
   }
 
+  // 값 정규화 묶음(#40)은 chat-value.util로 옮겼다. mapWithConcurrency는 본문이 같은 utils/concurrency.util을 쓴다.
   private mergeMenusById(...menuGroups: MenuEntity[][]): MenuEntity[] {
-    const menuMap = new Map<number, MenuEntity>();
-
-    menuGroups.flat().forEach((menu) => {
-      if (!menuMap.has(menu.id)) {
-        menuMap.set(menu.id, menu);
-      }
-    });
-
-    return Array.from(menuMap.values());
+    return mergeMenusById(...menuGroups);
   }
 
   private async mapWithConcurrency<T, R>(
@@ -8259,24 +8232,7 @@ ${JSON.stringify(
     concurrency: number,
     mapper: (item: T, index: number) => Promise<R>,
   ): Promise<R[]> {
-    const results: R[] = new Array(items.length);
-    let nextIndex = 0;
-    const workerCount = Math.min(Math.max(concurrency, 1), items.length);
-
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (nextIndex < items.length) {
-          const currentIndex = nextIndex;
-          nextIndex += 1;
-          results[currentIndex] = await mapper(
-            items[currentIndex],
-            currentIndex,
-          );
-        }
-      }),
-    );
-
-    return results;
+    return await mapWithConcurrency(items, concurrency, mapper);
   }
 
   private isVectorSearchEnabled(): boolean {
@@ -9094,17 +9050,12 @@ ${JSON.stringify(
     return this.scoreMenu(syntheticMenu, intent, userInfo, basis);
   }
 
+  // 텍스트 유사도 묶음(#40) 위임. 본문은 menu-text-similarity.util에 있다.
   private findMostSimilarMenu<T extends SimilarityMenu>(
     inputMenuName: string,
     menus: T[],
   ): T {
-    const bestMatch = this.findMostSimilarMenuWithScore(inputMenuName, menus);
-
-    if (!bestMatch) {
-      throw new BadRequestException('No menus available for matching');
-    }
-
-    return bestMatch.menu;
+    return findMostSimilarMenu(inputMenuName, menus);
   }
 
   private findMostSimilarMenuAboveThreshold(
@@ -9112,95 +9063,15 @@ ${JSON.stringify(
     menus: MenuEntity[],
     minSimilarity: number,
   ): MenuEntity | null {
-    const bestMatch = this.findMostSimilarMenuWithScore(inputMenuName, menus);
-
-    return bestMatch && bestMatch.similarity >= minSimilarity
-      ? bestMatch.menu
-      : null;
-  }
-
-  private findMostSimilarMenuWithScore<T extends SimilarityMenu>(
-    inputMenuName: string,
-    menus: T[],
-  ): { menu: T; similarity: number } | null {
-    if (menus.length === 0) {
-      return null;
-    }
-
-    return menus
-      .map((menu) => ({
-        menu,
-        similarity: this.calculateMenuSimilarity(inputMenuName, menu),
-      }))
-      .sort((a, b) => b.similarity - a.similarity)[0];
-  }
-
-  private calculateMenuSimilarity(
-    inputMenuName: string,
-    menu: SimilarityMenu,
-  ): number {
-    const input = this.normalizeComparableText(inputMenuName);
-    const menuName = this.normalizeComparableText(menu.name);
-    const searchable = this.normalizeComparableText(
-      `${menu.name} ${menu.brand ?? ''} ${menu.category ?? ''}`,
+    return findMostSimilarMenuAboveThreshold(
+      inputMenuName,
+      menus,
+      minSimilarity,
     );
-    const compactInput = this.normalizeMenuMatchText(inputMenuName);
-    const compactMenuName = this.normalizeMenuMatchText(menu.name);
-    const compactSearchable = this.normalizeMenuMatchText(
-      `${menu.name} ${menu.brand ?? ''} ${menu.category ?? ''}`,
-    );
-
-    if (!input) {
-      return 0;
-    }
-
-    if (menuName === input || compactMenuName === compactInput) {
-      return 100;
-    }
-
-    if (
-      menuName.includes(input) ||
-      input.includes(menuName) ||
-      compactMenuName.includes(compactInput) ||
-      compactInput.includes(compactMenuName)
-    ) {
-      return 82;
-    }
-
-    if (
-      searchable.includes(input) ||
-      compactSearchable.includes(compactInput)
-    ) {
-      return 72;
-    }
-
-    const inputTokens = new Set(input.split(/\s+/).filter(Boolean));
-    const menuTokens = new Set(searchable.split(/\s+/).filter(Boolean));
-    const overlapCount = Array.from(inputTokens).filter((token) =>
-      menuTokens.has(token),
-    ).length;
-    const tokenScore =
-      inputTokens.size > 0 ? (overlapCount / inputTokens.size) * 60 : 0;
-    const characterScore = Math.max(
-      this.calculateCharacterDiceScore(compactInput, compactMenuName) * 72,
-      this.calculateCharacterDiceScore(compactInput, compactSearchable) * 60,
-    );
-
-    return Math.max(tokenScore, characterScore);
-  }
-
-  private normalizeComparableText(value: string): string {
-    return value
-      .toLowerCase()
-      .replace(/계란/g, '달걀')
-      .replace(/후라이/g, '프라이')
-      .replace(/[^\w가-힣\s]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
   }
 
   private normalizeMenuMatchText(value: string): string {
-    return this.normalizeComparableText(value).replace(/\s+/g, '');
+    return normalizeMenuMatchText(value);
   }
 
   private buildNormalizedMenuNameSqlExpression(alias: string): string {
@@ -9215,25 +9086,11 @@ ${JSON.stringify(
     ].reduce((expression, template) => template.replace('%s', expression));
   }
 
+  // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private inferDominantValue(
     values: Array<string | null | undefined>,
   ): string | null {
-    const counts = new Map<string, number>();
-
-    values
-      .filter(
-        (value): value is string =>
-          typeof value === 'string' && value.trim().length > 0,
-      )
-      .forEach((value) => {
-        const normalized = value.trim();
-        counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
-      });
-
-    const [bestMatch] = Array.from(counts.entries()).sort(
-      (a, b) => b[1] - a[1],
-    );
-    return bestMatch?.[0] ?? null;
+    return inferDominantValue(values);
   }
 
   private toRecognizedCandidateResponse(
@@ -9682,23 +9539,9 @@ ${input}
     );
   }
 
+  // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private mergeTextValues(...groups: string[][]): string[] {
-    const seen = new Set<string>();
-    const merged: string[] = [];
-
-    groups.flat().forEach((value) => {
-      const normalized = value.trim();
-      const key = normalized.toLowerCase();
-
-      if (!normalized || seen.has(key)) {
-        return;
-      }
-
-      seen.add(key);
-      merged.push(normalized);
-    });
-
-    return merged;
+    return mergeTextValues(...groups);
   }
 
   private normalizeMultiBrandSelectionIntent(
@@ -11070,10 +10913,9 @@ ${storedContext}`
     });
   }
 
+  // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private asNonEmptyString(value: unknown): string | null {
-    return typeof value === 'string' && value.trim().length > 0
-      ? value.trim()
-      : null;
+    return asNonEmptyString(value);
   }
 
   private normalizeVerifiedProfileTraits(value: unknown): string | null {
@@ -11379,7 +11221,7 @@ ${storedContext}`
   }
 
   private firstDefined(...values: unknown[]): unknown {
-    return values.find((value) => value !== undefined && value !== null);
+    return firstDefined(...values);
   }
 
   private emptyIntentConditionGroup(): IntentConditionGroup {
