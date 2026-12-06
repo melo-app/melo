@@ -21,7 +21,7 @@ npm run test:e2e                                         # 실제 MySQL 필요. 
 npm run db:migration:show                                # 적용 상태 확인(run/revert는 허락 후)
 ```
 
-- `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
+- `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma. 같은 이유로 루트 `.vscode/settings.json`의 `eslint.workingDirectories`에 백엔드를 넣지 않았다(저장 시 자동 수정 `always`가 34개 파일의 서식을 바꾼다, #26). lint를 정리하면 `./apps/backend`를 더한다.
 - 배포: 루트 `.github/workflows/deploy.yml` + `deploy/`(`pack-release.sh`가 tar를 만들고 `deploy-ec2.sh`가 서버에서 돈다). 로컬 확인은 `make backend-release`(tar 만들기)·`make backend-deploy-test`(서버 스크립트 테스트). 절차는 `docs/deployment.md`.
 - 운영 DB 마이그레이션: `make prod-migrate-show`·`-run`·`-revert`(`deploy/prod-migrate.sh` → ssh로 `deploy/migrate-ec2.sh`, 서버 `current` 릴리스의 `dist`로 실행). 메인 체크아웃에서만, `run`·`revert`는 사용자 승인 후. 작업자 세션은 실행하지 않는다. 테스트는 `make backend-migrate-test`. 배포 순서·되돌리기는 `docs/deployment.md` "DB 마이그레이션".
 

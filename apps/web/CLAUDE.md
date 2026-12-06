@@ -66,4 +66,3 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 
 - Vercel이 workspaces 루트 `package-lock.json`으로 설치·빌드하는지 아직 확인하지 않았다(전환 #7. 지금 배포는 기존 저장소).
 - `web-lint` 경고 1건: `stackflowRouter.tsx`의 `react-hooks/exhaustive-deps`.
-- 루트 `.vscode/settings.json`에 `eslint.workingDirectories`가 없어 저장 시 eslint 자동 수정이 앱 폴더에서 동작하지 않을 수 있다(#11 기록, 미확인).
