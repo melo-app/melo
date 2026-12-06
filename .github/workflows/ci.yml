@@ -1,0 +1,36 @@
+# PR 검사: main 대상 PR과 main push마다 `make check`를 실행한다.
+# 검사 내용은 전부 Makefile(CHECK_TARGETS + hooks-test)에 있으므로 로컬 `make check`와 CI가 같다.
+# 운영 배포(EC2)는 deploy.yml이 따로 맡는다(백엔드 이동·배포 경로 이슈에서 추가).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# 같은 브랜치에 새 커밋이 올라오면 이전 실행은 취소한다.
+# 주의: main에서 이전 실행을 "재실행"하면 같은 그룹의 최신 실행이 취소된다. 재실행 전 최신 실행부터 확인한다.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Node 버전은 루트 .nvmrc 하나로 맞춘다(백엔드 운영 서버와 같은 20.20.1).
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          # TODO(workspaces 이슈): 루트 package-lock.json이 생기면 아래 두 줄을 켠다.
+          # cache: npm
+      # - run: npm ci
+      # GitHub Actions는 CI=true를 설정한다. 로컬에서 "도구가 없으면 skip"하는 통합 테스트는 CI에서 실패하게 만든다.
+      # .claude/hooks/guard.py는 표준 라이브러리만 쓰므로 runner의 python3로 바로 돈다(git init -b 때문에 git 2.28 이상).
+      - run: make check

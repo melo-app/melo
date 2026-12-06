@@ -1,0 +1,31 @@
+# ---- 공통 ----
+node_modules/
+dist/
+coverage/
+.DS_Store
+*.log
+npm-debug.log*
+
+# ---- Claude Code 하네스 (claude-harness) ----
+
+# 훅 테스트가 만드는 Python 캐시
+__pycache__/
+
+# env 파일은 커밋하지 않는다. MELO는 env 읽기를 허용하므로(CLAUDE.md "시크릿 파일") settings.json deny와
+# guard.py에는 넣지 않는다. test_guard.py가 "여기에는 있고 deny·훅에는 없음"을 검사한다. .env.example은 커밋한다.
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+.env.test
+.env.*
+!.env.example
+
+# 인증서·서명 키. guard.py의 SECRET_FILE_PATTERNS·settings.json deny와 맞춘다(make hooks-test가 검사)
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+*.jks
+*.keystore

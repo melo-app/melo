@@ -1,0 +1,107 @@
+# Claude Code 하네스용 make 조각. 프로젝트 Makefile 맨 위에서 설정값을 정한 뒤 include한다.
+#
+#   # ---- 프로젝트 Makefile 예시 ----
+#   HARNESS_PORTS   := SERVER:8080:18000 WEB:5173:17000   # 이름:기본포트:이슈별 기준포트
+#   DEV_DB_PREFIX   := myapp                               # DB 이름 → myapp_dev_<이슈번호> (안 쓰면 비워 둔다)
+#   GENERATED_PATHS := internal/api/oapi web/src/api/schema.gen.ts   # 생성 코드 위치(없으면 비워 둔다)
+#   CHECK_TARGETS   := generate-check lint test build      # make check가 차례로 부를 타깃(프로젝트가 정의)
+#   ISSUE_CLEAN_TARGETS := dev-db-drop                     # make issue-clean이 부를 이슈별 자원 삭제 타깃
+#   include Makefile.harness
+#
+# 제공 타깃: help, dev-env, dev-ports, hooks-test, generate-check, check, issue-clean
+# 제공 변수: BRANCH, ISSUE, <이름>_PORT(HARNESS_PORTS마다), DB_NAME, IS_MAIN_CHECKOUT, REQUIRE_MAIN_CHECKOUT
+# 이 파일은 make 3.81(macOS 기본) 이상에서 동작한다.
+
+SHELL := /bin/bash
+
+# ---- 병렬 작업용 이슈별 자원 ----
+# 브랜치 이름(예: feat/#12-search-api)에서 이슈 번호를 읽어 로컬 포트·DB 이름을 나눈다.
+# 이슈 번호가 없으면(main 등) 0이고, 이때는 기본 포트를 쓴다. 직접 정하려면 `make run ISSUE=12`.
+HARNESS_PORTS ?=
+DEV_DB_PREFIX ?=
+GENERATED_PATHS ?=
+CHECK_TARGETS ?=
+ISSUE_CLEAN_TARGETS ?=
+PROTECTED_BRANCH ?= main
+
+# symbolic-ref는 커밋이 없는 브랜치에서도 이름을 준다. detached HEAD면 rev-parse로 HEAD를 받는다.
+BRANCH := $(shell git symbolic-ref --quiet --short HEAD 2>/dev/null || git rev-parse --abbrev-ref HEAD 2>/dev/null)
+ISSUE ?= $(or $(shell echo '$(BRANCH)' | sed -nE 's/.*\#([0-9]+).*/\1/p'),0)
+# 앞자리 0은 받지 않는다(08은 셸 산술에서 8진수 오류). 1000 이상이면 기준 포트 간격(1000)과 겹친다.
+ifeq ($(shell echo '$(ISSUE)' | grep -xE '0|[1-9][0-9]{0,2}'),)
+$(error ISSUE는 앞자리 0 없는 0~999 숫자여야 합니다(받은 값: $(ISSUE)). 1000 이상이면 포트 규칙이 겹칩니다)
+endif
+ifeq ($(ISSUE),0)
+ifneq ($(BRANCH),$(PROTECTED_BRANCH))
+ifneq ($(BRANCH),)
+$(warning 브랜치($(BRANCH))에서 이슈 번호를 찾지 못해 $(PROTECTED_BRANCH)와 같은 포트·DB를 씁니다. make <타깃> ISSUE=N 으로 지정하세요)
+endif
+endif
+endif
+
+# HARNESS_PORTS의 "이름:기본:기준"마다 <이름>_PORT를 만든다. ISSUE=0이면 기본, 아니면 기준 + ISSUE.
+_harness_word = $(word $(2),$(subst :, ,$(1)))
+define _harness_port
+$(call _harness_word,$(1),1)_PORT := $(if $(filter 0,$(ISSUE)),$(call _harness_word,$(1),2),$(shell echo $$(( $(call _harness_word,$(1),3) + $(ISSUE) ))))
+endef
+$(foreach p,$(HARNESS_PORTS),$(eval $(call _harness_port,$(p))))
+HARNESS_PORT_VARS := $(foreach p,$(HARNESS_PORTS),$(call _harness_word,$(p),1)_PORT)
+
+DB_NAME := $(if $(DEV_DB_PREFIX),$(DEV_DB_PREFIX)_dev_$(ISSUE),)
+
+# 공유 컨테이너(로컬 DB 등)는 메인 체크아웃에서만 띄우고 끈다. 그런 타깃의 첫 줄에 $(REQUIRE_MAIN_CHECKOUT)을 둔다.
+# git 폴더와 공통 git 폴더가 같으면 메인 체크아웃이다(worktree는 둘이 다르다). pwd -P로 심볼릭 링크를 풀어 비교한다.
+# (git 저장소 밖이면 비어 있다. cd ""는 실패하지 않으므로 rev-parse 성공부터 확인한다)
+IS_MAIN_CHECKOUT := $(shell gd=$$(git rev-parse --git-dir 2>/dev/null) && gc=$$(git rev-parse --git-common-dir 2>/dev/null) && \
+	g=$$(cd "$$gd" && pwd -P) && c=$$(cd "$$gc" && pwd -P) && [ "$$g" = "$$c" ] && echo yes)
+REQUIRE_MAIN_CHECKOUT = @[ "$(IS_MAIN_CHECKOUT)" = yes ] || { echo "$@는 메인 체크아웃에서만 실행합니다(worktree는 이미 떠 있는 공유 자원을 씁니다)" >&2; exit 1; }
+
+# ---- 타깃 ----
+
+# `타깃: ## 설명` 형식의 주석을 모아 목록을 보여 준다. 프로젝트 Makefile에 help가 이미 있으면 HARNESS_HELP := 0
+HARNESS_HELP ?= 1
+ifeq ($(HARNESS_HELP),1)
+.PHONY: help
+help: ## 명령 목록
+	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
+endif
+
+.PHONY: dev-env dev-ports
+dev-env: ## 이 worktree의 이슈 번호·포트·DB 이름 출력(비밀값 아님)
+	@echo "BRANCH=$(BRANCH) ISSUE=$(ISSUE) $(foreach v,$(HARNESS_PORT_VARS),$(v)=$($(v))) $(if $(DB_NAME),DB_NAME=$(DB_NAME))"
+
+dev-ports: ## 이 이슈의 포트 번호만 공백으로 출력(머지 후 정리에서 lsof로 확인)
+	@echo "$(foreach v,$(HARNESS_PORT_VARS),$($(v)))"
+
+# Claude Code PreToolUse 훅(.claude/settings.json → .claude/hooks/guard.py). 입력 JSON을 넣어 차단(exit 2)·통과(exit 0)를
+# 확인한다. 표준 라이브러리 unittest만 써서 설치가 필요 없다. -B: __pycache__를 만들지 않는다.
+.PHONY: hooks-test
+hooks-test: ## Claude Code 훅 테스트(생성 파일·보호 브랜치·시크릿 차단)
+	python3 -B -m unittest discover -s .claude/hooks -p 'test_*.py'
+
+# 생성 코드 위치(GENERATED_PATHS)에 수정되거나 새로 생긴(커밋 안 된) 파일이 있으면 실패한다.
+# 프로젝트가 `generate` 타깃을 정의해야 한다. GENERATED_PATHS가 비어 있으면 건너뛴다.
+.PHONY: generate-check
+generate-check: ## 생성 코드가 원본(스펙 등)과 같은지 확인(다르면 실패)
+ifeq ($(strip $(GENERATED_PATHS)),)
+	@echo "GENERATED_PATHS가 비어 있어 generate-check를 건너뜁니다"
+else
+	@$(MAKE) --no-print-directory generate
+	@if [ -n "$$(git status --porcelain -- $(GENERATED_PATHS))" ]; then \
+		git status --short -- $(GENERATED_PATHS); \
+		echo "생성 코드가 최신이 아니거나 커밋되지 않았습니다. make generate 후 커밋하세요." >&2; exit 1; \
+	fi
+endif
+
+# PR 전 전체 검사. CI(.github/workflows/ci.yml)도 이 타깃을 부르므로 로컬과 CI 검사가 같다.
+# CHECK_TARGETS를 차례로 실행한 뒤 hooks-test를 돈다(-j로 돌려도 순서를 지키게 하위 make로 부른다).
+.PHONY: check
+check: ## PR 전 전체 검사(CHECK_TARGETS + hooks-test)
+	@set -e; for t in $(CHECK_TARGETS) hooks-test; do echo "==> make $$t"; $(MAKE) --no-print-directory $$t; done
+
+# 머지 후 정리용: 이 이슈의 자원(컨테이너·DB 등)을 지우는 프로젝트 타깃을 부른다. 공유 자원·전역 prune은 하지 않는다.
+.PHONY: issue-clean
+issue-clean: ## 이 이슈의 로컬 자원 삭제(ISSUE=N, ISSUE_CLEAN_TARGETS를 부른다)
+	@[ "$(ISSUE)" != 0 ] || { echo "ISSUE=0($(PROTECTED_BRANCH)) 자원은 지우지 않습니다. ISSUE=N을 지정하세요" >&2; exit 1; }
+	@set -e; for t in $(ISSUE_CLEAN_TARGETS); do echo "==> make $$t ISSUE=$(ISSUE)"; $(MAKE) --no-print-directory $$t ISSUE=$(ISSUE); done
+	@[ -n "$(strip $(ISSUE_CLEAN_TARGETS))" ] || echo "ISSUE_CLEAN_TARGETS가 비어 있어 지울 자원이 없습니다"

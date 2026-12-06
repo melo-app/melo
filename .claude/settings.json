@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./*.pem)",
+      "Read(**/*.pem)",
+      "Read(./*.p8)",
+      "Read(**/*.p8)",
+      "Read(./*.p12)",
+      "Read(**/*.p12)",
+      "Read(./*.mobileprovision)",
+      "Read(**/*.mobileprovision)",
+      "Read(./*.jks)",
+      "Read(**/*.jks)",
+      "Read(./*.keystore)",
+      "Read(**/*.keystore)",
+      "Read(~/.ssh/**)",
+      "Read(~/.aws/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-I", "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard.py"],
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
