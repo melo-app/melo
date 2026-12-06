@@ -46,7 +46,7 @@ import {
   isRequestCancellationError,
 } from '../utils/request-abort.util';
 
-// 같은 메뉴가 여러 필터에 걸리면 앞선 필터에 남긴다(#34 결정).
+// 같은 메뉴가 여러 필터에 걸리면 앞선 필터에 남긴다(3hyeonS/menu-ranker#34 결정).
 const RESTAURANT_FILTER_PRIORITY = [
   RestaurantMenuFilter.LOW_CALORIE,
   RestaurantMenuFilter.PROTEIN,
@@ -57,7 +57,7 @@ const RECOMMENDATION_CACHE_MAX_ENTRIES = 10_000;
 
 type FilterRecommendations = Record<RestaurantMenuFilter, number[]>;
 
-// 추천·응답에 쓰는 메뉴 필드. 브랜드 공식 메뉴(RestaurantMenuEntity)와 개인 식당 추정 메뉴(#41)가 같이 쓴다.
+// 추천·응답에 쓰는 메뉴 필드. 브랜드 공식 메뉴(RestaurantMenuEntity)와 개인 식당 추정 메뉴(3hyeonS/menu-ranker#41)가 같이 쓴다.
 type DetailMenu = Pick<
   RestaurantMenuEntity,
   | 'id'
@@ -85,13 +85,13 @@ const ESTIMATE_LOOKUP_CHUNK_SIZE = 1_000;
 const BRANCH_NON_MEAL_MENU_PATTERN =
   /(콜라|사이다|환타|스프라이트|음료|주스|쥬스|에이드|아메리카노|라떼|커피|소주|맥주|막걸리|하이볼|와인|사케|청하|생수|탄산수|식혜|아이스티|밀크티|홍차|녹차|보리차|유자차|스무디|쉐이크|셰이크|소다|우유|두유|곱빼기|추가|사리|포장|배달)(\d+(?:[a-z]*|종))?$/;
 // 소스·드레싱·토핑, 반찬·김치·절임류, 장류·양념: 이름 끝이 맞고 추정 칼로리가 기준 미만일 때만 뺀다.
-// 순살간장(치킨)·돼지김치·새우칠리소스처럼 이름 끝이 같아도 칼로리가 큰 식사 메뉴는 남긴다(#43 PR 메인 세션 확인).
+// 순살간장(치킨)·돼지김치·새우칠리소스처럼 이름 끝이 같아도 칼로리가 큰 식사 메뉴는 남긴다(3hyeonS/menu-ranker#43 PR 메인 세션 확인).
 // 끝에 붙은 용량·개수 표기(30g, 3종 등)는 허용한다.
 const BRANCH_SIDE_MENU_PATTERN =
   /(소스|드레싱|시즈닝|토핑|반찬|김치|깍두기|단무지|치킨무|피클|장아찌|조미김|와사비|케찹|케첩|머스타드|마요네즈|쌈장|고추장|간장|초장|양념장|참기름)(\d+(?:[a-z]*|종))?$/;
 const BRANCH_SIDE_MENU_MAX_CALORIES = 200;
 // 밥 단품: 이름 전체가 맞을 때만 뺀다(앞의 "추가"는 허용). 수비드목살현미밥·...정식공기밥 같은 세트는 남긴다.
-// #43 이전에는 공기밥을 이름 끝으로 뺐지만 세트 메뉴 오탐이 생겨 다른 밥 단품과 같은 전체 매칭으로 바꿨다.
+// 3hyeonS/menu-ranker#43 이전에는 공기밥을 이름 끝으로 뺐지만 세트 메뉴 오탐이 생겨 다른 밥 단품과 같은 전체 매칭으로 바꿨다.
 const BRANCH_PLAIN_RICE_MENU_PATTERN =
   /^(추가)?(밥|공기밥|공깃밥|흰밥|쌀밥|백미밥|현미밥|잡곡밥|흑미밥|찹쌀밥|오곡밥|즉석밥|햇반)(\d+[a-z]*)?$/;
 
@@ -181,9 +181,9 @@ export class RestaurantService {
     };
   }
 
-  // 수집한 카카오 장소 전부(개인 식당 포함)를 요청 순서대로 돌려준다(#39 결정).
+  // 수집한 카카오 장소 전부(개인 식당 포함)를 요청 순서대로 돌려준다(3hyeonS/menu-ranker#39 결정).
   // 개인 식당은 카카오 장소명을 이름으로 쓴다. 표시할 영양 추정 메뉴가 있으면 가상 restaurant_id
-  // (INDEPENDENT_RESTAURANT_ID_OFFSET + branch.id)로 /restaurant/detail을 열고, 없으면 null이다(#41 결정).
+  // (INDEPENDENT_RESTAURANT_ID_OFFSET + branch.id)로 /restaurant/detail을 열고, 없으면 null이다(3hyeonS/menu-ranker#41 결정).
   // restaurant_id만 NULL이고 match_source가 남은 행은 restaurant:import가 브랜드를 지워
   // 매핑이 끊긴 프랜차이즈 지점이다. 개인 식당으로 내보내지 않고 예전처럼 뺀다.
   async findRegisteredBrands(
@@ -236,7 +236,7 @@ export class RestaurantService {
   }
 
   // 카카오 장소(지점) 하나의 카카오 메뉴와 브랜드 매핑. 프랜차이즈 지점의 영양정보 메뉴는
-  // 프론트가 restaurant_id로 /restaurant/detail을 따로 부른다(#30 결정).
+  // 프론트가 restaurant_id로 /restaurant/detail을 따로 부른다(3hyeonS/menu-ranker#30 결정).
   async findPlace(
     dto: RestaurantPlaceRequestDto,
   ): Promise<RestaurantPlaceResponseDto> {
@@ -337,7 +337,7 @@ export class RestaurantService {
   }
 
   // 개인 식당(가상 restaurant_id) 상세: 카카오 지점 메뉴 중 표시할 추정값이 있는 메뉴만 기존 응답 형식으로 준다.
-  // 추정값이 없거나 confidence가 기준 미만인 메뉴는 filter와 관계없이 뺀다(#41 결정 1).
+  // 추정값이 없거나 confidence가 기준 미만인 메뉴는 filter와 관계없이 뺀다(3hyeonS/menu-ranker#41 결정 1).
   private async getIndependentRestaurantDetail(
     dto: RestaurantDetailRequestDto,
     userId: number,
@@ -789,7 +789,7 @@ export class RestaurantService {
     };
   }
 
-  // 출처는 호출 경로로 정한다: 브랜드 restaurant_menu는 official, 개인 식당 추정 메뉴는 estimated(#45).
+  // 출처는 호출 경로로 정한다: 브랜드 restaurant_menu는 official, 개인 식당 추정 메뉴는 estimated(3hyeonS/menu-ranker#45).
   private toResponse(
     menu: DetailMenu,
     nutritionSource: RestaurantMenuNutritionSource,
@@ -858,7 +858,7 @@ export class RestaurantService {
         '치즈',
       ]),
       베이커리: new Set(['토핑', '크림', '딥']),
-      // 단품/실속반찬(반찬 제육볶음, 단품 카레 등)은 식사로 볼 수 있어 후보에 남긴다(#43).
+      // 단품/실속반찬(반찬 제육볶음, 단품 카레 등)은 식사로 볼 수 있어 후보에 남긴다(3hyeonS/menu-ranker#43).
       도시락: new Set(['소스', '미니반찬&집반찬', '밥', '스낵', '디저트']),
     };
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # deploy-ec2.sh 테스트(`make backend-deploy-test`, make check·CI에 포함). 운영 서버에 접속하지 않는다.
-# 임시 폴더를 서버 폴더처럼 만들고 가짜 pm2·curl을 PATH 맨 앞에 둔다(DEPLOY_NODE_BIN_DIR).
+# 임시 폴더를 서버 폴더처럼 만들고 가짜 pm2·curl·date를 PATH 맨 앞에 둔다(DEPLOY_NODE_BIN_DIR).
 #   가짜 pm2: jlist는 FAKE_PM2_EXEC·FAKE_PM2_CWD를 돌려주고, restart·save는 기록만 한다.
 #   가짜 curl: current 릴리스에 UNHEALTHY 파일이 있으면 실패한다(health check 실패 흉내).
+#   가짜 date: FAKE_RELEASE_TIME이 있을 때만 릴리스 폴더 이름의 시각을 고정하고, 나머지는 실제 date를 부른다.
 # 실제 flock·tar·node를 쓴다.
 set -uo pipefail
 
-# deploy-ec2.sh는 운영 서버(Ubuntu)용이라 flock(util-linux)과 GNU coreutils(mv -T, head -n -N, date -d)를 쓴다.
+# deploy-ec2.sh는 운영 서버(Ubuntu)용이라 flock(util-linux)과 GNU coreutils(mv -T, head -n -N)를 쓴다.
 # macOS처럼 없는 곳에서는 건너뛰고, CI(Linux, CI=true)에서는 반드시 돈다.
 if ! command -v flock > /dev/null 2>&1 || ! mv --version > /dev/null 2>&1; then
   if [[ "${CI:-}" == true ]]; then echo 'CI에 flock·GNU coreutils가 없습니다' >&2; exit 1; fi
@@ -43,11 +44,23 @@ cat > "$stub/curl" <<'EOF'
 [[ ! -e "$FAKE_CURRENT/apps/backend/dist/UNHEALTHY" ]] || exit 22
 printf ok
 EOF
-chmod +x "$stub/pm2" "$stub/curl"
+# 가짜 date: FAKE_RELEASE_TIME이 있고 릴리스 폴더 이름을 만드는 호출(date -u +%Y%m%dT%H%M%SZ)이면 그 값을,
+# 아니면 실제 date를 그대로 부른다. 배포 스크립트는 고치지 않는다.
+# 인자는 deploy-ec2.sh의 릴리스 이름(new=...) 줄과 같아야 한다. 형식이 바뀌어 맞지 않으면 stderr에 남겨
+# 실패 출력에서 원인을 볼 수 있게 한다.
+cat > "$stub/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ -n "${FAKE_RELEASE_TIME:-}" ]]; then
+  if [[ "$*" == '-u +%Y%m%dT%H%M%SZ' ]]; then echo "$FAKE_RELEASE_TIME"; exit 0; fi
+  echo "가짜 date: FAKE_RELEASE_TIME이 있지만 인자($*)가 릴리스 이름 형식과 달라 실제 date를 부릅니다" >&2
+fi
+exec "$REAL_DATE" "$@"
+EOF
+chmod +x "$stub/pm2" "$stub/curl" "$stub/date"
 
 export DEPLOY_BASE="$base" DEPLOY_LOCK_FILE="$work/deploy.lock" DEPLOY_NODE_BIN_DIR="$stub"
 export DEPLOY_ARTIFACT_DIR="$work/artifacts" DEPLOY_HEALTH_ATTEMPTS=2 DEPLOY_HEALTH_INTERVAL=0
-export FAKE_LOG="$log" FAKE_CURRENT="$base/current"
+export FAKE_LOG="$log" FAKE_CURRENT="$base/current" REAL_DATE="$(command -v date)"
 export FAKE_PM2_EXEC="$base/current/apps/backend/dist/main.js" FAKE_PM2_CWD="$base/shared"
 
 sha() { printf "$1%.0s" {1..40}; }
@@ -113,16 +126,17 @@ check '  └ 성공하면 tar 삭제' test ! -e "$work/artifacts/melo-backend-$c
 check '  └ pm2에 잠금 fd를 넘기지 않음' bash -c '! grep -q fd9-leak "$0"' "$log"
 
 # ---- 같은 이름의 릴리스 폴더가 이미 있으면 중단하고, 그 폴더는 지우지 않음 ----
+# 릴리스 폴더 이름의 시각을 FAKE_RELEASE_TIME으로 고정한다(가짜 date). 실제 시각에 맞춰 폴더를 미리 만들면
+# 배포 스크립트가 이름을 정하기까지 걸리는 시간에 따라 빗나간다.
 make_artifact "$c2"
-for s in 0 1 2 3; do
-  d="$base/releases/$(date -u -d "+$s sec" +%Y%m%dT%H%M%SZ)-${c2:0:7}"
-  mkdir -p "$d" && touch "$d/keep"
-done
-deploy "$c2" "$work/artifacts/melo-backend-$c2.tar.gz"; rc=$?
+fixed_time=20260101T000000Z
+mkdir -p "$base/releases/$fixed_time-${c2:0:7}" && touch "$base/releases/$fixed_time-${c2:0:7}/keep"
+FAKE_RELEASE_TIME="$fixed_time" deploy "$c2" "$work/artifacts/melo-backend-$c2.tar.gz"; rc=$?
 check '릴리스 폴더가 이미 있으면 실패' test "$rc" -ne 0
-check '  └ 이미 있던 폴더는 남김' bash -c '[ "$(ls "$0"/*-"${1:0:7}"/keep | wc -l)" -eq 4 ]' "$base/releases" "$c2"
+check '  └ 메시지에 그 폴더를 보여 줌' grep -q "릴리스 폴더가 이미 있습니다: $base/releases/$fixed_time-${c2:0:7}" "$work/out"
+check '  └ 이미 있던 폴더는 남김' test -e "$base/releases/$fixed_time-${c2:0:7}/keep"
 check '  └ current는 그대로' current_has "$c1"
-rm -rf "$base/releases/"*-"${c2:0:7}"
+rm -rf "$base/releases/$fixed_time-${c2:0:7}"
 
 # ---- 아키텍처가 다르면 링크를 바꾸기 전에 중단 ----
 make_artifact "$c2" '' not-this-arch

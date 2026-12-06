@@ -54,7 +54,7 @@ describe('음식점(FD6)·카페(CE7) places.jsonl 함께 매칭', () => {
     });
   });
 
-  it('매머드익스프레스는 매머드커피에 매칭하지 않는다(#32 결정)', () => {
+  it('매머드익스프레스는 매머드커피에 매칭하지 않는다(3hyeonS/menu-ranker#32 결정)', () => {
     expect(matchById.get('2000006')).toBeNull();
   });
 

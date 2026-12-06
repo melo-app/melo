@@ -1,6 +1,6 @@
-// 식당 메뉴 분류·AI 태그(#52)의 순수 로직: 대상 집계(개인 식당·브랜드), 프롬프트, 응답 검증, 규칙 적용,
+// 식당 메뉴 분류·AI 태그(3hyeonS/menu-ranker#52)의 순수 로직: 대상 집계(개인 식당·브랜드), 프롬프트, 응답 검증, 규칙 적용,
 // 결과 레코드(JSONL), 토큰·비용 추정, 평가 지표. DB·파일·네트워크 접근은 없다(CLI가 맡는다).
-// 기준: 백엔드 제안서(2026-11-29 확정) 2·3·9장, 이슈 #52 `## 결정` 댓글.
+// 기준: 백엔드 제안서(2026-11-29 확정) 2·3·9장, 이슈 3hyeonS/menu-ranker#52 `## 결정` 댓글.
 import {
   MENU_CLASSES,
   MENU_TAG_BASES,
@@ -77,7 +77,7 @@ export interface ClassificationTarget {
   /** menu_key(sha256) */
   key: string;
   scope: MenuClassificationScope;
-  /** kakao: #41 정규화 메뉴명, brand: 메뉴명 원문 */
+  /** kakao: 3hyeonS/menu-ranker#41 정규화 메뉴명, brand: 메뉴명 원문 */
   menuName: string;
   portion: MenuPortion;
   side: RestaurantSide;
@@ -118,7 +118,7 @@ function compareTargets(
 }
 
 /**
- * 개인 식당 지점 메뉴 행을 (#41 정규화 이름, 양 표기 등급, 식당 쪽)으로 묶어 매장 수 내림차순으로 정렬한다.
+ * 개인 식당 지점 메뉴 행을 (3hyeonS/menu-ranker#41 정규화 이름, 양 표기 등급, 식당 쪽)으로 묶어 매장 수 내림차순으로 정렬한다.
  * 정규화 결과가 빈 이름은 뺀다. 대표 원문·카테고리는 그 키에서 가장 많이 쓰인 값이다(동률이면 사전순).
  */
 export function collectKakaoClassificationTargets(
@@ -209,7 +209,7 @@ export interface BrandMenuInput {
 /**
  * 브랜드 메뉴를 (브랜드, 메뉴명, 메뉴 카테고리) 키로 중복 제거한다. 브랜드·메뉴명 순으로 정렬한다.
  * 브랜드 카테고리(식당 쪽 판단)는 restaurant:import처럼 브랜드마다 처음 나온 비어 있지 않은 값을 모든 메뉴에 쓴다.
- * 브랜드 키에는 식당 쪽이 없으므로, 행마다 다르게 정하면 #53이 DB의 restaurant.category와 다른 쪽으로 볼 수 있다.
+ * 브랜드 키에는 식당 쪽이 없으므로, 행마다 다르게 정하면 3hyeonS/menu-ranker#53이 DB의 restaurant.category와 다른 쪽으로 볼 수 있다.
  */
 export function collectBrandClassificationTargets(
   menus: Iterable<BrandMenuInput>,
@@ -302,7 +302,7 @@ export function toPromptItem(
 }
 
 /**
- * 메뉴 자체의 속성(이름·설명·메뉴 카테고리·식당 카테고리)만 보낸다. 영양성분 숫자는 넣지 않는다(#52 결정).
+ * 메뉴 자체의 속성(이름·설명·메뉴 카테고리·식당 카테고리)만 보낸다. 영양성분 숫자는 넣지 않는다(3hyeonS/menu-ranker#52 결정).
  * 장소 id·주소·사용자 정보도 넣지 않는다(docs/restaurant-nutrition-prompt-data-boundary.md).
  */
 export function buildClassificationPrompt(
@@ -815,7 +815,7 @@ export interface ClassificationRunEstimate {
   rpmLimitedMinutes: number;
 }
 
-/** 실제 프롬프트를 만들어 글자 수로 입력 토큰을 세고(#41 보정값), 출력은 메뉴당 고정값으로 잡는다. */
+/** 실제 프롬프트를 만들어 글자 수로 입력 토큰을 세고(3hyeonS/menu-ranker#41 보정값), 출력은 메뉴당 고정값으로 잡는다. */
 export function estimateClassificationRun(
   targets: readonly ClassificationTarget[],
   options: {

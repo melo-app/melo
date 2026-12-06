@@ -4,7 +4,7 @@ export class AddRestaurantMenuNutritionEstimate1784000000000 implements Migratio
   name = 'AddRestaurantMenuNutritionEstimate1784000000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // 정규화 메뉴명 단위 영양 추정값(#41). 지점 메뉴와는 FK 없이 normalized_name으로 잇는다.
+    // 정규화 메뉴명 단위 영양 추정값(3hyeonS/menu-ranker#41). 지점 메뉴와는 FK 없이 normalized_name으로 잇는다.
     await queryRunner.query(`
       CREATE TABLE \`restaurant_menu_nutrition_estimate\` (
         \`id\` int NOT NULL AUTO_INCREMENT,

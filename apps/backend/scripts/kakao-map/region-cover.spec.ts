@@ -42,7 +42,7 @@ const feature = (
   geometry: { type: 'MultiPolygon', coordinates: [polygon] },
 });
 
-describe('regionOf: 수도권(#47)', () => {
+describe('regionOf: 수도권(3hyeonS/menu-ranker#47)', () => {
   it('경기는 시·군 단위(일반구는 시로 묶음), 인천은 군·구 단위로 폴더·주소 필터를 만든다', () => {
     expect(capitalRegionOf({ sido: '41', sggnm: '수원시장안구' })).toEqual({
       folder: '경기/수원시',
@@ -69,7 +69,7 @@ describe('regionOf: 수도권(#47)', () => {
   });
 });
 
-describe('regionOf: 광역시·세종(#49)', () => {
+describe('regionOf: 광역시·세종(3hyeonS/menu-ranker#49)', () => {
   it('광역시는 군·구 단위이고, 카카오 표기 약칭(`부산`·`대구`…)을 주소 필터에 쓴다', () => {
     expect(metroRegionOf({ sido: '26', sggnm: '해운대구' })).toEqual({
       folder: '부산/해운대구',

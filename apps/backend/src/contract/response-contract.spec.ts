@@ -453,7 +453,7 @@ describe('API response contract', () => {
     });
 
     it('POST /restaurant/detail (개인 식당 가상 restaurant_id)', async () => {
-      // 개인 식당 추정 메뉴(#41)도 같은 응답 형식이다. 메뉴 카테고리는 없어 null이다.
+      // 개인 식당 추정 메뉴(3hyeonS/menu-ranker#41)도 같은 응답 형식이다. 메뉴 카테고리는 없어 null이다.
       const detail: RestaurantDetailResponseDto = {
         restaurant_name: '옥된장 논현점',
         menu_list: [
@@ -502,7 +502,7 @@ describe('API response contract', () => {
     });
 
     it('POST /restaurant/brands (개인 식당)', async () => {
-      // 개인 식당은 restaurant_id가 null이다(#39). shapeOf는 배열 첫 항목만 보므로 따로 고정한다.
+      // 개인 식당은 restaurant_id가 null이다(3hyeonS/menu-ranker#39). shapeOf는 배열 첫 항목만 보므로 따로 고정한다.
       const brands: RestaurantBrandsResponseDto = {
         restaurants: [
           {
@@ -618,7 +618,7 @@ describe('API response contract', () => {
       expect(res.body.error).toBe('BadRequestException');
     });
 
-    // /home/menuDetail은 guard가 없으므로(#7 결정) guard가 있는 /home/weightSteps로 확인한다.
+    // /home/menuDetail은 guard가 없으므로(3hyeonS/menu-ranker#7 결정) guard가 있는 /home/weightSteps로 확인한다.
     it('401 when the access token is missing', async () => {
       const res = await request(app.getHttpServer())
         .post('/home/weightSteps')

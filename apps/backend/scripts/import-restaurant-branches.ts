@@ -28,15 +28,15 @@ import { KAKAO_CATEGORY_GROUPS } from './kakao-map/kakao-place-crawler';
 import { readPlaces } from './kakao-map/kakao-places-reader';
 
 // 카카오 수집 구 폴더(places.jsonl·restaurants.csv·menus.csv)를 restaurant_branch·restaurant_branch_menu에 적재한다.
-// 카페(CE7, #32) 폴더는 places.jsonl만 있고 메뉴가 없다.
+// 카페(CE7, 3hyeonS/menu-ranker#32) 폴더는 places.jsonl만 있고 메뉴가 없다.
 // 적재 대상: restaurants.csv의 장소 전부(개인 식당 포함) + places.jsonl에서 브랜드에 매칭된 장소.
 // 장소는 upsert하고 메뉴는 지점 단위로 지우고 다시 넣는다. 입력에 없는 장소는 건드리지 않는다.
-// 입력에 있지만 적재 대상이 아닌 장소는 restaurant_id를 NULL로 바꾼다(#31·#30 결정).
+// 입력에 있지만 적재 대상이 아닌 장소는 restaurant_id를 NULL로 바꾼다(3hyeonS/menu-ranker#31·3hyeonS/menu-ranker#30 결정).
 
 // 한 트랜잭션에 쓰는 장소 수와 INSERT 한 번의 행 수. 운영 RDS(버퍼 풀 128MB)에 부담이 적게 나눈다.
 const PLACE_CHUNK_SIZE = 1_000;
 const ROW_CHUNK_SIZE = 1_000;
-/** 별칭 검수용으로 출력할 미매칭 카테고리 세그먼트 수(#32). */
+/** 별칭 검수용으로 출력할 미매칭 카테고리 세그먼트 수(3hyeonS/menu-ranker#32). */
 const UNMATCHED_SEGMENT_LIMIT = 30;
 
 interface FolderFiles {
@@ -51,7 +51,7 @@ interface FolderFiles {
 
 /**
  * 수집기가 남긴 category-group.txt로 폴더의 카테고리 그룹을 본다.
- * 기록이 없거나 알 수 없는 값이면 #32 이전 음식점 폴더(FD6)로 본다(수집기와 같은 기준).
+ * 기록이 없거나 알 수 없는 값이면 3hyeonS/menu-ranker#32 이전 음식점 폴더(FD6)로 본다(수집기와 같은 기준).
  */
 function folderCategoryGroup(dir: string): string {
   const path = join(dir, 'category-group.txt');
@@ -157,7 +157,7 @@ function summarize(
       `[RESTAURANT_BRANCH_IMPORT] name match: ${target.place.id}\t${target.place.name}\t${target.place.category ?? ''}\t-> ${nameById.get(target.restaurantId)}`,
     );
   }
-  // 매칭되지 않은 장소의 브랜드일 수 있는 카테고리 세그먼트. 카카오 표기가 DB 브랜드명과 달라 놓친 별칭을 찾는다(#32).
+  // 매칭되지 않은 장소의 브랜드일 수 있는 카테고리 세그먼트. 카카오 표기가 DB 브랜드명과 달라 놓친 별칭을 찾는다(3hyeonS/menu-ranker#32).
   const matchedIds = new Set(matched.map((target) => target.place.id));
   const unmatchedSegments = countUnmatchedBrandSegments(
     places.filter((place) => !matchedIds.has(place.id)),

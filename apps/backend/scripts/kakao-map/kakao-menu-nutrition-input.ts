@@ -1,4 +1,4 @@
-// 카카오 지점 메뉴 영양 추정(#41) CLI 공용 입력: 카카오 구 폴더, 브랜드 공식 메뉴 CSV, 식약처 음식 메뉴.
+// 카카오 지점 메뉴 영양 추정(3hyeonS/menu-ranker#41) CLI 공용 입력: 카카오 구 폴더, 브랜드 공식 메뉴 CSV, 식약처 음식 메뉴.
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { parseCsv, readLines } from '../crawl-common/crawl-files';

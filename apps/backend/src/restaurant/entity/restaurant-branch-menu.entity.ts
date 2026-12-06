@@ -9,7 +9,7 @@ import {
 import { RestaurantBranchEntity } from './restaurant-branch.entity';
 
 /**
- * 카카오 지점 메뉴(메뉴명·사진만, 영양정보 없음). #30 `## 결정` 댓글 기준.
+ * 카카오 지점 메뉴(메뉴명·사진만, 영양정보 없음). 3hyeonS/menu-ranker#30 `## 결정` 댓글 기준.
  * `restaurant:branch-import`가 지점 단위로 지우고 다시 넣으므로 타임스탬프 컬럼을 두지 않는다.
  */
 @Entity('restaurant_branch_menu')

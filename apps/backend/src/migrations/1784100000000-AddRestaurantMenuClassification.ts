@@ -4,7 +4,7 @@ export class AddRestaurantMenuClassification1784100000000 implements MigrationIn
   name = 'AddRestaurantMenuClassification1784100000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // 식당 메뉴 분류·AI 태그(#52). 지점 메뉴·브랜드 메뉴와는 FK 없이 menu_key(sha256)로 잇는다.
+    // 식당 메뉴 분류·AI 태그(3hyeonS/menu-ranker#52). 지점 메뉴·브랜드 메뉴와는 FK 없이 menu_key(sha256)로 잇는다.
     await queryRunner.query(`
       CREATE TABLE \`restaurant_menu_classification\` (
         \`id\` int NOT NULL AUTO_INCREMENT,

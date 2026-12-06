@@ -1,5 +1,5 @@
 // 카카오 장소(places.jsonl 한 줄)를 등록 브랜드(restaurant)에 매칭한다. DB·파일 접근 없음.
-// 규칙은 #31 `## 결정` 댓글과 docs/kakao-restaurant-branch-import.md를 따른다.
+// 규칙은 3hyeonS/menu-ranker#31 `## 결정` 댓글과 docs/kakao-restaurant-branch-import.md를 따른다.
 
 export interface KakaoPlace {
   id: string;
@@ -35,7 +35,7 @@ export const BRAND_ALIAS_GROUPS: readonly (readonly string[])[] = [
   ['파리바게뜨', '파리바게트'],
   ['앤티앤스 프레즐', '앤티앤스'],
   ['써브웨이', '서브웨이'],
-  // 카페(CE7, #32). 나머지 카페 표기는 CE7 수집 후 미매칭 세그먼트 출력을 보고 추가한다.
+  // 카페(CE7, 3hyeonS/menu-ranker#32). 나머지 카페 표기는 CE7 수집 후 미매칭 세그먼트 출력을 보고 추가한다.
   ['메가커피', '메가MGC커피'],
   ['할리스', '할리스커피'],
 ];

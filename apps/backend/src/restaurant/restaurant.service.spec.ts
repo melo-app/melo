@@ -1054,7 +1054,7 @@ describe('RestaurantService', () => {
             menu_id: 100_000_007,
             menu_name: '김치찌개(대)',
             calories: 480,
-            // 식약처 값을 그대로 쓴 추정(source=mfds)도 식당 공식 값이 아니므로 estimated다(#45 결정).
+            // 식약처 값을 그대로 쓴 추정(source=mfds)도 식당 공식 값이 아니므로 estimated다(3hyeonS/menu-ranker#45 결정).
             nutrition_source: 'estimated',
           }),
         ],

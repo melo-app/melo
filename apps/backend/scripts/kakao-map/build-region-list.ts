@@ -1,4 +1,4 @@
-// 행정동 경계 GeoJSON으로 수집 지역 목록 TSV를 만든다. 이슈 #47(수도권 `--area=capital`)·#49(광역시·세종 `--area=metro`).
+// 행정동 경계 GeoJSON으로 수집 지역 목록 TSV를 만든다. 이슈 3hyeonS/menu-ranker#47(수도권 `--area=capital`)·3hyeonS/menu-ranker#49(광역시·세종 `--area=metro`).
 // 입력: vuski/admdongkor `HangJeongDong_ver<날짜>.geojson`(통계청 행정동 경계). 네트워크를 쓰지 않는다.
 // 출력(표준 출력): `폴더<TAB>사각형;사각형…<TAB>주소 필터`. 실행 방법은 docs/kakao-map-menu-crawler.md.
 import { readFileSync } from 'fs';

@@ -535,7 +535,7 @@ describe('KakaoPlaceCrawler', () => {
     ).toThrow('제외 필터');
   });
 
-  it('음식점(FD6) 출력 폴더에서는 CE7을 수집하지 않는다(기록 없는 #32 이전 폴더 포함)', async () => {
+  it('음식점(FD6) 출력 폴더에서는 CE7을 수집하지 않는다(기록 없는 3hyeonS/menu-ranker#32 이전 폴더 포함)', async () => {
     writeFileSync(
       store.rectsPath,
       `leaf ${RECT.map((v) => v.toFixed(6)).join(',')}\n`,

@@ -1,12 +1,12 @@
-// 식당 메뉴 분류·AI 태그(#52)의 조회 키. 적재 스크립트와 순위 계산(#53)이 같은 함수로 키를 만들어야 이어진다.
+// 식당 메뉴 분류·AI 태그(3hyeonS/menu-ranker#52)의 조회 키. 적재 스크립트와 순위 계산(3hyeonS/menu-ranker#53)이 같은 함수로 키를 만들어야 이어진다.
 // 규칙을 바꾸면 이미 적재한 분류·태그와 메뉴의 연결이 달라지므로, 바꿀 때는 분류를 다시 돌리고 적재한다.
 //
-// - 개인 식당(카카오 지점 메뉴): #41 정규화 메뉴명 + 양 표기 등급 + 식당 쪽(#52 결정 1·2)
-// - 브랜드 메뉴(restaurant_menu): restaurant.normalized_name + 메뉴명 + 메뉴 카테고리(#52 결정 4)
+// - 개인 식당(카카오 지점 메뉴): 3hyeonS/menu-ranker#41 정규화 메뉴명 + 양 표기 등급 + 식당 쪽(3hyeonS/menu-ranker#52 결정 1·2)
+// - 브랜드 메뉴(restaurant_menu): restaurant.normalized_name + 메뉴명 + 메뉴 카테고리(3hyeonS/menu-ranker#52 결정 4)
 import { createHash } from 'crypto';
 import { normalizeBranchMenuName } from './branch-menu-name.util';
 
-/** 메뉴 이름에 드러난 양. #41 정규화가 지우는 크기·인분 표기를 따로 남긴다. */
+/** 메뉴 이름에 드러난 양. 3hyeonS/menu-ranker#41 정규화가 지우는 크기·인분 표기를 따로 남긴다. */
 export type MenuPortion = 'regular' | 'large' | 'multi';
 /** 제안서 3장: 카페 쪽(음료·디저트·빵·식사 모두 BEST 대상) / 식사 쪽(식사만). */
 export type RestaurantSide = 'cafe' | 'meal';
@@ -38,7 +38,7 @@ const MULTI_PORTION_PATTERN = new RegExp(
   'iu',
 );
 // 큰 양: 단독 대·특·특대·대자·大·L·XL, 라지·점보·곱빼기(곱배기)·대용량. 소·중·S·M·R은 보통으로 본다.
-// #41 정규화가 괄호 안 표기((특대)·(대자)·(XL) 등)를 지우므로 여기서 빠짐없이 잡아야 키가 나뉜다.
+// 3hyeonS/menu-ranker#41 정규화가 괄호 안 표기((특대)·(대자)·(XL) 등)를 지우므로 여기서 빠짐없이 잡아야 키가 나뉜다.
 // `L.A갈비`처럼 점이 이어지는 L은 크기 표기가 아니다.
 const LARGE_PORTION_PATTERN = new RegExp(
   [

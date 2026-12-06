@@ -1,17 +1,17 @@
 # 카카오 기준 송파구 식당·메뉴 수집
 
-이슈 #28. 카카오 기준으로 서울 송파구 식당 목록과 메뉴명·메뉴 사진 URL을 모아 **식당 CSV**와 **메뉴 CSV** 두 개로 저장한다. 프론트 지도가 카카오 로컬 REST API를 쓰므로, 장소 ID(`장소id`·`식당id`)는 프론트가 받는 카카오 장소 `id`와 같은 값이다.
+이슈 3hyeonS/menu-ranker#28. 카카오 기준으로 서울 송파구 식당 목록과 메뉴명·메뉴 사진 URL을 모아 **식당 CSV**와 **메뉴 CSV** 두 개로 저장한다. 프론트 지도가 카카오 로컬 REST API를 쓰므로, 장소 ID(`장소id`·`식당id`)는 프론트가 받는 카카오 장소 `id`와 같은 값이다.
 
-- 지금은 CSV만 만든다. 운영 DB 적재·API 연동은 아직 하지 않는다(이슈 #28 `## 결정` 댓글).
-- 메뉴는 카카오맵 **비공식** 내부 API를 크롤링하므로 약관 위험이 네이버(#26)와 같다. 실제 카카오 호출은 사용자 허락을 받은 뒤에만 한다.
+- 지금은 CSV만 만든다. 운영 DB 적재·API 연동은 아직 하지 않는다(이슈 3hyeonS/menu-ranker#28 `## 결정` 댓글).
+- 메뉴는 카카오맵 **비공식** 내부 API를 크롤링하므로 약관 위험이 네이버(3hyeonS/menu-ranker#26)와 같다. 실제 카카오 호출은 사용자 허락을 받은 뒤에만 한다.
 - 사진은 URL만 저장하고 이미지 파일은 내려받지 않는다. 사진은 카카오에 있는 것만 쓴다(네이버로 보충하지 않음).
 
-- `--category-group=CE7`이면 **카페 장소 목록만** 모은다(#32). 아래 「카페(CE7) 장소 목록」 절을 본다.
-- 서울 25개 구(`kakao-map/서울/<구>/`, #49에서 `kakao-map/<구>/`에서 옮김)와 수도권(경기 31개 시·군, 인천 11개 군·구, #47)은 수집이 끝났다. 수도권과 광역시·세종(#49)은 지역 목록 파일과 실행 스크립트로 모은다. 아래 「수도권(경기·인천) 수집」·「광역시·세종 수집」 절을 본다.
+- `--category-group=CE7`이면 **카페 장소 목록만** 모은다(3hyeonS/menu-ranker#32). 아래 「카페(CE7) 장소 목록」 절을 본다.
+- 서울 25개 구(`kakao-map/서울/<구>/`, 3hyeonS/menu-ranker#49에서 `kakao-map/<구>/`에서 옮김)와 수도권(경기 31개 시·군, 인천 11개 군·구, 3hyeonS/menu-ranker#47)은 수집이 끝났다. 수도권과 광역시·세종(3hyeonS/menu-ranker#49)은 지역 목록 파일과 실행 스크립트로 모은다. 아래 「수도권(경기·인천) 수집」·「광역시·세종 수집」 절을 본다.
 
 ## 동작
 
-1. **식당 목록**: 공식 로컬 API `GET https://dapi.kakao.com/v2/local/search/category.json`(`category_group_code=FD6` 음식점)을 `rect` 사각형으로 검색한다. 검색 한 번에 최대 45곳(15곳 × 3쪽)만 받을 수 있어서, `total_count`가 45를 넘으면 사각형을 4등분해 재귀로 검색한다. 가로세로 비가 2를 넘는 사각형(수도권 지역 목록의 가는 띠)은 긴 축으로만 2등분해 정사각형에 가깝게 만든 뒤 4등분한다(서울 사각형은 비가 2 미만이라 4등분만 쓴다). 주소(도로명, 없으면 지번)에 `송파구`가 있는 식당만 남긴다. 요청할 때는 사각형을 긴 변의 1%(최소 1e-5도)만큼 사방으로 넓혀 보낸다. 카카오 rect 판정은 사각형이 클수록 경계 오차가 커서(2026-11-27 측정: 폭 0.035도 리프에서 경계 4m 안쪽 장소가 빠지고 1e-4도 넓히면 나옴) 넓히지 않으면 리프 경계 근처 장소가 양쪽에서 모두 빠진다(#47 시험 수집에서 약 1%). `search-rects.txt`에는 넓히기 전 사각형을 기록하므로 #47 이전 폴더도 그대로 이어서 실행된다. **2026-10~11 서울 수집은 넓히기 전 방식이라 경계 근처 장소가 일부 빠져 있을 수 있다**(재수집 때 보완). 이전 분석(2026-10-28)에서 송파구 전체가 약 2,100번 호출, 송파구 식당 약 6,100곳이었다.
+1. **식당 목록**: 공식 로컬 API `GET https://dapi.kakao.com/v2/local/search/category.json`(`category_group_code=FD6` 음식점)을 `rect` 사각형으로 검색한다. 검색 한 번에 최대 45곳(15곳 × 3쪽)만 받을 수 있어서, `total_count`가 45를 넘으면 사각형을 4등분해 재귀로 검색한다. 가로세로 비가 2를 넘는 사각형(수도권 지역 목록의 가는 띠)은 긴 축으로만 2등분해 정사각형에 가깝게 만든 뒤 4등분한다(서울 사각형은 비가 2 미만이라 4등분만 쓴다). 주소(도로명, 없으면 지번)에 `송파구`가 있는 식당만 남긴다. 요청할 때는 사각형을 긴 변의 1%(최소 1e-5도)만큼 사방으로 넓혀 보낸다. 카카오 rect 판정은 사각형이 클수록 경계 오차가 커서(2026-11-27 측정: 폭 0.035도 리프에서 경계 4m 안쪽 장소가 빠지고 1e-4도 넓히면 나옴) 넓히지 않으면 리프 경계 근처 장소가 양쪽에서 모두 빠진다(3hyeonS/menu-ranker#47 시험 수집에서 약 1%). `search-rects.txt`에는 넓히기 전 사각형을 기록하므로 3hyeonS/menu-ranker#47 이전 폴더도 그대로 이어서 실행된다. **2026-10~11 서울 수집은 넓히기 전 방식이라 경계 근처 장소가 일부 빠져 있을 수 있다**(재수집 때 보완). 이전 분석(2026-10-28)에서 송파구 전체가 약 2,100번 호출, 송파구 식당 약 6,100곳이었다.
 2. **카테고리 제외**: 카테고리(`음식점 > 술집 > 호프,요리주점` 형태)에 카페·디저트·술집 단어가 있으면 식당 CSV와 메뉴 수집에서 뺀다. 제외 단어는 네이버 수집기(`DEFAULT_EXCLUDED_CATEGORIES`)와 같다.
 3. **메뉴**: 식당마다 비공식 API `GET https://place-api.map.kakao.com/places/panel3/<id>`(헤더 `pf: web`, `appVersion`, `Referer: https://place.map.kakao.com/`)를 불러 `menu.menus.items[]`의 `name`, `photo_url`을 저장한다. `menu.menus.photos`는 블로그 후기 사진이라 쓰지 않는다. 메뉴가 없으면 `menu` 키가 없거나 `items`가 비어 있고, 메뉴 CSV에 행을 쓰지 않는다.
 
@@ -39,7 +39,7 @@ npm run kakao-map:crawl-songpa -- --out-dir=kakao-map/songpa
 |---|---|---|
 | `--out-dir=` | (필수) | 결과·진행 상태 파일을 둘 폴더 |
 | `--category-group=` | `FD6` | 카카오 카테고리 그룹. `FD6` 음식점, `CE7` 카페(장소 목록만, 제외 필터 없음) |
-| `--rect=` | `127.05,37.455,127.2,37.555` | 검색 사각형 `x1,y1,x2,y2`(경도·위도). `;`로 이으면 여러 사각형을 차례로 검색한다(#47). 기본값은 송파구 전체를 덮는다 |
+| `--rect=` | `127.05,37.455,127.2,37.555` | 검색 사각형 `x1,y1,x2,y2`(경도·위도). `;`로 이으면 여러 사각형을 차례로 검색한다(3hyeonS/menu-ranker#47). 기본값은 송파구 전체를 덮는다 |
 | `--district=` | `송파구` | 주소 필터. 빈 값이면 거르지 않음 |
 | `--max-depth=` | 12 | 사각형 4등분 최대 깊이(0~14). 이 깊이에서도 45곳을 넘으면 45곳만 받고 `truncatedRects`로 센다(재시작해도 유지). 좌표를 소수 6자리로 보내므로 나눈 사각형의 폭이 `MIN_SPLIT_DEG`(1e-5도, 약 1m)보다 작아지면 깊이와 관계없이 더 나누지 않는다. 루트가 작은 수도권 지역 목록(0.01도)은 깊이 9 근처에서 이 조건에 걸린다. 깊이는 4등분만 센다(긴 축 2등분은 세지 않음). 더 나눌 수 없어 45곳만 받는 사각형은 넓히지 않은 원래 사각형으로 다시 받는다 |
 | `--exclude-categories=` | 카페, 디저트, 베이커리, 제과, 케이크, 아이스크림, 도넛, 와플, 커피, 주점, 술집, 호프, 이자카야, 바(BAR), 포장마차, 와인, 칵테일, 전통주 | 카테고리에 이 단어가 있으면 제외. 빈 값이면 제외하지 않음. `places.jsonl`에는 남기므로 바꿔도 검색을 다시 하지 않는다 |
@@ -60,12 +60,12 @@ npm run kakao-map:crawl-songpa -- --out-dir=kakao-map/songpa
 
 ## 카페(CE7) 장소 목록
 
-이슈 #32. 카페 브랜드(스타벅스·메가커피 등)의 카카오 장소 ID를 `restaurant_branch`에 매핑하려고 카페 장소 목록만 모은다(`docs/kakao-restaurant-branch-import.md`).
+이슈 3hyeonS/menu-ranker#32. 카페 브랜드(스타벅스·메가커피 등)의 카카오 장소 ID를 `restaurant_branch`에 매핑하려고 카페 장소 목록만 모은다(`docs/kakao-restaurant-branch-import.md`).
 
 - `--category-group=CE7`이면 검색 API에 `category_group_code=CE7`을 보낸다. 사각형 분할·주소 필터·재시작은 음식점과 같다.
 - 카페가 대상이므로 **카테고리 제외 필터를 쓰지 않는다.** 기본 제외 목록이 비고, `--exclude-categories`에 값을 주면 실행을 거부한다.
 - **메뉴는 수집하지 않는다.** `--discover-only`가 자동으로 켜지고 panel3를 부르지 않는다. 결과는 `places.jsonl`·`restaurants.csv`(이름은 같지만 카페 목록)·`search-rects.txt`다.
-- 출력 폴더마다 카테고리 그룹을 `category-group.txt`에 남긴다. 그룹이 다른 폴더(또는 기록이 없는데 진행 파일이 있는 #32 이전 음식점 폴더)에서 실행하면 거부한다. 끝난 사각형 기록이 그룹을 구분하지 않아, 같은 폴더를 쓰면 모든 사각형을 건너뛰고 음식점 목록에 카페가 섞이기 때문이다.
+- 출력 폴더마다 카테고리 그룹을 `category-group.txt`에 남긴다. 그룹이 다른 폴더(또는 기록이 없는데 진행 파일이 있는 3hyeonS/menu-ranker#32 이전 음식점 폴더)에서 실행하면 거부한다. 끝난 사각형 기록이 그룹을 구분하지 않아, 같은 폴더를 쓰면 모든 사각형을 건너뛰고 음식점 목록에 카페가 섞이기 때문이다.
 - 출력 폴더는 `kakao-map/cafe/<구>/`로 둔다. 음식점 import 경로 `kakao-map/서울/*/`와 겹치지 않는다. import는 `category-group.txt`가 `CE7`인 폴더를 카페 폴더로 보고 `places.jsonl`만 읽는다(`restaurants.csv`는 쓰지 않는다).
 
 ```sh
@@ -75,7 +75,7 @@ npm run kakao-map:crawl-songpa -- --category-group=CE7 --out-dir=kakao-map/cafe/
 
 ## 수도권(경기·인천) 수집
 
-이슈 #47. 범위는 경기도 전 시·군(31개)과 인천광역시 전 군·구(11개)다. 수집 방식·요청 간격은 서울과 같고, 지역 목록 파일과 실행 스크립트만 새로 만들었다.
+이슈 3hyeonS/menu-ranker#47. 범위는 경기도 전 시·군(31개)과 인천광역시 전 군·구(11개)다. 수집 방식·요청 간격은 서울과 같고, 지역 목록 파일과 실행 스크립트만 새로 만들었다.
 
 ### 지역 목록 `scripts/kakao-map/regions/capital-area.tsv`
 
@@ -112,7 +112,7 @@ scripts/kakao-map/run-regions.sh menus scripts/kakao-map/regions/capital-area.ts
 ONLY='^인천/' scripts/kakao-map/run-regions.sh discover scripts/kakao-map/regions/capital-area.tsv 5
 ```
 
-- 카페(CE7)는 #47 결정(2026-11-27)으로 수도권·서울 모두 보류해 실행 모드를 두지 않았다.
+- 카페(CE7)는 3hyeonS/menu-ranker#47 결정(2026-11-27)으로 수도권·서울 모두 보류해 실행 모드를 두지 않았다.
 - 결과는 `kakao-map/<폴더>/`(예: `kakao-map/경기/수원시/`), 로그는 결과 폴더 옆 `<폴더>-<모드>.log`(예: `kakao-map/경기/수원시-discover.log`)다.
 - 음식점 제외 단어는 서울과 같게 `kakao-map/exclude-categories.txt`(기본값 + `간식`)를 읽는다. 없으면 실행하지 않는다.
 - worktree에서 실행하면 결과가 정리 때 지워지므로 거부한다. 시험할 때는 `KAKAO_MAP_DIR=<메인 체크아웃>/kakao-map/<시험 폴더>`를 주고, 그 폴더에 `exclude-categories.txt`를 복사한다.
@@ -121,7 +121,7 @@ ONLY='^인천/' scripts/kakao-map/run-regions.sh discover scripts/kakao-map/regi
 
 ## 광역시·세종 수집
 
-이슈 #49. 범위는 부산(16개 구·군)·대구(9개, 군위군 포함)·광주(옛 광주광역시 5개 구)·대전(5개 구)·울산(5개 구·군)과 세종(하나), 모두 41개 지역의 음식점(FD6)이다. 카페(CE7)는 #47 결정대로 보류다. 지역 목록 만드는 방법·실행 스크립트·요청 간격은 수도권과 같다.
+이슈 3hyeonS/menu-ranker#49. 범위는 부산(16개 구·군)·대구(9개, 군위군 포함)·광주(옛 광주광역시 5개 구)·대전(5개 구)·울산(5개 구·군)과 세종(하나), 모두 41개 지역의 음식점(FD6)이다. 카페(CE7)는 3hyeonS/menu-ranker#47 결정대로 보류다. 지역 목록 만드는 방법·실행 스크립트·요청 간격은 수도권과 같다.
 
 ### 지역 목록 `scripts/kakao-map/regions/metro-area.tsv`
 
@@ -132,10 +132,10 @@ ONLY='^인천/' scripts/kakao-map/run-regions.sh discover scripts/kakao-map/regi
 | 세종 | `세종/세종시` | `세종특별자치시` | 시 아래 군·구 없이 바로 동·읍·면이 와서 지역 하나다 |
 
 - **행정동 경계**: [vuski/admdongkor](https://github.com/vuski/admdongkor) `ver20261001/HangJeongDong_ver20261001.geojson`(2026-11-28 기준 최신판, 수도권 목록과 같은 파일, sha256 `843ece3a…e605`). 이 판에서 광주는 sido `12`(`전남광주통합특별시`)에 들어 있다. 다른 판에서 코드·이름이 달라 규칙(`region-cover.ts`의 `METRO_AREA`)의 시·도나 광주 5개 구 중 하나라도 안 나오면 CLI가 멈춘다.
-- **카카오 주소 표기 확인**(2026-11-28 공식 로컬 API 표본): 12개 지점에서 `coord2regioncode`와 FD6 반경 검색 각 1회. 부산 해운대·강서, 대구 중구·군위·달성, 대전 유성, 울산 남구·울주는 `<약칭> <구·군> …`, 광주 서구·광산은 `전남광주통합특별시 <구> …`(옛 `광주 서구` 표기는 표본에 없었다), 세종 보람동·조치원읍은 `세종특별자치시 <동·읍> …`이었다(도로명·지번 모두). 메인 세션의 격자 집계(#49 댓글)와도 같다.
+- **카카오 주소 표기 확인**(2026-11-28 공식 로컬 API 표본): 12개 지점에서 `coord2regioncode`와 FD6 반경 검색 각 1회. 부산 해운대·강서, 대구 중구·군위·달성, 대전 유성, 울산 남구·울주는 `<약칭> <구·군> …`, 광주 서구·광산은 `전남광주통합특별시 <구> …`(옛 `광주 서구` 표기는 표본에 없었다), 세종 보람동·조치원읍은 `세종특별자치시 <동·읍> …`이었다(도로명·지번 모두). 메인 세션의 격자 집계(3hyeonS/menu-ranker#49 댓글)와도 같다.
 - **덮개 확인**: 루트 사각형 475개(지역마다 3~36개). 41개 지역 행정동 꼭짓점 52,636개가 모두 자기 지역 사각형 안에 있다. 크롤러는 주소에 필터 문자열이 **들어 있는지**(`includes`)로 거르므로, 필터끼리 서로 포함하지 않는지를 테스트로 확인한다(`부산 중구`·`대구 중구`·서울 `중구`는 앞 시·도 약칭이 달라 섞이지 않는다).
-- **서울 폴더 이동(#49 결정)**: 서울 폴더는 처음(#28~#32) `kakao-map/<구>/`였고 import에 `kakao-map/*구/`로 넘겼다. 이 glob은 `kakao-map/대구/`도 잡으므로(그러면 import가 `kakao-map/대구/places.jsonl`이 없다며 멈춘다) 서울도 다른 시·도처럼 **`kakao-map/서울/<구>/`**로 옮기고 `kakao-map/서울/*/`로 넘긴다. 모든 지역이 `<시·도>/<구·군>/` 한 구조가 된다. 진행 파일은 폴더 안에 있어 옮겨도 이어서 실행되고, import·영양 추정은 폴더 경로를 저장하지 않는다. `kakao-map/*[^대]구/`처럼 부정 대괄호로 거르는 방법은 C 로캘에서 바이트 단위로 비교돼 `송파구`가 조용히 빠져(2026-11-28 재현) 쓰지 않는다. 메인 체크아웃의 서울 전용 `run-discover.sh`·`run-menus.sh`는 `kakao-map/<구>` 경로를 직접 쓰므로 서울을 다시 수집할 때 고친다.
-- 예상 규모(#49 댓글, 격자 집계): 음식점 약 110,000곳, 메뉴 수집 약 19~21시간(3개 지역 동시), 목록 수집 약 20분.
+- **서울 폴더 이동(3hyeonS/menu-ranker#49 결정)**: 서울 폴더는 처음(3hyeonS/menu-ranker#28~3hyeonS/menu-ranker#32) `kakao-map/<구>/`였고 import에 `kakao-map/*구/`로 넘겼다. 이 glob은 `kakao-map/대구/`도 잡으므로(그러면 import가 `kakao-map/대구/places.jsonl`이 없다며 멈춘다) 서울도 다른 시·도처럼 **`kakao-map/서울/<구>/`**로 옮기고 `kakao-map/서울/*/`로 넘긴다. 모든 지역이 `<시·도>/<구·군>/` 한 구조가 된다. 진행 파일은 폴더 안에 있어 옮겨도 이어서 실행되고, import·영양 추정은 폴더 경로를 저장하지 않는다. `kakao-map/*[^대]구/`처럼 부정 대괄호로 거르는 방법은 C 로캘에서 바이트 단위로 비교돼 `송파구`가 조용히 빠져(2026-11-28 재현) 쓰지 않는다. 메인 체크아웃의 서울 전용 `run-discover.sh`·`run-menus.sh`는 `kakao-map/<구>` 경로를 직접 쓰므로 서울을 다시 수집할 때 고친다.
+- 예상 규모(3hyeonS/menu-ranker#49 댓글, 격자 집계): 음식점 약 110,000곳, 메뉴 수집 약 19~21시간(3개 지역 동시), 목록 수집 약 20분.
 
 ```sh
 # 지역 목록 다시 만들기(행정동 파일만 읽고 네트워크를 쓰지 않음)
@@ -175,8 +175,8 @@ ONLY='^(광주|세종)/' scripts/kakao-map/run-regions.sh discover scripts/kakao
 |---|---|
 | `scripts/kakao-map/kakao-place-parser.ts` | 로컬 API 응답과 panel3 응답 파싱 |
 | `scripts/kakao-map/kakao-place-crawler.ts` | 사각형 재귀 검색, 메뉴 수집, 결과·진행 상태 파일(`KakaoCrawlStore`) |
-| `scripts/kakao-map/crawl-songpa-kakao.ts` | CLI(옵션 검증, 실제 `fetch`, git ignore 확인). 이름은 #28 때 그대로지만 `--rect`·`--district`·`--category-group`으로 다른 구·카페도 수집한다 |
-| `scripts/kakao-map/region-cover.ts`, `build-region-list.ts` | 행정동 경계 → 지역 목록(래스터화, 덮개 사각형 합치기, 시·도 규칙 `CAPITAL_AREA`·`METRO_AREA`: 폴더·카카오 표기·수집할 구·시·도 하나로 묶기)과 그 CLI(`--area=capital|metro`, #47·#49) |
+| `scripts/kakao-map/crawl-songpa-kakao.ts` | CLI(옵션 검증, 실제 `fetch`, git ignore 확인). 이름은 3hyeonS/menu-ranker#28 때 그대로지만 `--rect`·`--district`·`--category-group`으로 다른 구·카페도 수집한다 |
+| `scripts/kakao-map/region-cover.ts`, `build-region-list.ts` | 행정동 경계 → 지역 목록(래스터화, 덮개 사각형 합치기, 시·도 규칙 `CAPITAL_AREA`·`METRO_AREA`: 폴더·카카오 표기·수집할 구·시·도 하나로 묶기)과 그 CLI(`--area=capital|metro`, 3hyeonS/menu-ranker#47·3hyeonS/menu-ranker#49) |
 | `scripts/kakao-map/regions/capital-area.tsv`, `metro-area.tsv` | 수도권 42개·광역시·세종 41개 지역 목록(생성물, 커밋함) |
 | `scripts/kakao-map/run-regions.sh` | 지역 목록대로 지역별 병렬 실행(discover/menus) |
 | `scripts/crawl-common/` | 네이버·카카오 공용: 지연·재시도·백오프·연속 차단 중단(`PoliteRequester`), CSV·진행 파일 유틸, CLI 옵션·git ignore 확인, 카페·술집 제외 단어 |

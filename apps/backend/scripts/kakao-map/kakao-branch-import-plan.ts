@@ -1,5 +1,5 @@
 // 구 폴더(places.jsonl·restaurants.csv·menus.csv)를 restaurant_branch·restaurant_branch_menu에 쓸 계획으로 바꾼다.
-// DB·파일 접근 없음. 규칙은 #30 `## 결정` 댓글과 docs/kakao-restaurant-branch-import.md를 따른다.
+// DB·파일 접근 없음. 규칙은 3hyeonS/menu-ranker#30 `## 결정` 댓글과 docs/kakao-restaurant-branch-import.md를 따른다.
 import {
   BrandMatchSource,
   KakaoBrandMatcher,
@@ -177,7 +177,7 @@ export function parseRestaurantRows(rows: string[][]): {
   return { restaurants, invalidRowCount };
 }
 
-/** iOS ATS 때문에 http:// 사진 URL을 https://로 바꾼다(#30 결정). */
+/** iOS ATS 때문에 http:// 사진 URL을 https://로 바꾼다(3hyeonS/menu-ranker#30 결정). */
 export function toHttpsPhotoUrl(value: string): string | null {
   const url = value.trim();
   if (!url) {
