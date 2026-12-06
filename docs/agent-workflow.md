@@ -91,7 +91,7 @@
 | 프로젝트 전체 규칙이 된 결정 | 루트 `CLAUDE.md` | 짧은 규칙 한 줄(근거는 이슈 번호) |
 | 폴더 단위 연쇄 수정 규칙 | 그 폴더 `CLAUDE.md` | "X를 바꾸면 → Y도" |
 
-새 세션은 이슈·PR부터 읽는다(`gh issue view N --comments`).
+새 세션은 이슈·PR부터 읽는다(`make issue-read N=번호`, `make pr-read N=번호`). gh 일부 버전(예: Ubuntu 패키지 2.45.0)은 `gh issue view --comments`·`gh pr view`가 classic Projects 지원 종료 오류(`projectCards`)로 실패해서, 필드를 `--json`으로 지정하는 이 타깃을 쓴다(#19).
 
 ## 5. 검증 방식
 

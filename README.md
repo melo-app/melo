@@ -59,6 +59,8 @@ make web-lint        # 웹 eslint
 make mobile-typecheck  # 앱 tsc --noEmit
 make mobile-lint     # 앱 expo lint
 make hooks-test      # Claude Code 훅 테스트
+make issue-read N=19 # 이슈 본문+댓글 읽기(gh issue view --comments가 실패하는 gh 버전 대체)
+make pr-read N=16    # PR 본문+댓글+리뷰+코드 댓글 읽기
 ```
 
 `apps/backend`의 `npm run lint`는 `--fix`로 파일을 고친다. 검사만 할 때는 `make backend-lint`를 쓴다.
