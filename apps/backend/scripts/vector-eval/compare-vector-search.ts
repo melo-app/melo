@@ -7,6 +7,10 @@
 //   D(음식 사진 인식 후보): FoodImageMenuMatcher
 //     ON  = buildVectorQuery + 벡터 검색(상위 8개) → 음식 종류 호환 필터
 //     OFF = getLocalCandidateGroups(calculateFoodImageCandidateScore 32점 이상 상위 8개 → 같은 필터)
+//     (실제 코드처럼 ON 후보가 필터로 모두 빠지면 OFF와 같은 로컬 후보로 대체하고 onFallback에 표시한다)
+// ON은 "벡터 검색이 내놓는 후보 목록"만 본다. 실제 C 경로의 MySQL 정확 이름 일치 선행 단계, Gemini rematch,
+// rematch 실패 시 브랜드 없이 다시 찾기(여기서는 벡터 결과가 0개일 때만 다시 찾음)는 재현하지 않는다.
+// 두 모드에 공통인 다른 후보원(정확 제품명·브랜드·선호·개인·자주 먹은 메뉴)도 넣지 않는다.
 // 기존 private 함수는 프로토타입에서 그대로 불러 쓴다(로직 복사 없음). MySQL·Gemini 생성은 부르지 않고,
 // 메뉴 목록은 로컬 PostgreSQL menu_vector_index(공용·미삭제)에서 읽어 두 모드가 같은 메뉴 집합을 본다.
 //
@@ -49,7 +53,7 @@ type PoolMenu = {
   ownerUserId: number | null;
 };
 
-type RankedCandidate = { menuId: number; score: number };
+type RankedCandidate = { menuId: number; score: number | null };
 
 type PathResult = {
   onQuery: string;
@@ -57,6 +61,14 @@ type PathResult = {
   // score: ON은 코사인 거리(작을수록 가까움), OFF는 유사도 점수(클수록 가까움)
   on: RankedCandidate[];
   off: RankedCandidate[];
+  // ON 후보가 모두 걸러져 실제 코드처럼 로컬 후보로 대체했는지(D만)
+  onFallback?: boolean;
+};
+
+type EmbeddingCache = {
+  model: string;
+  dimension: number;
+  embeddings: Record<string, number[]>;
 };
 
 type SampleResult = Sample & { C: PathResult; D: PathResult };
@@ -198,7 +210,11 @@ const run = async (
       `,
     );
     const [embeddedAt] = await vectorDataSource.query(
-      'SELECT min(embedded_at) AS min, max(embedded_at) AS max FROM menu_vector_index',
+      `
+      SELECT min(embedded_at) AS min, max(embedded_at) AS max
+      FROM menu_vector_index
+      WHERE owner_user_id IS NULL AND is_deleted = 0
+      `,
     );
     const pool: PoolMenu[] = poolRows.map((row) => ({
       id: Number(row.id),
@@ -278,10 +294,21 @@ const run = async (
     );
 
     // 2. 임베딩 캐시. 없는 쿼리는 허락 플래그가 있을 때만 Gemini로 만든다.
+    //    캐시는 임베딩 모델·차원을 함께 기록하고, 지금 설정과 다르면 쓰지 않는다(색인과 다른 모델이 섞이지 않게).
     const cachePath = resolve(outDir, 'embeddings.json');
-    const cache: Record<string, number[]> = existsSync(cachePath)
-      ? readJson(cachePath)
-      : {};
+    const model = process.env.GEMINI_EMBEDDING_MODEL ?? 'gemini-embedding-001';
+    const dimension = Number(process.env.VECTOR_EMBEDDING_DIMENSION ?? 768);
+    const cacheFile: EmbeddingCache = existsSync(cachePath)
+      ? readJson<EmbeddingCache>(cachePath)
+      : { model, dimension, embeddings: {} };
+
+    if (cacheFile.model !== model || cacheFile.dimension !== dimension) {
+      throw new Error(
+        `임베딩 캐시(${cacheFile.model}, ${cacheFile.dimension}차원)가 지금 설정(${model}, ${dimension}차원)과 다르다. 다른 --out을 쓰거나 캐시를 지운다.`,
+      );
+    }
+
+    const cache = cacheFile.embeddings;
     const queries = Array.from(
       new Set(plans.flatMap((plan) => [plan.cQuery, plan.dQuery])),
     );
@@ -310,7 +337,7 @@ const run = async (
 
     for (const [index, query] of missing.entries()) {
       cache[query] = await embeddingService.embedText(query);
-      writeJson(cachePath, cache);
+      writeJson(cachePath, cacheFile);
       console.log('[VECTOR_EVAL] embedded', {
         done: index + 1,
         total: missing.length,
@@ -369,6 +396,23 @@ const run = async (
         pool,
       );
       const dOffMenus: PoolMenu[] = dLocalGroup?.candidates ?? [];
+      const dOff: RankedCandidate[] = dOffMenus.slice(0, TOP_K).map((menu) => ({
+        menuId: menu.id,
+        score: calculateFoodImageCandidateScore(
+          plan.prediction.foodName,
+          menu,
+          plan.prediction.brand,
+          null,
+        ),
+      }));
+      // buildCandidateGroups는 벡터 그룹이 빈 음식을 로컬 후보로 채운다. ON도 그렇게 둔다.
+      const dOnFallback = dOnMenus.length === 0;
+      const dOn: RankedCandidate[] = dOnFallback
+        ? dOff
+        : dOnMenus.slice(0, TOP_K).map((menu) => ({
+            menuId: menu.id,
+            score: dDistance.get(menu.id) ?? null,
+          }));
 
       sampleResults.push({
         ...plan.sample,
@@ -383,19 +427,9 @@ const run = async (
         D: {
           onQuery: plan.dQuery,
           onOptions: plan.dOptions,
-          on: dOnMenus.slice(0, TOP_K).map((menu) => ({
-            menuId: menu.id,
-            score: dDistance.get(menu.id) ?? NaN,
-          })),
-          off: dOffMenus.slice(0, TOP_K).map((menu) => ({
-            menuId: menu.id,
-            score: calculateFoodImageCandidateScore(
-              plan.prediction.foodName,
-              menu,
-              plan.prediction.brand,
-              null,
-            ),
-          })),
+          on: dOn,
+          off: dOff,
+          onFallback: dOnFallback,
         },
       });
     }
@@ -481,6 +515,10 @@ const buildJudgeItems = (results: Results) =>
 const buildJudgeHtml = (results: Results): string => {
   const items = buildJudgeItems(results);
   const data = JSON.stringify(items).replace(/</g, '\\u003c');
+  // 판정 대상이 다른 실행의 판정이 섞이지 않도록 저장 키에 대상 목록 해시를 붙인다(같은 대상이면 같은 키).
+  const storageKey = `melo-vector-eval-labels-${stableHash(
+    items.map((item) => item.key).join('|'),
+  ).toString(16)}`;
 
   return `<!DOCTYPE html>
 <html lang="ko">
@@ -514,7 +552,7 @@ const buildJudgeHtml = (results: Results): string => {
 <main id="list"></main>
 <script>
 const ITEMS = ${data};
-const STORAGE_KEY = 'melo-vector-eval-labels';
+const STORAGE_KEY = '${storageKey}';
 const LABEL_TEXT = { correct: '맞음', similar: '비슷함', wrong: '틀림' };
 let labels = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
 let focus = ITEMS.findIndex((item) => !labels[item.key]);
@@ -589,7 +627,10 @@ document.getElementById('export').addEventListener('click', () => {
 document.getElementById('import').addEventListener('change', async (event) => {
   const file = event.target.files[0];
   if (!file) return;
-  labels = JSON.parse(await file.text());
+  // 덮어쓰지 않고 합친다(파일 값 우선). 이 판정 대상에 없는 키는 버린다.
+  const imported = JSON.parse(await file.text());
+  const validKeys = new Set(ITEMS.map((item) => item.key));
+  Object.keys(imported).forEach((key) => { if (validKeys.has(key)) labels[key] = imported[key]; });
   localStorage.setItem(STORAGE_KEY, JSON.stringify(labels));
   render();
 });
@@ -643,11 +684,25 @@ const aggregate = (outDir: string, labelsPath: string): void => {
   lines.push('- 지표: 입력 중 상위 N개 안에 판정 후보가 있는 비율. ✅ 맞음 / 🟡 비슷함 / ❌ 틀림');
   lines.push('');
 
+  const k = results.topK;
+
   for (const path of ['C', 'D'] as const) {
+    const fallbackInputs = results.samples
+      .filter((sample) => sample[path].onFallback)
+      .map((sample) => sample.name);
+
     lines.push(`## 경로 ${path}`);
     lines.push('');
+
+    if (fallbackInputs.length > 0) {
+      lines.push(
+        `- ON 후보가 모두 걸러져 로컬 후보로 대체된 입력(실제 코드와 같음): ${fallbackInputs.join(', ')}`,
+      );
+      lines.push('');
+    }
+
     lines.push(
-      '| 그룹 | ON 맞음@1 | OFF 맞음@1 | ON 맞음@5 | OFF 맞음@5 | ON 맞음·비슷함@5 | OFF 맞음·비슷함@5 |',
+      `| 그룹 | ON 맞음@1 | OFF 맞음@1 | ON 맞음@${k} | OFF 맞음@${k} | ON 맞음·비슷함@${k} | OFF 맞음·비슷함@${k} |`,
     );
     lines.push('|---|---|---|---|---|---|---|');
 
@@ -660,27 +715,27 @@ const aggregate = (outDir: string, labelsPath: string): void => {
           .length;
 
       lines.push(
-        `| ${group} | ${percent(count('on', 1, ['correct']), target.length)} | ${percent(count('off', 1, ['correct']), target.length)} | ${percent(count('on', 5, ['correct']), target.length)} | ${percent(count('off', 5, ['correct']), target.length)} | ${percent(count('on', 5, ['correct', 'similar']), target.length)} | ${percent(count('off', 5, ['correct', 'similar']), target.length)} |`,
+        `| ${group} | ${percent(count('on', 1, ['correct']), target.length)} | ${percent(count('off', 1, ['correct']), target.length)} | ${percent(count('on', k, ['correct']), target.length)} | ${percent(count('off', k, ['correct']), target.length)} | ${percent(count('on', k, ['correct', 'similar']), target.length)} | ${percent(count('off', k, ['correct', 'similar']), target.length)} |`,
       );
     }
 
     const onlyOn = results.samples.filter(
       (sample) =>
-        hit(sample, sample[path].on, 5, ['correct']) &&
-        !hit(sample, sample[path].off, 5, ['correct']),
+        hit(sample, sample[path].on, k, ['correct']) &&
+        !hit(sample, sample[path].off, k, ['correct']),
     );
     const onlyOff = results.samples.filter(
       (sample) =>
-        !hit(sample, sample[path].on, 5, ['correct']) &&
-        hit(sample, sample[path].off, 5, ['correct']),
+        !hit(sample, sample[path].on, k, ['correct']) &&
+        hit(sample, sample[path].off, k, ['correct']),
     );
 
     lines.push('');
     lines.push(
-      `- 맞음@5 기준 ON에서만 맞은 입력: ${onlyOn.map((sample) => sample.name).join(', ') || '없음'}`,
+      `- 맞음@${k} 기준 ON에서만 맞은 입력: ${onlyOn.map((sample) => sample.name).join(', ') || '없음'}`,
     );
     lines.push(
-      `- 맞음@5 기준 OFF에서만 맞은 입력: ${onlyOff.map((sample) => sample.name).join(', ') || '없음'}`,
+      `- 맞음@${k} 기준 OFF에서만 맞은 입력: ${onlyOff.map((sample) => sample.name).join(', ') || '없음'}`,
     );
     lines.push('');
     lines.push('| 입력 | ON 상위 후보 | OFF 상위 후보 |');
@@ -719,6 +774,11 @@ const aggregate = (outDir: string, labelsPath: string): void => {
 
 const main = async (): Promise<void> => {
   const { command, flags, getString } = parseArgs(process.argv.slice(2));
+
+  if (command !== 'run' && command !== 'aggregate') {
+    throw new Error('명령은 run 또는 aggregate');
+  }
+
   const outDir = resolve(getString('out'));
 
   if (command === 'run') {
@@ -730,12 +790,7 @@ const main = async (): Promise<void> => {
     return;
   }
 
-  if (command === 'aggregate') {
-    aggregate(outDir, resolve(getString('labels')));
-    return;
-  }
-
-  throw new Error('명령은 run 또는 aggregate');
+  aggregate(outDir, resolve(getString('labels')));
 };
 
 main().catch((error) => {
