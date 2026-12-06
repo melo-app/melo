@@ -107,6 +107,7 @@ import {
 import {
   ChatCategory,
   ChatClassification,
+  ChatIntentContext,
   IntentConditionGroup,
   NutritionConstraints,
   ParsedChatIntent,
@@ -281,7 +282,9 @@ type ChatContextSummaryItem = {
   meal_time: number | null;
 };
 
-type ChatContextSummary = {
+// previous_user_input·previous_recommended_menu_names·previous_feedback_menu_names·
+// previous_brand·previous_category_name·previous_meal_time은 ChatIntentContext(chat-intent.util)에서 정의한다.
+type ChatContextSummary = ChatIntentContext & {
   messages: ChatContextSummaryItem[];
   session_summaries: ChatSessionSummaryItem[];
   long_term_profile_traits: string | null;
@@ -291,13 +294,7 @@ type ChatContextSummary = {
   recent_step_records_7_days: RecentStepRecordContextItem[];
   recent_water_intake_records_3_days: RecentWaterIntakeContextItem[];
   record_context_days?: ChatRecordContextDays;
-  previous_user_input: string | null;
   previous_category: ChatCategory | null;
-  previous_recommended_menu_names: string[];
-  previous_feedback_menu_names: string[];
-  previous_brand: string | null;
-  previous_category_name: string | null;
-  previous_meal_time: number | null;
 };
 
 type ChatSessionSummaryItem = {

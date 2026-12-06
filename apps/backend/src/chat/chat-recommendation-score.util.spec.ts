@@ -1,22 +1,28 @@
-import * as score from './chat-recommendation-score.util';
-
-// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
-// MenuEntity·UserInfoEntity를 받는 함수라 테스트에서는 필요한 필드만 있는 객체를 넘긴다.
-const MEAL_TIME_SHARE_MAP = [0.24, 0.34, 0.28, 0.08, 0.06];
-const {
-  normalizeTargetRatio,
+import type { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
+import type { MenuEntity } from '../home/entity/menu.entity';
+import type { ParsedChatIntent } from './chat-intent.util';
+import {
+  buildLocalReason,
+  buildRecommendationBasis,
+  calculateIntentScore,
+  calculateMacroOveragePenalty,
+  clampScore,
+  formatAmount,
   getEffectiveCarbs,
   getEffectiveFat,
-  clampScore,
   getMacroRatioFromMenu,
   getRemainingMacroRatio,
-  calculateMacroOveragePenalty,
-  calculateIntentScore,
-  buildLocalReason,
-  formatAmount,
-  buildRecommendationBasis,
+  normalizeTargetRatio,
   scoreMenu,
-} = score as Record<keyof typeof score, (...args: any[]) => any>;
+} from './chat-recommendation-score.util';
+
+// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
+// 엔티티를 받는 함수라 테스트에서는 필요한 필드만 채운 객체를 엔티티 타입으로 넘긴다.
+const MEAL_TIME_SHARE_MAP = [0.24, 0.34, 0.28, 0.08, 0.06];
+const menuOf = (fields: Partial<Record<keyof MenuEntity, unknown>>) =>
+  fields as unknown as MenuEntity;
+const userOf = (fields: Partial<Record<keyof UserInfoEntity, unknown>>) =>
+  fields as unknown as UserInfoEntity;
 
 const emptyGroup = () => ({
   brands: [],
@@ -24,7 +30,9 @@ const emptyGroup = () => ({
   menu_names: [],
   keywords: [],
 });
-const buildIntent = (overrides: Record<string, unknown> = {}) => ({
+const buildIntent = (
+  overrides: Partial<ParsedChatIntent> = {},
+): ParsedChatIntent => ({
   normalized_request: '',
   meal_time: null,
   desired_brand: null,
@@ -34,7 +42,7 @@ const buildIntent = (overrides: Record<string, unknown> = {}) => ({
   keywords: [],
   include: emptyGroup(),
   exclude: emptyGroup(),
-  nutrition_constraints: {},
+  nutrition_constraints: {} as ParsedChatIntent['nutrition_constraints'],
   ...overrides,
 });
 
@@ -46,11 +54,16 @@ describe('normalizeTargetRatio', () => {
 
   it('treats negative or non-numeric parts as 0', () => {
     expect(normalizeTargetRatio([-5, 10, 10])).toEqual([0, 50, 50]);
-    expect(normalizeTargetRatio(['a', 1, 3])).toEqual([0, 25, 75]);
+    // DB 값이 깨진 경우를 흉내 낸 잘못된 입력
+    expect(normalizeTargetRatio(['a', 1, 3] as unknown as number[])).toEqual([
+      0, 25, 75,
+    ]);
   });
 
   it('falls back to [50, 25, 25] for a wrong shape or a zero sum', () => {
-    expect(normalizeTargetRatio(null)).toEqual([50, 25, 25]);
+    expect(normalizeTargetRatio(null as unknown as number[])).toEqual([
+      50, 25, 25,
+    ]);
     expect(normalizeTargetRatio([1, 2])).toEqual([50, 25, 25]);
     expect(normalizeTargetRatio([0, 0, 0])).toEqual([50, 25, 25]);
   });
@@ -58,17 +71,19 @@ describe('normalizeTargetRatio', () => {
 
 describe('getEffectiveCarbs / getEffectiveFat', () => {
   it('uses carbs, or sugars when carbs is 0 or missing', () => {
-    expect(getEffectiveCarbs({ carbs: 30, sugars: 5 })).toBe(30);
-    expect(getEffectiveCarbs({ carbs: 0, sugars: 5 })).toBe(5);
-    expect(getEffectiveCarbs({ carbs: null, sugars: null })).toBe(0);
+    expect(getEffectiveCarbs(menuOf({ carbs: 30, sugars: 5 }))).toBe(30);
+    expect(getEffectiveCarbs(menuOf({ carbs: 0, sugars: 5 }))).toBe(5);
+    expect(getEffectiveCarbs(menuOf({ carbs: null, sugars: null }))).toBe(0);
   });
 
   it('uses fat, or the sum of detailed fats when fat is 0 or missing', () => {
-    expect(getEffectiveFat({ fat: 10, sat_fat: 3 })).toBe(10);
+    expect(getEffectiveFat(menuOf({ fat: 10, sat_fat: 3 }))).toBe(10);
     expect(
-      getEffectiveFat({ fat: 0, sat_fat: 1, trans_fat: null, un_sat_fat: 2 }),
+      getEffectiveFat(
+        menuOf({ fat: 0, sat_fat: 1, trans_fat: null, un_sat_fat: 2 }),
+      ),
     ).toBe(3);
-    expect(getEffectiveFat({ fat: null })).toBe(0);
+    expect(getEffectiveFat(menuOf({ fat: null }))).toBe(0);
   });
 });
 
@@ -84,7 +99,10 @@ describe('getMacroRatioFromMenu / getRemainingMacroRatio', () => {
   it('turns grams into kcal ratios (4/4/9 kcal per g)', () => {
     // 50g×4=200, 30g×4=120, 20g×9=180 → 합 500 → 40 / 24 / 36
     expect(
-      getMacroRatioFromMenu({ carbs: 50, protein: 30, fat: 20 }, [1, 1, 1]),
+      getMacroRatioFromMenu(
+        menuOf({ carbs: 50, protein: 30, fat: 20 }),
+        [1, 1, 1],
+      ),
     ).toEqual([40, 24, 36]);
     // 25×4=100, 25×4=100, 0 → 50 / 50 / 0
     expect(
@@ -93,7 +111,9 @@ describe('getMacroRatioFromMenu / getRemainingMacroRatio', () => {
   });
 
   it('returns the fallback ratio when there are no macro calories', () => {
-    expect(getMacroRatioFromMenu({}, [50, 25, 25])).toEqual([50, 25, 25]);
+    expect(getMacroRatioFromMenu(menuOf({}), [50, 25, 25])).toEqual([
+      50, 25, 25,
+    ]);
     expect(
       getRemainingMacroRatio({ carbs: 0, protein: 0, fat: 0 }, [60, 20, 20]),
     ).toEqual([60, 20, 20]);
@@ -126,7 +146,7 @@ describe('calculateMacroOveragePenalty', () => {
 });
 
 describe('calculateIntentScore', () => {
-  const menu = {
+  const menu = menuOf({
     name: '빅맥',
     brand: '맥도날드',
     category: '버거',
@@ -136,7 +156,7 @@ describe('calculateIntentScore', () => {
     sugars: 30,
     fat: 0,
     sat_fat: 20,
-  };
+  });
 
   it('adds and subtracts per brand, category, keyword and nutrition focus', () => {
     // 50 - 35(다른 브랜드) + 16(카테고리) + 6(키워드 '빅맥') + 14(단백질 25g) - 8(550kcal > 450)
@@ -182,7 +202,10 @@ describe('calculateIntentScore', () => {
 });
 
 describe('buildRecommendationBasis', () => {
-  const userInfo = { target_calories: 2000, target_ratio: [50, 25, 25] };
+  const userInfo = userOf({
+    target_calories: 2000,
+    target_ratio: [50, 25, 25],
+  });
   const dailyNutrition = { calories: 800, carbs: 100, protein: 40, fat: 30 };
 
   it('mixes the meal slot share with the remaining budget', () => {
@@ -250,7 +273,7 @@ describe('buildRecommendationBasis', () => {
     // 야식 몫 100×0.06=6, 남은 끼니 1 → 100, 6×0.45 + 100×0.55 = 57.7 → 120
     expect(
       buildRecommendationBasis(
-        { target_calories: 100, target_ratio: [50, 25, 25] },
+        userOf({ target_calories: 100, target_ratio: [50, 25, 25] }),
         { calories: 0, carbs: 0, protein: 0, fat: 0 },
         4,
         null,
@@ -262,11 +285,11 @@ describe('buildRecommendationBasis', () => {
 
 describe('scoreMenu', () => {
   it('combines the sub scores with fixed weights (hand-computed)', () => {
-    const userInfo = {
+    const userInfo = userOf({
       target_calories: 2000,
       target_ratio: [50, 25, 25],
       goal: 0,
-    };
+    });
     const basis = buildRecommendationBasis(
       userInfo,
       { calories: 800, carbs: 100, protein: 40, fat: 30 },
@@ -274,7 +297,7 @@ describe('scoreMenu', () => {
       null,
       MEAL_TIME_SHARE_MAP,
     );
-    const menu = {
+    const menu = menuOf({
       name: '닭가슴살 덮밥',
       brand: null,
       category: '덮밥',
@@ -284,7 +307,7 @@ describe('scoreMenu', () => {
       fat: 20,
       sugars: 5,
       weight: 400,
-    };
+    });
 
     // 칼로리: 100 - |500-471|/471×100 = 93.84
     // 탄단지: 메뉴 [40,24,36] vs 남은 [51.28,29.06,19.66] → 거리 32.68 → 100 - 32.68/1.8 = 81.84
@@ -308,33 +331,27 @@ describe('scoreMenu', () => {
 describe('buildLocalReason', () => {
   it('falls back to a neutral sentence when no score reaches 75', () => {
     expect(
-      buildLocalReason(
-        { name: '김밥' },
-        {
-          calorieScore: 74,
-          macroScore: 10,
-          goalScore: 100,
-          satietyScore: 0,
-          sugarScore: 74.9,
-          intentScore: 50,
-        },
-      ),
+      buildLocalReason(menuOf({ name: '김밥' }), {
+        calorieScore: 74,
+        macroScore: 10,
+        goalScore: 100,
+        satietyScore: 0,
+        sugarScore: 74.9,
+        intentScore: 50,
+      }),
     ).toBe('김밥: 여러 기준에서 무난한 균형형 선택이야.');
   });
 
   it('lists the intent reason when intentScore >= 75', () => {
     expect(
-      buildLocalReason(
-        { name: '와퍼' },
-        {
-          calorieScore: 0,
-          macroScore: 0,
-          goalScore: 0,
-          satietyScore: 0,
-          sugarScore: 0,
-          intentScore: 75,
-        },
-      ),
+      buildLocalReason(menuOf({ name: '와퍼' }), {
+        calorieScore: 0,
+        macroScore: 0,
+        goalScore: 0,
+        satietyScore: 0,
+        sugarScore: 0,
+        intentScore: 75,
+      }),
     ).toBe('와퍼: 브랜드/카테고리/영양 의도와 맞아.');
   });
 });
@@ -342,10 +359,10 @@ describe('buildLocalReason', () => {
 describe('formatAmount', () => {
   it('shows unit quantity and rounded weight with g or ml', () => {
     expect(
-      formatAmount({ unit: 1, unit_quantity: '1컵', weight: 250.04 }),
+      formatAmount(menuOf({ unit: 1, unit_quantity: '1컵', weight: 250.04 })),
     ).toBe('1컵 (250ml)');
-    expect(formatAmount({ unit: 0, unit_quantity: null, weight: null })).toBe(
-      '인분 (0g)',
-    );
+    expect(
+      formatAmount(menuOf({ unit: 0, unit_quantity: null, weight: null })),
+    ).toBe('인분 (0g)');
   });
 });

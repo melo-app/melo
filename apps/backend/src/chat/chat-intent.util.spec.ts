@@ -1,35 +1,35 @@
-import * as intentUtil from './chat-intent.util';
-
-// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
-// 테스트에서는 필요한 필드만 있는 문맥·분류 객체를 넘긴다.
-const {
-  buildFallbackIntent,
-  extractFallbackIncludeConditions,
-  extractFallbackExcludeConditions,
-  extractBrandKeyword,
-  extractCategoryKeyword,
-  normalizeCategoryKeyword,
-  normalizeContextAction,
-  inferContextAction,
-  isContextDependentInput,
-  isContextualNutritionQuestion,
-  isContextualFoodFollowUp,
-  hasFoodOrMealCardSignal,
-  isExerciseOnlyGeneralQuestion,
-  shouldForceGeneralWithoutMenuCards,
-  isContextPointerText,
-  extractMenuNamesFromPreviousUserInput,
-  getContextMenuNames,
-  hasPreviousFoodContext,
-  applyChatContextToIntent,
+import {
+  ChatClassification,
+  ChatIntentContext,
   applyChatContextToClassification,
-  normalizeMultiBrandSelectionIntent,
-  extractFeedbackMenuNamesFallback,
-  normalizeFreeTextArray,
-  normalizeLightweightIntentConditionGroup,
+  applyChatContextToIntent,
+  buildFallbackIntent,
   emptyIntentConditionGroup,
   emptyNutritionConstraints,
-} = intentUtil as Record<keyof typeof intentUtil, (...args: any[]) => any>;
+  extractBrandKeyword,
+  extractCategoryKeyword,
+  extractFallbackExcludeConditions,
+  extractFallbackIncludeConditions,
+  extractFeedbackMenuNamesFallback,
+  extractMenuNamesFromPreviousUserInput,
+  getContextMenuNames,
+  hasFoodOrMealCardSignal,
+  hasPreviousFoodContext,
+  inferContextAction,
+  isContextDependentInput,
+  isContextPointerText,
+  isContextualFoodFollowUp,
+  isContextualNutritionQuestion,
+  isExerciseOnlyGeneralQuestion,
+  normalizeCategoryKeyword,
+  normalizeContextAction,
+  normalizeFreeTextArray,
+  normalizeLightweightIntentConditionGroup,
+  normalizeMultiBrandSelectionIntent,
+  shouldForceGeneralWithoutMenuCards,
+} from './chat-intent.util';
+
+// 기대값은 #41 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋).
 
 const emptyGroup = () => ({
   brands: [],
@@ -47,7 +47,9 @@ const emptyConstraints = () => ({
   max_sodium: null,
   caffeine_allowed: null,
 });
-const buildContext = (overrides: Record<string, unknown> = {}) => ({
+const buildContext = (
+  overrides: Partial<ChatIntentContext> = {},
+): ChatIntentContext => ({
   previous_user_input: null,
   previous_recommended_menu_names: [],
   previous_feedback_menu_names: [],
@@ -56,7 +58,9 @@ const buildContext = (overrides: Record<string, unknown> = {}) => ({
   previous_meal_time: null,
   ...overrides,
 });
-const buildClassification = (overrides: Record<string, unknown> = {}) => ({
+const buildClassification = (
+  overrides: Partial<ChatClassification> = {},
+): ChatClassification => ({
   chat_category: 'recommendation',
   menu_names: [],
   context_dependent: false,
