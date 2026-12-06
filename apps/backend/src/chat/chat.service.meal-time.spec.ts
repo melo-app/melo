@@ -136,17 +136,17 @@ const analyzeAndRank = async (
 };
 
 describe('ChatService analyzeChatWithGemini meal_time (#51)', () => {
-  it.each([
-    [1.5, 'non-integer'],
-    [3.9, 'non-integer near the top'],
-    ['1', 'numeric string'],
-    [-1, 'negative'],
-    [5, 'above the range'],
-    [NaN, 'NaN'],
-    [Infinity, 'Infinity'],
+  it.each<{ mealTime: unknown; kind: string }>([
+    { mealTime: 1.5, kind: 'non-integer' },
+    { mealTime: 3.9, kind: 'non-integer near the top' },
+    { mealTime: '1', kind: 'numeric string' },
+    { mealTime: -1, kind: 'negative' },
+    { mealTime: 5, kind: 'above the range' },
+    { mealTime: NaN, kind: 'NaN' },
+    { mealTime: Infinity, kind: 'Infinity' },
   ])(
-    'treats meal_time %p (%s) as invalid and falls back to the server clock',
-    async (mealTime) => {
+    'treats meal_time $mealTime ($kind) as invalid and falls back to the server clock',
+    async ({ mealTime }) => {
       const service = createService({ meal_time: mealTime });
 
       const { mealTime: parsed, ranked } = await analyzeAndRank(
