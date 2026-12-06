@@ -23,7 +23,8 @@ app/                    expo-router 화면(파일 = 경로)
 features/auth/          로그인 API(authTokenApi.ts), 토큰·마지막 로그인 방식 저장
 features/health/        걸음 수: healthStep.ios.ts(HealthKit) / healthStep.android.ts(Health Connect)
 src/screens/AppWebviewScreen.tsx   WebView 한 개: URL 결정, 허용 출처, 주입 스크립트, 오류·재시작 처리
-src/shared/api/apiClient.ts        axios. 요청마다 Bearer 토큰, 401이면 /commonAuth/refresh 한 번 → 실패하면 토큰 삭제 + 세션 만료 알림
+src/shared/api/apiClient.ts        axios. 요청마다 Bearer 토큰, 401이면 /commonAuth/refresh 한 번 → 실패하면 토큰 삭제 + 세션 만료 알림. postApi(토큰 붙는 POST)
+src/shared/api/publicApi.ts        postPublicApi(토큰 없이 BASE_URL로 바로: 로그인 콜백·refresh)와 생성 타입 연결 타입(ApiPostPath 등)
 src/shared/api/bridge/             웹 메시지 처리: bridge.types.ts(계약), handleWebMessage.ts(검증·분기), requestFromWeb.ts(API 대리 요청), sendToWeb.ts(응답 주입)
 src/shared/navigation/             탭 이름·경로표(appTabNavigation.ts), 웹이 정한 탭 구성 캐시(tabConfigStore.ts), 웹 내비게이션 명령 스크립트
 src/shared/native/                 햅틱, 이미지 미리보기, 위치
@@ -31,6 +32,13 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 ```
 
 경로 별칭 `@/*` → `apps/mobile/*`(그래서 `@/src/...`, `@/features/...`). `app.json`은 이름만 있고 실제 설정은 `app.config.ts`다.
+
+## API 타입
+
+- 앱이 직접 부르는 API는 `postApi`·`postPublicApi`로 부른다. endpoint 문자열에서 body(`ApiRequestBody`)·query(`config.params`, `ApiQuery`)·응답(`ApiSuccess`) 타입이 정해지고, 문서상 필수인 body·query는 빠뜨리면 타입 오류다. 호출부는 타입 인자를 쓰지 않는다(웹과 같은 방식, #28·#27 "## 결정"). 생성 타입 보조 타입(`@melo/api-types`)은 API 함수 파일(`features/*/api`, `src/shared/api`)에서 쓰고, 화면은 그 함수의 반환 타입을 쓴다.
+- 브리지(`requestFromWeb`·`IMAGE_UPLOAD_REQUEST`)는 웹이 보낸 endpoint를 그대로 보내므로 타입을 좁히지 않는다. 앱이 직접 채우는 signout body만 생성 타입으로 검사한다.
+- `POST /adminAuth/signin`은 백엔드가 항상 403이라 생성 타입에 성공 응답이 없다. `authTokenApi.ts`의 관리자 로그인 타입은 손으로 쓴 정의로 둔다.
+- `@melo/api-types`는 `package.json`에 없지만 workspaces 루트 링크로 해석되고 `import type`이라 번들에 들어가지 않는다.
 
 ## WebView와 인증
 
@@ -51,6 +59,7 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 - 브리지 메시지를 추가·변경하면 → `bridge.types.ts`, `handleWebMessage.ts`의 `isWebToAppMessage`(검증)와 처리 분기, 웹 `apps/web/src/shared/api/bridge/nativeBridge.types.ts`를 같이 고친다. 웹이 이 기능을 확인해야 하면 `resolveAppDeviceInfo`의 `supportedFeatures`와 웹 `AppFeature` 타입에 같은 값을 넣는다. 기존 메시지·필드는 옛 웹 캐시를 위해 지우지 않는다.
 - 탭 이름·경로(`appTabNavigation.ts`의 `TAB_PATH_MAP`)를 바꾸면 → 웹 `src/shared/navigation/appTabConfig.ts`(`APP_TAB_PATHS`·`APP_TABS`)와 `src/router/path.ts`도.
 - 앱 → 웹 이벤트 이름·`window.__MELO_*` 값을 바꾸면 → 웹 `webNavigationCommand.ts`, `AppUpdateToastBridge.tsx`, `analytics.ts`·`useCurrentLocation.ts`(`MELO_APP_FOREGROUND`), `StackflowRuntime.tsx`(`__MELO_APP_ENTRY__`)도.
+- 백엔드 API(경로·DTO)가 바뀌어 `make generate`로 생성 타입이 바뀌면 → `make mobile-typecheck`로 `postApi`·`postPublicApi` 호출부와 `appleLogin.tsx`(애플 콜백 응답 타입)를 확인한다. GET 등 POST 밖의 API를 앱이 직접 부르게 되면 `publicApi.ts`에 같은 방식의 함수를 추가한다.
 - 토큰 저장 키·refresh 흐름을 바꾸면 → `apiClient.ts`, `requestFromWeb.ts`, `handleWebMessage.ts`의 세션 종료 목록, `app/_layout.tsx`의 부팅 확인을 같이 본다. 백엔드 인증 응답 형태(`data.accessToken`·`data.refreshToken`)는 계약이다.
 - 권한·네이티브 모듈·config plugin(`app.config.ts`의 `plugins`, `ios.infoPlist`, `android.permissions`)을 바꾸면 → `version`을 올린 스토어 빌드가 필요하다(OTA로 안 바뀐다).
 - `EXPO_PUBLIC_*`를 추가하면 → `.env.example`, EAS 환경변수(사용자 단계), 이 파일.
@@ -60,7 +69,6 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 
 - `.env.example`의 `EXPO_PUBLIC_API_BASE_URL` 예시가 `http://localhost:8080`인데 백엔드 기본 포트는 3000, 이슈별 포트는 `make dev-env`의 `API_PORT`다.
 - `package.json`의 `reset-project` 스크립트가 가리키는 `scripts/reset-project.js`가 없다(Expo 템플릿 잔재).
-- `mobile-lint` 경고 1건: `src/shared/api/apiClient.ts`의 `import/no-named-as-default-member`.
 - `npx expo-doctor` 실패 2건: `app.json`과 `app.config.ts`가 함께 있음, Expo SDK 패치 버전 8개가 SDK 54 권장보다 낮음(`expo` 54.0.33 → ~54.0.37 등, #3 PR 본문).
 - EAS 빌드가 workspaces 루트 `package-lock.json`으로 설치되는지 아직 확인하지 않았다(전환 #7. 지금 빌드는 기존 저장소).
 - 앱 폴더에 자체 `.vscode/settings.json`(저장 시 정렬·정리)이 있고 루트 `.vscode`와 설정이 다르다.

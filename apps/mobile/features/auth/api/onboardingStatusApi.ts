@@ -1,7 +1,7 @@
-import { apiClient } from "@/src/shared/api/apiClient";
+import { postApi } from "@/src/shared/api/apiClient";
 
 export async function postHasUserInfo() {
-  const response = await apiClient.post("/userAuth/hasUserInfo");
+  const response = await postApi("/userAuth/hasUserInfo");
 
   return response.data.data;
 }

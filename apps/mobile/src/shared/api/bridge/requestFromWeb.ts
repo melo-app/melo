@@ -1,9 +1,13 @@
 import { loadRefreshToken } from "@/features/auth/store/tokenStore";
 import { apiClient } from "@/src/shared/api/apiClient";
 import { CanceledError } from "axios";
+import type { ApiRequestBody } from "@melo/api-types";
 import type { BridgeRequestPayload } from "./bridge.types";
 
+// 웹이 보내는 endpoint·body는 실행 중에 정해지고 옛 웹 캐시도 보내므로 타입을 좁히지 않는다.
+// 앱이 직접 만드는 signout body만 생성 타입으로 검사한다(이슈 #28 "## 결정" 4).
 const SIGN_OUT_ENDPOINT = "/commonAuth/signout";
+type SignOutRequestBody = ApiRequestBody<typeof SIGN_OUT_ENDPOINT, "post">;
 
 function assertAllowedBridgeRequest(endpoint: string, method: BridgeRequestPayload["method"]) {
   if (!endpoint.startsWith("/") || endpoint.startsWith("//")) {
@@ -28,10 +32,13 @@ async function resolveRequestBody(payload: BridgeRequestPayload) {
 
   const baseBody = isRecord(payload.body) ? payload.body : {};
 
-  return {
+  // 웹이 보낸 body 키는 그대로 두고 refreshToken만 앱이 채운다
+  const signOutBody: Record<string, unknown> & SignOutRequestBody = {
     ...baseBody,
     refreshToken,
   };
+
+  return signOutBody;
 }
 
 export async function requestFromWeb(payload: BridgeRequestPayload, signal?: AbortSignal) {

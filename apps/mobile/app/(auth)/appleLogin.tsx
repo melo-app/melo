@@ -2,6 +2,7 @@ import { postHasUserInfo } from "@/features/auth/api/onboardingStatusApi";
 import { saveLastLoginMethod } from "@/features/auth/store/lastLoginMethodStore";
 import { saveTokens } from "@/features/auth/store/tokenStore";
 import { LoadingOverlay } from "@/src/shared/ui";
+import type { ApiData } from "@melo/api-types";
 import { router } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
@@ -13,13 +14,16 @@ const APPLE_LOGIN_URL = BASE_URL
   ? `${BASE_URL}/userAuth/apple`
   : "https://melo.ai.kr/userAuth/apple";
 
-type AppleTokenPayload = {
-  accessToken?: string;
-  refreshToken?: string;
-};
+// WebView 페이지(백엔드 /userAuth/apple/callback 응답 JSON)에서 읽은 값이라 모든 키를 선택으로 둔다.
+// 성공: ApiSuccess<'/userAuth/apple/callback', 'post'>, 실패: ApiError, 주입 스크립트의 파싱 실패: { error }
+type AppleTokenPayload = Partial<
+  Pick<ApiData<"/userAuth/apple/callback", "post">, "accessToken" | "refreshToken">
+>;
 
 type AppleLoginResponse = {
   data?: AppleTokenPayload;
+  // ApiError의 message는 검증 실패(400)면 배열이지만, 이 콜백의 실패(401 "ID_Token is invalid")는
+  // 문자열이고 아래 includes는 문자열 부분 검색을 가정한다. 그래서 string으로 둔다
   message?: string;
   error?: string;
 } & AppleTokenPayload;
