@@ -117,7 +117,8 @@ function createDraftFromWorkoutRecord(record: WorkoutRecordItemResponseDto): Wor
   return {
     workout_duration: record.workout_duration,
     burned_calories: record.burned_calories,
-    intensity: record.intensity,
+    // 서버 값은 0~2 또는 null이다(생성 타입은 number | null)
+    intensity: record.intensity as Intensity | null,
     set_list:
       record.workout_type === "weight" && record.set_list?.length
         ? record.set_list.map((set) => ({
@@ -132,10 +133,12 @@ function createDraftFromWorkoutRecord(record: WorkoutRecordItemResponseDto): Wor
 function createWorkoutRecordFromRequest(
   body: UpsertWorkoutRecordRequestDto,
   workout: WorkoutDetailResponseDto,
-  workoutImage?: string,
+  workoutImage?: string | null,
 ): WorkoutRecordItemResponseDto {
   const imageFields = workoutImage ? { workout_image: workoutImage } : {};
 
+  // 편집 중 임시 기록이다. 서버 응답과 달리 intensity·met·workout_image·set_list 키가 없을 수 있다
+  // (읽는 쪽은 undefined를 처리한다. 예: WorkoutRecordEditPage의 intensity !== undefined)
   if (body.workout_type === "cardio") {
     return {
       burned_calories: body.burned_calories,
@@ -145,7 +148,7 @@ function createWorkoutRecordFromRequest(
       workout_id: body.workout_id,
       workout_name: workout.workout_name,
       workout_type: "cardio",
-    };
+    } as WorkoutRecordItemResponseDto;
   }
 
   return {
@@ -156,7 +159,7 @@ function createWorkoutRecordFromRequest(
     workout_id: body.workout_id,
     workout_name: workout.workout_name,
     workout_type: "weight",
-  };
+  } as WorkoutRecordItemResponseDto;
 }
 
 // screen: EXR-01-003

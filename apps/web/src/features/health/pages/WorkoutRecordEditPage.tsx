@@ -79,7 +79,10 @@ function createUpsertWorkoutRecordRequest(
   if (workout.workout_type === "cardio") {
     return {
       ...baseRequest,
-      ...(workout.intensity !== undefined ? { intensity: workout.intensity } : {}),
+      // 서버 값은 0~2 또는 null이다(생성 타입은 number | null)
+      ...(workout.intensity !== undefined
+        ? { intensity: workout.intensity as UpsertWorkoutRecordRequestDto["intensity"] }
+        : {}),
       workout_type: "cardio",
     };
   }
