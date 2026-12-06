@@ -23,6 +23,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 
 - `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
 - 배포: 루트 `.github/workflows/deploy.yml` + `deploy/`(`pack-release.sh`가 tar를 만들고 `deploy-ec2.sh`가 서버에서 돈다). 로컬 확인은 `make backend-release`(tar 만들기)·`make backend-deploy-test`(서버 스크립트 테스트). 절차는 `docs/deployment.md`.
+- 운영 DB 마이그레이션: `make prod-migrate-show`·`-run`·`-revert`(`deploy/prod-migrate.sh` → ssh로 `deploy/migrate-ec2.sh`, 서버 `current` 릴리스의 `dist`로 실행). 메인 체크아웃에서만, `run`·`revert`는 사용자 승인 후. 작업자 세션은 실행하지 않는다. 테스트는 `make backend-migrate-test`. 배포 순서·되돌리기는 `docs/deployment.md` "DB 마이그레이션".
 
 ## 코드 구조
 
@@ -44,7 +45,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 | `src/migrations` | MySQL 마이그레이션(`src/config/typeorm.datasource.ts`로 CLI 실행) |
 | `src/swagger` | Swagger 문서 공통 설정(`swagger-config.ts`) |
 | `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql`, `generate-openapi.ts`(`make generate`가 부르는 문서 추출. DB 연결 없음) |
-| `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` |
+| `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` / 운영 마이그레이션: `prod-migrate.sh`(로컬), `migrate-ec2.sh`(서버), `test-migrate-ec2.sh` |
 
 ## 여러 파일을 봐야 이해되는 흐름
 
@@ -71,6 +72,9 @@ npm run db:migration:show                                # 적용 상태 확인(
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
 - `deploy/deploy-ec2.sh`를 바꾸면 → `deploy/test-deploy-ec2.sh`(`make backend-deploy-test`)와 `docs/deployment.md`도 고친다. 서버 경로(`/home/ubuntu/melo-backend`, pm2 앱 `main`)를 바꾸면 운영 서버도 같이 옮겨야 하므로 사용자에게 먼저 알린다.
+- `deploy/migrate-ec2.sh`·`deploy/prod-migrate.sh`를 바꾸면 → `deploy/test-migrate-ec2.sh`(`make backend-migrate-test`)와 `docs/deployment.md` "DB 마이그레이션"도 고친다. 두 스크립트가 같은 `migration:show` 출력 형식(`[X] <id> <이름>`·`[ ] <이름>`)을 읽으므로 typeorm 메이저 버전을 올리면 형식부터 확인한다.
+- `src/config/typeorm.datasource.ts`의 `.env` 읽기(`dotenv/config`)나 `dist/...` 경로(cwd 기준)를 바꾸면 → `deploy/migrate-ec2.sh`(cwd `apps/backend` + `DOTENV_CONFIG_PATH=shared/.env`)가 그대로 동작하는지 본다.
+- 엔티티에 컬럼을 추가·삭제하는 마이그레이션을 만들면 → 배포 순서(확장·축소 두 단계)를 PR 본문에 적는다(`docs/deployment.md` "배포와 마이그레이션 순서").
 - tar에 넣는 내용(`deploy/pack-release.sh`)이나 런타임에 `dist` 밖 파일을 읽는 코드를 추가하면 → `make backend-release`로 만든 tar를 풀어 `node dist/main`이 뜨는지 확인한다(`.env`·인증서 같은 서버 전용 파일은 tar가 아니라 서버 `shared/`에 둔다).
 - 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `.env.example`(값 없이 이름만), `apps/backend/README.md`의 환경변수 예시를 같이 고친다. 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
 

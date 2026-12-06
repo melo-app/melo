@@ -53,6 +53,7 @@ make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
+make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
 make web-typecheck   # 웹 타입 검사만
 make web-lint        # 웹 eslint
@@ -130,6 +131,26 @@ make backend-deploy-test   # 서버 배포 스크립트 테스트(make check에 
 ```
 
 서버 폴더 구조, Secrets, 처음 전환하는 절차, 되돌리는 방법은 `apps/backend/docs/deployment.md`에 있다.
+
+### 운영 DB 마이그레이션
+
+배포와 분리해 메인 체크아웃에서 실행한다(`run`·`revert`는 사용자 승인 후). 운영 서버 `current` 릴리스의 컴파일된 JS로 돌고, `run`·`revert`는 대상 목록을 보여 준 뒤 터미널에서 확인을 받는다. 배포와의 순서, 되돌리기, RDS 스냅샷은 `apps/backend/docs/deployment.md` "DB 마이그레이션".
+
+```sh
+make prod-migrate-show     # 적용 상태 보기(DB를 바꾸지 않음)
+make prod-migrate-run      # 미적용 마이그레이션 적용(적용 예정 개수를 입력해야 진행)
+make prod-migrate-revert   # 마지막 1개 되돌리기(revert를 입력해야 진행)
+make backend-migrate-test  # 위 스크립트 테스트(가짜 typeorm CLI·ssh, make check에 포함)
+```
+
+SSH 호스트는 `PROD_SSH_HOST`(기본 `melo-prod`)다. 각자 `~/.ssh/config`에 별칭을 만들어 둔다(키 파일은 저장소에 두지 않는다).
+
+```
+Host melo-prod
+  HostName <EC2 호스트>
+  User ubuntu
+  IdentityFile ~/.ssh/<EC2 접속 키>
+```
 
 ## 작업 방식
 

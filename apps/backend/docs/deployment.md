@@ -9,8 +9,7 @@
 - Actions → Deploy backend to EC2 → Run workflow로 `main`을 수동 배포할 수 있습니다.
 - **전환 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.
 - 배포는 `production-deploy` 그룹으로 하나씩 순서대로 처리합니다. 서버에서도 잠금(`flock ~/.melo-deploy.lock`)으로 겹치는 실행을 막습니다.
-- DB 마이그레이션·데이터 변경은 배포 때 실행하지 않습니다.
-- TODO(전환 이슈에서 결정): 전환 뒤 운영 DB 마이그레이션을 어디서 실행할지 정하지 않았습니다. 릴리스에는 `src`와 devDependencies(`ts-node`)가 없습니다. `src/config/typeorm.datasource.ts`의 `dist/...` 경로는 cwd를 기준으로 풀립니다. 그리고 `~/menu-ranker`는 더 이상 갱신되지 않으므로, 그 폴더에서 돌리면 옛 마이그레이션만 보입니다.
+- DB 마이그레이션·데이터 변경은 배포 때 실행하지 않습니다. 배포가 끝난 뒤 사람이 따로 실행합니다(아래 "DB 마이그레이션").
 
 ## 흐름
 
@@ -43,6 +42,63 @@
 - pm2 앱 `main`: 실행 파일 `/home/ubuntu/melo-backend/current/apps/backend/dist/main.js`, cwd `/home/ubuntu/melo-backend/shared`
 - 백엔드는 `.env`를 cwd에서 읽습니다. 그래서 `.env`와, `.env`에 상대 경로로 적힌 파일(예: `VECTOR_DB_SSL_CA_PATH`)은 `shared/`를 기준으로 찾습니다. 릴리스가 바뀌어도 그대로입니다.
 - 링크 경로로 실행해도 Node는 실제 경로(`releases/...`)를 기준으로 `node_modules`를 찾습니다. 재시작할 때마다 새 링크 대상을 읽습니다.
+
+## DB 마이그레이션
+
+운영 DB 마이그레이션은 배포와 분리해 메인 체크아웃에서 사람이 실행하고, `run`·`revert`는 매번 사용자 승인을 받습니다. 운영 서버의 `current` 릴리스(지금 서비스 중인 코드)에 들어 있는 컴파일된 JS(`dist/migrations/*.js`, `dist/config/typeorm.datasource.js`)와 운영 의존성 typeorm CLI로 실행하므로, 배포된 코드와 마이그레이션 버전이 항상 같습니다. devDependencies(`ts-node`)나 RDS 외부 접속은 필요 없습니다.
+
+```sh
+make prod-migrate-show     # 적용 상태 보기. DB를 바꾸지 않음
+make prod-migrate-run      # 미적용 마이그레이션 적용
+make prod-migrate-revert   # 마지막으로 적용된 1개 되돌리기
+make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 melo-prod(README "운영 DB 마이그레이션")
+```
+
+### 동작
+
+로컬 `deploy/prod-migrate.sh`가 서버에 `deploy/migrate-ec2.sh`를 `ssh <호스트> bash -s -- <명령> < migrate-ec2.sh`로 보냅니다(릴리스 tar에는 `deploy/`가 없습니다). 서버 스크립트는 다음 순서로 동작합니다.
+
+1. 배포와 같은 잠금(`~/.melo-deploy.lock`)을 잡습니다. 배포가 진행 중이면 바로 중단합니다.
+2. `current` 링크를 한 번 풀어 그 릴리스를 끝까지 씁니다. cwd는 `<릴리스>/apps/backend`(datasource의 `dist/**` 경로가 cwd 기준), `.env`는 `DOTENV_CONFIG_PATH=shared/.env`로 datasource의 `dotenv/config`에 알려 줍니다. 셸에 `DB_*` 변수가 있으면 dotenv가 그 값을 우선하므로 지우고 실행합니다.
+3. 릴리스 경로·커밋과 대상 DB(`DB_NAME @ DB_HOST:DB_PORT`)를 출력합니다. 다른 `.env` 값은 출력하지 않습니다.
+4. `migration:show`로 상태를 읽습니다. 출력은 적용됨 `[X] <id> <이름>`, 미적용 `[ ] <이름>`입니다.
+
+`run`과 `revert`는 로컬 터미널에서 확인을 받습니다(서버 쪽은 stdin이 스크립트라 입력을 받을 수 없습니다).
+
+- `run`: show 결과와 적용 예정 목록을 보여 주고, 적용 예정 **개수**를 입력해야 진행합니다. 서버는 넘겨받은 개수·마지막 이름이 실행 직전 상태와 같을 때만 `migration:run`을 실행하고, 끝나면 상태를 다시 출력합니다. 확인과 실행 사이에 배포로 새 마이그레이션이 생기면 거부합니다.
+- `revert`: 마지막으로 적용된 마이그레이션(id가 가장 큰 것) 하나를 보여 주고, `revert`를 입력해야 진행합니다. 그 마이그레이션의 `down()`이 실행됩니다. 여러 개를 되돌리려면 한 번에 하나씩 반복합니다.
+
+### 배포와 마이그레이션 순서
+
+마이그레이션 파일은 배포돼야 `current`에 생기므로 순서는 항상 **배포 → 마이그레이션**입니다. 그래서 배포 직후부터 마이그레이션을 실행할 때까지는 새 코드가 옛 스키마에서 돌고, 실패해서 이전 릴리스로 돌아가면 옛 코드가 새 스키마에서 돕니다. 한 번에 배포하는 코드는 마이그레이션 전후 스키마 **둘 다에서** 동작해야 합니다. TypeORM은 엔티티에 적힌 컬럼을 모두 SELECT하므로, 엔티티에 컬럼을 추가하는 코드가 마이그레이션보다 먼저 배포되면 그 엔티티를 읽는 API가 실패합니다.
+
+- **추가(확장)**: ① 마이그레이션만 담은 PR(nullable이나 기본값이 있는 컬럼·새 테이블)을 배포 → `prod-migrate-run` ② 엔티티·코드가 새 컬럼을 쓰는 PR을 배포.
+- **삭제(축소)**: ① 코드·엔티티가 그 컬럼을 쓰지 않게 바꾼 PR을 배포(NOT NULL이고 기본값이 없으면, INSERT가 실패하지 않게 먼저 nullable로 바꾸는 마이그레이션을 적용) ② 컬럼을 지우는 마이그레이션 PR을 배포 → `prod-migrate-run`.
+- **이름·타입 변경**: 새 컬럼 추가 → 코드가 양쪽에 쓰고 데이터 복사 → 읽기를 새 컬럼으로 → 옛 컬럼 삭제. 각 단계가 위 두 경우 중 하나입니다.
+- 스토어에 깔린 옛 앱이 같은 API를 부르므로, 스키마를 바꿔도 API 계약(루트 `CLAUDE.md`)은 그대로 둡니다.
+
+### 되돌리기
+
+- `revert`는 되돌릴 마이그레이션이 **들어 있는 릴리스가 `current`일 때만** 됩니다. typeorm은 DB의 마지막 기록을 현재 릴리스의 `dist/migrations`에서 찾고, 없으면 오류로 멈춥니다(다른 마이그레이션을 대신 되돌리지는 않습니다). 코드와 스키마를 함께 되돌릴 때는 `prod-migrate-revert`를 먼저 하고, 그다음 이전 릴리스로 링크를 바꿉니다("되돌리기" 절).
+- 이전 릴리스가 `current`이면 `show`에는 그 릴리스에 있는 마이그레이션만 보입니다. DB에만 있는 더 새 마이그레이션은 목록에 나오지 않습니다.
+- MySQL은 DDL(`ALTER TABLE` 등)마다 자동 커밋하므로, typeorm이 트랜잭션으로 묶어도 실패한 마이그레이션의 앞부분 DDL은 남을 수 있습니다. 실패하면 실행 뒤 상태와 실제 테이블을 확인하고 손으로 정리합니다.
+
+### 실행 전 RDS 스냅샷
+
+`run`·`revert` 전에는 RDS 수동 스냅샷을 만들어 두기를 권장합니다(콘솔 → RDS → 데이터베이스 → 작업 → 스냅샷 생성). 컬럼·테이블 삭제, 데이터를 바꾸는 마이그레이션, `revert`(`down()`이 컬럼을 지우는 경우가 많음)는 스냅샷이 유일한 복구 수단이 될 수 있으므로 반드시 만듭니다. 스냅샷이 끝난(상태 available) 뒤에 실행합니다.
+
+### 주의
+
+- `show`도 `migrations` 테이블이 없으면 만듭니다. 운영 DB에는 이미 있어서 바뀌는 것은 없습니다.
+- 부트스트랩 릴리스(전환 절차 4)가 `current`인 동안에는 `~/menu-ranker`의 빌드로 실행됩니다. 이 저장소의 첫 배포 뒤에 실행합니다.
+- typeorm CLI는 엔티티를 모두 불러오는 Node 프로세스 하나라 메모리를 앱만큼(약 100MB) 씁니다. 배포 직후 가용 메모리(약 430MB) 안에서 돕니다.
+
+| 메시지 | 원인 |
+|---|---|
+| 배포나 다른 마이그레이션이 진행 중입니다 | 배포가 잠금을 잡고 있음. 배포가 끝난 뒤 다시 실행 |
+| 확인한 뒤 상태가 바뀌었습니다 | 확인과 실행 사이에 배포 등으로 상태가 바뀜. 다시 실행해 새 목록을 확인 |
+| migration:show가 실패했습니다 | DB 접속 실패 등. 출력된 typeorm 오류를 확인(`shared/.env`의 DB 설정, RDS 보안 그룹) |
+| 릴리스에 typeorm CLI가 없습니다 | 운영 의존성에 typeorm이 없는 릴리스. `pack-release.sh`·`package.json` 확인 |
 
 ## GitHub 설정
 
@@ -99,6 +155,7 @@
   flock -n ~/.melo-deploy.lock -c 'ln -sfn /home/ubuntu/melo-backend/releases/<이전 릴리스> /home/ubuntu/melo-backend/current.tmp && mv -Tf /home/ubuntu/melo-backend/current.tmp /home/ubuntu/melo-backend/current && pm2 restart main'
   ```
   그다음 커밋이 다시 배포되면 그 릴리스로 바뀝니다. 원인을 고칠 때까지 `DEPLOY_ENABLED`를 꺼 둡니다.
+  그 릴리스의 마이그레이션을 이미 적용했고 스키마도 되돌려야 하면, 링크를 바꾸기 **전에** `make prod-migrate-revert`를 합니다(이전 릴리스에는 그 마이그레이션 파일이 없어 되돌릴 수 없습니다. "DB 마이그레이션 > 되돌리기").
 - **옛 방식으로 완전히**: `DEPLOY_ENABLED`를 끄고, `pm2 delete main` 뒤 전환 1에서 적어 둔 원래 설정으로 `pm2 start`를 한 다음 `pm2 save`를 합니다. 그 뒤 menu-ranker Deploy workflow를 다시 켭니다. 부트스트랩 릴리스가 남아 있는 동안에는 `~/menu-ranker`를 지우지 않습니다.
 
 ## 실패 확인
