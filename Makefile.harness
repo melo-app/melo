@@ -8,7 +8,7 @@
 #   ISSUE_CLEAN_TARGETS := dev-db-drop                     # make issue-clean이 부를 이슈별 자원 삭제 타깃
 #   include Makefile.harness
 #
-# 제공 타깃: help, dev-env, dev-ports, hooks-test, generate-check, check, issue-clean
+# 제공 타깃: help, dev-env, dev-ports, hooks-test, generate-check, check, issue-clean, issue-read, pr-read
 # 제공 변수: BRANCH, ISSUE, <이름>_PORT(HARNESS_PORTS마다), DB_NAME, IS_MAIN_CHECKOUT, REQUIRE_MAIN_CHECKOUT
 # 이 파일은 make 3.81(macOS 기본) 이상에서 동작한다.
 
@@ -65,6 +65,23 @@ ifeq ($(HARNESS_HELP),1)
 help: ## 명령 목록
 	@grep -hE '^[a-zA-Z0-9_-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 endif
+
+# ---- 이슈·PR 읽기(세션 시작 시 "먼저 읽기") ----
+# gh 일부 버전(예: Ubuntu 패키지 2.45.0)은 `gh issue view N --comments`·`gh pr view N`이 classic Projects 지원 종료 오류
+# (`projectCards`)로 실패한다. 필드를 --json으로 지정하면 그 필드를 조회하지 않아 버전과 상관없이 동작한다.
+# --jq는 gh에 들어 있는 jq라 따로 설치하지 않는다. 레시피 줄 안의 #은 주석이 아니라 셸로 그대로 넘어간다.
+_harness_require_n = @echo '$(N)' | grep -qxE '[1-9][0-9]*' || { echo "$@: 번호를 N=<번호>로 지정하세요(받은 값: '$(N)')" >&2; exit 1; }
+
+.PHONY: issue-read pr-read
+issue-read: ## 이슈 본문+댓글 읽기(N=번호)
+	$(_harness_require_n)
+	@gh issue view '$(N)' --json title,state,url,body,comments --jq '"# \(.title) [\(.state)]\n\(.url)\n\n\(.body)", (.comments[] | "\n---- \(.author.login) \(.createdAt)\n\(.body)")'
+
+# 대화 댓글과 리뷰(본문이 있거나 승인·변경 요청인 것)를 시간순으로, 이어서 코드 줄 댓글(path:line)을 보여 준다.
+pr-read: ## PR 본문+댓글+리뷰+코드 댓글 읽기(N=번호)
+	$(_harness_require_n)
+	@gh pr view '$(N)' --json title,state,headRefName,url,body,comments,reviews --jq '"# \(.title) [\(.state)] \(.headRefName)\n\(.url)\n\n\(.body)", ([.comments[] | {a: .author.login, t: .createdAt, s: "", b: .body}] + [.reviews[] | select(.body != "" or .state != "COMMENTED") | {a: .author.login, t: .submittedAt, s: " 리뷰 \(.state)", b: .body}] | sort_by(.t)[] | "\n---- \(.a) \(.t)\(.s)\n\(.b)")'
+	@gh api 'repos/{owner}/{repo}/pulls/$(N)/comments' --paginate --jq '.[] | "\n---- \(.user.login) \(.created_at) 코드 댓글 \(.path):\(.line // .original_line)\n\(.body)"'
 
 .PHONY: dev-env dev-ports
 dev-env: ## 이 worktree의 이슈 번호·포트·DB 이름 출력(비밀값 아님)

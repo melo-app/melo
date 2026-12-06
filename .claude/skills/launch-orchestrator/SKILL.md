@@ -15,7 +15,7 @@ Orca(여러 Claude Code 세션을 git worktree별로 띄우고 관리하는 데�
 ## 1. 계획 이슈
 
 - 대상 작업 이슈가 모두 있는지, 선행 관계(어느 PR이 머지돼야 시작하는지)를 확인한다. 작업 이슈가 없으면 먼저 만든다(`gh issue list --search`로 중복 확인).
-- 계획 이슈 번호를 받았으면 `gh issue view <번호> --comments`로 읽는다. 없으면 사용자와 대상·순서를 정한 뒤 `gh issue create --title "plan: <요약>"`으로 만든다. 본문 형식:
+- 계획 이슈 번호를 받았으면 `make issue-read N=<번호>`로 읽는다(`gh issue view --comments`는 gh 버전에 따라 실패한다). 없으면 사용자와 대상·순서를 정한 뒤 `gh issue create --title "plan: <요약>"`으로 만든다. 본문 형식:
 
 ```markdown
 ## 계획 (메인 세션 작성, YYYY-MM-DD)
@@ -56,5 +56,5 @@ orca agent launch --agent claude --worktree "path:$MAIN" --prompt "$(cat <지시
 ## 4. 띄운 뒤
 
 - 메인 세션은 작업 알림을 받지 않는다. 오케스트레이터는 메인 세션에 메시지를 보내지 않는다.
-- 사용자가 결과 확인을 요청하면 `gh issue view <PLAN> --comments`로 "## 결과" 댓글을 읽고, 남은 일·문서 반영을 정리한다.
+- 사용자가 결과 확인을 요청하면 `make issue-read N=<PLAN>`으로 "## 결과" 댓글을 읽고, 남은 일·문서 반영을 정리한다.
 - 오케스트레이터 탭은 **사용자가 Orca 화면에서 닫는다**. `orca agent launch`로 띄운 채팅 세션은 `orca terminal close`가 `terminal_handle_stale`로 실패한다.
