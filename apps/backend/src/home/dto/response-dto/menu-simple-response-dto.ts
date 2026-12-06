@@ -28,6 +28,7 @@ export class MenuSimpleResponseDto {
     type: String,
     description: '브랜드',
     example: '맘스터치',
+    nullable: true,
   })
   brand: string = null;
 
@@ -35,6 +36,7 @@ export class MenuSimpleResponseDto {
     type: String,
     description: '카테고리',
     example: '버거류',
+    nullable: true,
   })
   category: string;
 
@@ -70,14 +72,15 @@ export class MenuSimpleResponseDto {
     type: Number,
     description: '탄수화물(g)',
     example: 48,
+    nullable: true,
   })
   carbs: number = null;
 
   @ApiProperty({
     type: Number,
-    required: false,
     nullable: true,
-    description: '탄수화물이 0 또는 null인 경우 함께 반환되는 당류(g)',
+    description:
+      '탄수화물이 0 또는 null인 경우 채워지는 당류(g). 그 밖에는 null(키는 항상 있다)',
     example: 7,
   })
   sugars?: number = null;
@@ -86,6 +89,7 @@ export class MenuSimpleResponseDto {
     type: Number,
     description: '단백질(g)',
     example: 28,
+    nullable: true,
   })
   protein: number = null;
 
@@ -93,32 +97,33 @@ export class MenuSimpleResponseDto {
     type: Number,
     description: '지방(g)',
     example: 28,
+    nullable: true,
   })
   fat: number = null;
 
   @ApiProperty({
     type: Number,
-    required: false,
     nullable: true,
-    description: '지방이 0 또는 null인 경우 함께 반환되는 포화지방(g)',
+    description:
+      '지방이 0 또는 null인 경우 채워지는 포화지방(g). 그 밖에는 null(키는 항상 있다)',
     example: 8,
   })
   sat_fat?: number = null;
 
   @ApiProperty({
     type: Number,
-    required: false,
     nullable: true,
-    description: '지방이 0 또는 null인 경우 함께 반환되는 트랜스지방(g)',
+    description:
+      '지방이 0 또는 null인 경우 채워지는 트랜스지방(g). 그 밖에는 null(키는 항상 있다)',
     example: 0.5,
   })
   trans_fat?: number = null;
 
   @ApiProperty({
     type: Number,
-    required: false,
     nullable: true,
-    description: '지방이 0 또는 null인 경우 함께 반환되는 불포화지방(g)',
+    description:
+      '지방이 0 또는 null인 경우 채워지는 불포화지방(g). 그 밖에는 null(키는 항상 있다)',
     example: 19.5,
   })
   un_sat_fat?: number = null;

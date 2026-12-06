@@ -17,6 +17,7 @@ import { AuthService } from '../auth.service';
 import { AuthGuard } from '@nestjs/passport';
 import { GenericApiResponse } from '../../decorators/generic-api-response-decorator';
 import { ErrorApiResponse } from '../../decorators/error-api-response-decorator';
+import { RedirectApiResponse } from '../../decorators/redirect-api-response-decorator';
 import { UserTokenResponseDto } from '../dto/token-dto/response-dto/user-token-response-dto';
 import { ResponseMsg } from '../../decorators/response-message-decorator';
 import { UserResponseDto } from '../dto/user-dto/response-dto/user-response-dto';
@@ -43,6 +44,7 @@ export class UserAuthController {
     description: `카카오 로그인/회원가입 페이지로 redirect  \n
     Swagger에서 redirect 테스트 불가. 외부에서 해당 엔드포인트 호출`,
   })
+  @RedirectApiResponse({ description: '카카오 로그인 페이지로 redirect' })
   @Get('/kakao')
   @UseGuards(AuthGuard('kakao'))
   async kakaoLogin() {
@@ -52,6 +54,16 @@ export class UserAuthController {
   @ApiOperation({
     summary: '웹 카카오 로그인 페이지',
     description: '웹 전용 redirect_uri로 카카오 로그인 페이지로 redirect',
+  })
+  @RedirectApiResponse({
+    description: '웹 전용 redirect_uri로 카카오 로그인 페이지로 redirect',
+  })
+  @ErrorApiResponse({
+    status: 400,
+    description:
+      '서버에 KAKAO_CLIENT_ID 또는 KAKAO_WEB_REDIRECT_URI가 설정되지 않음',
+    message: 'KAKAO_CLIENT_ID is required',
+    error: 'BadRequestException',
   })
   @Get('/kakao/web')
   async kakaoWebLogin(@Res() response): Promise<void> {
@@ -116,7 +128,7 @@ export class UserAuthController {
       '웹 프론트가 KAKAO_WEB_REDIRECT_URI로 받은 authorization code를 전달하면 JWT를 발급',
   })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '웹 카카오 로그인에 성공',
     message: 'Signed in successfully with Kakao Web Account',
     model: UserTokenResponseDto,
@@ -152,6 +164,7 @@ export class UserAuthController {
     description: `애플 로그인/회원가입 페이지로 redirect  \n
     Swagger에서 redirect 테스트 불가. 외부에서 해당 엔드포인트 호출`,
   })
+  @RedirectApiResponse({ description: '애플 로그인 페이지로 redirect' })
   @Get('/apple')
   @UseGuards(AuthGuard('apple'))
   async appleLogin() {

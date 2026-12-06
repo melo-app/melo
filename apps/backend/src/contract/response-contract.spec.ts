@@ -10,6 +10,7 @@ import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import * as request from 'supertest';
 import { CustomHttpExceptionFilter } from '../interceptors/custom-httpException-filter';
+import { findOpenApiViolations } from './openapi-conformance.helper-spec';
 import { LoggingInterceptor } from '../interceptors/logging-interceptor';
 import { JwtStrategy } from '../auth/jwt.startegy';
 import { AuthService } from '../auth/auth.service';
@@ -70,8 +71,25 @@ function shapeOf(value: unknown): unknown {
   return typeof value;
 }
 
-/** 성공 응답: 래퍼는 값까지, data는 shape만. */
+/**
+ * 응답 body가 커밋된 Swagger 문서(packages/api-types/openapi.json)의 스키마와 맞는지 확인한다.
+ * 스냅샷과 별개로, 웹·앱 생성 타입이 실제 응답과 같은지 지킨다(#24).
+ */
+function expectMatchesOpenApi(res: request.Response) {
+  const { method, path } = (res as any).req as {
+    method: string;
+    path: string;
+  };
+  const route = path.split('?')[0];
+  expect({
+    route: `${method} ${route} ${res.status}`,
+    violations: findOpenApiViolations(method, route, res.status, res.body),
+  }).toEqual({ route: `${method} ${route} ${res.status}`, violations: [] });
+}
+
+/** 성공 응답: 래퍼는 값까지, data는 shape만. 문서 스키마와도 대조한다. */
 function describeSuccess(res: request.Response) {
+  expectMatchesOpenApi(res);
   const { message, statusCode, data, ...rest } = res.body;
   return {
     httpStatus: res.status,
@@ -114,7 +132,8 @@ const userInfo = Object.assign(new UserInfoEntity(), {
   lunch_location: 1,
 }) as UserInfoEntity;
 
-// 모든 영양 필드를 채워 두면 MenuSimpleResponseDto의 대체 필드(carbs·fat이 0일 때만 노출)는 빠진다.
+// 모든 영양 필드를 채워 두면 MenuSimpleResponseDto의 대체 필드(carbs·fat이 0 또는 null일 때만 값이 채워짐)는
+// 값 없이 null로 나간다(키는 항상 있다).
 const menu = Object.assign(new MenuEntity(), {
   id: 10,
   data_source: 0,
@@ -563,6 +582,125 @@ describe('API response contract', () => {
       authService.hasUserInfo.mockResolvedValue(true);
       const res = await post('/userAuth/hasUserInfo');
       expect(res.headers['x-request-id']).toEqual(expect.any(String));
+    });
+  });
+
+  // DB nullable 컬럼이 모두 null일 때도 응답이 문서(nullable 표시)와 맞는지 확인한다(#24).
+  // 스냅샷은 남기지 않는다(위 성공 케이스의 스냅샷이 형태를 지킨다).
+  describe('success responses with null fields match openapi.json', () => {
+    const nullMenu = Object.assign(new MenuEntity(), {
+      ...menu,
+      brand: null,
+      category: null,
+      carbs: null,
+      sugars: null,
+      sugar_alchol: null,
+      dietary_fiber: null,
+      protein: null,
+      fat: null,
+      sat_fat: null,
+      trans_fat: null,
+      un_sat_fat: null,
+      sodium: null,
+      caffeine: null,
+      potassium: null,
+      cholesterol: null,
+      alcohol: null,
+    }) as MenuEntity;
+
+    it('POST /home/menuDetail', async () => {
+      homeService.menuDetail.mockResolvedValue(new MenuResponseDto(nullMenu));
+      expectMatchesOpenApi(await post('/home/menuDetail').send({ id: 10 }));
+    });
+
+    it('POST /home/search', async () => {
+      homeService.search.mockResolvedValue(
+        new SearchResponseDto(
+          false,
+          [new MenuSimpleResponseDto(nullMenu)],
+          null,
+        ),
+      );
+      expectMatchesOpenApi(
+        await post('/home/search').send({ input: '김치', limit: 20 }),
+      );
+    });
+
+    it('POST /home/getMealRecord', async () => {
+      homeService.getMealRecord.mockResolvedValue(
+        new MealRecordResponseDto([
+          new MealResponseDto(
+            1,
+            null,
+            null,
+            createdAt,
+            createdAt,
+            [new MenuSimpleResponseDto(nullMenu)],
+            [1],
+            [0],
+            null,
+          ),
+        ]),
+      );
+      expectMatchesOpenApi(
+        await post('/home/getMealRecord').send({ date: '2026-05-27' }),
+      );
+    });
+
+    it('POST /home/weightSteps', async () => {
+      homeService.weightSteps.mockResolvedValue(
+        new WeightStepsResponseDto(null, null),
+      );
+      expectMatchesOpenApi(
+        await post('/home/weightSteps').send({ date: '2026-05-27' }),
+      );
+    });
+
+    it('GET /profile/getProfile', async () => {
+      const nullUser = Object.assign(new UserEntity(), {
+        ...user,
+        name: null,
+      }) as UserEntity;
+      const nullUserInfo = Object.assign(new UserInfoEntity(), {
+        ...userInfo,
+        diet_management_status: null,
+        persona_type: null,
+        eating_out_freq_weekly: null,
+        job_type: null,
+        lunch_location: null,
+      }) as UserInfoEntity;
+      profileService.getProfile.mockResolvedValue(
+        new ProfileResponseDto(nullUser, nullUserInfo, false),
+      );
+      expectMatchesOpenApi(await get('/profile/getProfile'));
+    });
+
+    it('POST /restaurant/detail', async () => {
+      const detail: RestaurantDetailResponseDto = {
+        restaurant_name: '옥된장 논현점',
+        menu_list: [
+          {
+            menu_id: 100_000_005,
+            menu_name: '된장찌개',
+            menu_category: null,
+            calories: 420.5,
+            sugars: null,
+            protein: null,
+            sat_fat: null,
+            unit: 0,
+            weight: null,
+            unit_quantity: '인분',
+            nutrition_source: RestaurantMenuNutritionSource.ESTIMATED,
+          },
+        ],
+      };
+      restaurantService.getRestaurantDetail.mockResolvedValue(detail);
+      expectMatchesOpenApi(
+        await post('/restaurant/detail').send({
+          restaurant_id: 100_000_040,
+          filter: null,
+        }),
+      );
     });
   });
 

@@ -15,7 +15,7 @@
     "src"
   ],
   "scripts": {
-    "generate": "openapi-typescript openapi.json --output src/schema.gen.ts --empty-objects-unknown",
+    "generate": "node scripts/generate.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

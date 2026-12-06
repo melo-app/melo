@@ -1,6 +1,7 @@
 import { applyDecorators } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import { ResponseDto } from '../response-dto';
+import { SUCCESS_RESPONSE_REQUIRED } from './success-response-required';
 
 type Primary = string | number | boolean | null;
 export interface PrimitiveApiResponseOption {
@@ -42,6 +43,7 @@ export const PrimitiveApiResponse = (option: PrimitiveApiResponseOption) => {
                   },
                 },
               },
+              required: SUCCESS_RESPONSE_REQUIRED,
             },
           ],
         },
@@ -71,6 +73,7 @@ export const PrimitiveApiResponse = (option: PrimitiveApiResponseOption) => {
                   example: option.example,
                 },
               },
+              required: SUCCESS_RESPONSE_REQUIRED,
             },
           ],
         },

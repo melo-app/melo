@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { ChatHistoryEntity } from '../../entity/chat-history.entity';
-import { ChatRecommendResponseDto } from './chat-recommend-response-dto';
 import { ChatMealRecordResponseDto } from './chat-meal-record-response-dto';
 import { stripPublicMenuSourcePrefix } from '../../../utils/menu-name.util';
 
@@ -26,11 +25,20 @@ export class ChatHistoryItemResponseDto {
   })
   createdAt: Date;
 
+  // 각 채팅 API 응답을 그대로 저장한 JSON이라 형태가 여러 가지이고 옛 형식 기록도 있어
+  // 자유 형식 객체로 문서화한다(#24 결정). 문서 메타데이터에만 쓰인다.
   @ApiProperty({
-    type: ChatRecommendResponseDto,
-    description: '당시 저장된 추천 응답 전체 JSON',
+    type: 'object',
+    additionalProperties: true,
+    description:
+      '당시 저장된 채팅 응답 전체 JSON(자유 형식). 대부분 `chat_category`로 구분된다:  \n' +
+      '- recommendation·general·inquiry: 추천·일반·문의 응답(ChatRecommendResponseDto, 메뉴판은 ChatMenuBoardRecommendResponseDto)  \n' +
+      '- feedback: 식단·사진 피드백(ChatFoodImageFeedbackResponseDto), 영양성분표(ChatNutritionLabelFeedbackResponseDto, ' +
+      '메뉴 등록 뒤 `registered_menu`가 붙고 `action: nutrition_label_menu_registered`인 기록도 있다)  \n' +
+      '- meal_record_parse: 자연어 식사 기록 후보(`meal_record_parse`)  \n' +
+      '옛 기록은 `chat_category`가 없을 수 있다.',
   })
-  response_payload: ChatRecommendResponseDto;
+  response_payload: Record<string, unknown>;
 
   @ApiProperty({
     type: String,
@@ -54,7 +62,7 @@ export class ChatHistoryItemResponseDto {
     this.createdAt = chatHistory.createdAt;
     this.response_payload = this.stripMenuSourcePrefixesFromPayload(
       chatHistory.response_payload,
-    ) as unknown as ChatRecommendResponseDto;
+    ) as Record<string, unknown>;
     this.image_url =
       typeof chatHistory.response_payload?.image_url === 'string'
         ? chatHistory.response_payload.image_url

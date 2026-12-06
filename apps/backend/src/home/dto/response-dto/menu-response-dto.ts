@@ -34,6 +34,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: String,
     description: '브랜드',
+    nullable: true,
     example: '맘스터치',
   })
   brand: string = null;
@@ -41,6 +42,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: String,
     description: '카테고리',
+    nullable: true,
     example: '버거류',
   })
   category: string = null;
@@ -76,6 +78,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '탄수화물(g)',
+    nullable: true,
     example: 48,
   })
   carbs: number = null;
@@ -83,6 +86,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '당류(g)',
+    nullable: true,
     example: 7,
   })
   sugars: number = null;
@@ -90,6 +94,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '당알코올(g)',
+    nullable: true,
     example: 0,
   })
   sugar_alchol: number = null;
@@ -97,6 +102,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '식이섬유(g)',
+    nullable: true,
     example: 3,
   })
   dietary_fiber: number = null;
@@ -104,6 +110,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '단백질(g)',
+    nullable: true,
     example: 28,
   })
   protein: number = null;
@@ -111,6 +118,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '지방(g)',
+    nullable: true,
     example: 28,
   })
   fat: number = null;
@@ -118,6 +126,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '포화지방(g)',
+    nullable: true,
     example: 8,
   })
   sat_fat: number = null;
@@ -125,6 +134,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '트랜스지방(g)',
+    nullable: true,
     example: 0.5,
   })
   trans_fat: number = null;
@@ -132,6 +142,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '불포화지방(g)',
+    nullable: true,
     example: 19.5,
   })
   un_sat_fat: number = null;
@@ -139,6 +150,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '나트륨(mg)',
+    nullable: true,
     example: 950,
   })
   sodium: number = null;
@@ -146,6 +158,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '카페인(mg)',
+    nullable: true,
     example: 0,
   })
   caffeine: number = null;
@@ -153,6 +166,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '칼륨(mg)',
+    nullable: true,
     example: 320,
   })
   potassium: number = null;
@@ -160,6 +174,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '콜레스테롤(mg)',
+    nullable: true,
     example: 55,
   })
   cholesterol: number = null;
@@ -167,6 +182,7 @@ export class MenuResponseDto {
   @ApiProperty({
     type: Number,
     description: '알코올(g)',
+    nullable: true,
     example: 0,
   })
   alcohol: number = null;

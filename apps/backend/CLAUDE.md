@@ -41,7 +41,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 | `src/food-image` | 음식 사진 메뉴 매칭(home·chat 공용). `FoodImageMenuCatalog` / `FoodImageMenuMatcher` |
 | `src/vector` | pgvector DataSource(지연 초기화), 임베딩, 메뉴 검색. Chat·FoodImage 모듈이 import |
 | `src/utils` | 메뉴명 정규화·별칭, 카카오 지점 메뉴명 키, 메뉴 분류 키, 음식 사진 후보 점수, 요청 취소, BMR(`bmr.util`, auth·home·chat 공용), TTL 캐시 |
-| `src/contract` | API 계약 스냅샷 테스트(라우트·guard·응답 메시지, 요청 DTO validation, 응답 shape·에러 형식) |
+| `src/contract` | API 계약 스냅샷 테스트(라우트·guard·응답 메시지, 요청 DTO validation, 응답 shape·에러 형식), 실제 응답·라우트와 커밋된 Swagger 문서(`packages/api-types/openapi.json`) 대조 |
 | `src/migrations` | MySQL 마이그레이션(`src/config/typeorm.datasource.ts`로 CLI 실행) |
 | `src/swagger` | Swagger 문서 공통 설정(`swagger-config.ts`) |
 | `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql`, `generate-openapi.ts`(`make generate`가 부르는 문서 추출. DB 연결 없음) |
@@ -65,6 +65,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 
 - 컨트롤러 경로·DTO·응답 형태를 바꾸면 → 계약 스냅샷이 깨진다(`src/contract`). 의도한 변경일 때만 `npm test -- --runInBand src/contract -u`로 갱신하고 PR 본문에 바뀐 스냅샷과 이유를 적는다. 웹의 손으로 쓴 응답 타입(`apps/web/src/shared/api/types/`)도 같이 본다(웹이 생성 타입으로 바뀌기 전까지, #8).
 - 컨트롤러·DTO·Swagger 데코레이터(`@ApiProperty`, `src/decorators/*-api-response-decorator.ts` 등)를 바꾸면 → 루트에서 `make generate` 후 `packages/api-types`의 생성물(`openapi.json`·`src/schema.gen.ts`)을 같은 PR에 커밋한다. 빠뜨리면 `make generate-check`(CI)가 실패한다. 커밋하지 않은 생성물도 실패로 세므로 커밋한 뒤 `make check`를 돌린다. 응답 래퍼·에러 형식이 바뀌면 `packages/api-types/src/index.ts`의 `ApiSuccess`·`ApiError`도 고친다.
+- 응답 DTO 필드에 DB nullable 컬럼이나 null 초기값(`= null`)을 넣으면 → `@ApiProperty`에 `nullable: true`, 키가 빠질 수 있으면 `required: false`. 커밋된 `openapi.json`과 실제 응답이 다르면 `src/contract/response-contract.spec.ts`(body를 문서 스키마로 검사)가, 상태 코드·래퍼 `required`가 다르면 `src/contract/openapi-document.spec.ts`가 실패한다. 성공 응답이 없거나 302로 보내는 라우트를 추가하면 `openapi-document.spec.ts`의 `NO_SUCCESS_ROUTES`·`REDIRECT_ROUTES`에 넣는다.
 - Swagger 문서 설정(제목·인증 방식)은 `src/swagger/swagger-config.ts` 한 곳이다. 서버 `/api`(`main.ts`)와 추출 스크립트(`scripts/generate-openapi.ts`)가 함께 쓴다.
 - `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
 - 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
