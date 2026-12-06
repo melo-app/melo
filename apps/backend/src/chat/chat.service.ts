@@ -1314,7 +1314,8 @@ ${JSON.stringify({
             },
           ).catch(async (error: unknown) => {
             // 벡터 검색 실패만 잡아 벡터를 끈 경로(로컬 문자열 유사도)로 다시 매칭한다(#39).
-            // 같은 함수를 쓰는 채팅 텍스트 추천(A1)은 자기 호출부가 따로 잡으므로 여기서만 처리한다.
+            // 같은 함수를 쓰는 채팅 텍스트 추천(A1)은 자기 호출부의 catch가 모든 오류를 잡아
+            // Gemini 후보를 버리고 SQL 후보로 넘어가므로(기존 동작 유지) 여기서만 처리한다.
             if (!(error instanceof VectorSearchFailedError)) {
               throw error;
             }

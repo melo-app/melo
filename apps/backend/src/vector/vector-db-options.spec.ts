@@ -30,16 +30,16 @@ describe('vector DB timeout options (#39)', () => {
 
     expect(createVectorDbTimeoutOptions()).toEqual({
       connectTimeoutMS: 5000,
-      extra: { statement_timeout: 5000, query_timeout: 6000 },
+      extra: { statement_timeout: 5000 },
     });
   });
 
-  it('환경변수 값을 쓰고, 클라이언트 쪽 query_timeout은 서버 쪽보다 1초 늦게 둔다', () => {
+  it('환경변수 값을 쓴다', () => {
     setEnv('3000', '2500');
 
     expect(createVectorDbTimeoutOptions()).toEqual({
       connectTimeoutMS: 3000,
-      extra: { statement_timeout: 2500, query_timeout: 3500 },
+      extra: { statement_timeout: 2500 },
     });
   });
 
@@ -48,31 +48,37 @@ describe('vector DB timeout options (#39)', () => {
 
     expect(createVectorDbTimeoutOptions()).toEqual({
       connectTimeoutMS: 0,
-      extra: { statement_timeout: 0, query_timeout: 0 },
+      extra: { statement_timeout: 0 },
     });
   });
 
   it('빈 값·숫자가 아닌 값·음수는 기본값으로 둔다', () => {
     setEnv('', 'abc');
-    expect(createVectorDbTimeoutOptions().connectTimeoutMS).toBe(5000);
-    expect(createVectorDbTimeoutOptions().extra).toEqual({
-      statement_timeout: 5000,
-      query_timeout: 6000,
+    expect(createVectorDbTimeoutOptions()).toEqual({
+      connectTimeoutMS: 5000,
+      extra: { statement_timeout: 5000 },
     });
 
     setEnv('-1', '-1');
-    expect(createVectorDbTimeoutOptions().connectTimeoutMS).toBe(5000);
+    expect(createVectorDbTimeoutOptions()).toEqual({
+      connectTimeoutMS: 5000,
+      extra: { statement_timeout: 5000 },
+    });
   });
 
-  it('DataSource 옵션에 타임아웃이 들어간다', () => {
+  // 클라이언트 쪽 query_timeout은 걸린 뒤 연결이 고장 난 채 풀로 돌아가므로 넣지 않는다.
+  it('DataSource 옵션에 타임아웃이 들어가고 클라이언트 쪽 query_timeout은 없다', () => {
     setEnv();
 
-    expect(createVectorDataSourceOptions()).toEqual(
+    const options = createVectorDataSourceOptions();
+
+    expect(options).toEqual(
       expect.objectContaining({
         type: 'postgres',
         connectTimeoutMS: 5000,
-        extra: { statement_timeout: 5000, query_timeout: 6000 },
+        extra: { statement_timeout: 5000 },
       }),
     );
+    expect(options.extra).not.toHaveProperty('query_timeout');
   });
 });
