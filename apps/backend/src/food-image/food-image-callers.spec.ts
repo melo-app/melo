@@ -1,5 +1,6 @@
 import { HomeService } from '../home/home.service';
 import { ChatService } from '../chat/chat.service';
+import { ChatGeminiCaller } from '../chat/chat-gemini-caller';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuMatcher } from './food-image-menu-matcher';
@@ -148,7 +149,7 @@ describe('food image pipeline callers', () => {
       const gemini = new FakeGeminiClient();
       const catalog = createCatalog([rice, cola]);
       const service = Object.create(ChatService.prototype) as any;
-      service.geminiClient = gemini;
+      service.chatGeminiCaller = new ChatGeminiCaller(gemini);
       service.toLightweightChatContext = () => ({});
       service.foodImageMenuMatcher = new FoodImageMenuMatcher(
         catalog as any,

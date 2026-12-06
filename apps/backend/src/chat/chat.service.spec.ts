@@ -1,4 +1,5 @@
 import { ChatService } from './chat.service';
+import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -24,7 +25,7 @@ describe('ChatService conversation memory', () => {
       {} as never,
       {} as never,
       {} as never,
-      geminiClient,
+      new ChatGeminiCaller(geminiClient),
       fileStorage,
       {} as never,
       {} as never,
@@ -1297,7 +1298,7 @@ describe('ChatService conversation memory', () => {
   it('retries meal-record parsing when a meal-mode food list is initially returned empty', async () => {
     const service = createService() as any;
     const callGeminiJson = jest
-      .spyOn(service, 'callGeminiJson')
+      .spyOn(service.chatGeminiCaller, 'callGeminiJson')
       .mockResolvedValueOnce({ items: [], time: null, date: null })
       .mockResolvedValueOnce({
         items: [
@@ -1348,10 +1349,12 @@ describe('ChatService conversation memory', () => {
 
   it('returns and stores menu names aligned with parsed meal menu ids', async () => {
     const service = createService() as any;
-    jest.spyOn(service, 'createChatTimingLogger').mockReturnValue({
-      mark: jest.fn(),
-      end: jest.fn(),
-    });
+    jest
+      .spyOn(service.chatGeminiCaller, 'createChatTimingLogger')
+      .mockReturnValue({
+        mark: jest.fn(),
+        end: jest.fn(),
+      });
     jest
       .spyOn(service, 'generateMealRecordParsePlanWithGemini')
       .mockResolvedValue({

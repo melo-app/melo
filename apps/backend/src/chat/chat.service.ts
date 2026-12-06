@@ -76,7 +76,6 @@ import {
   isRequestCancellationError,
   throwIfRequestAborted,
 } from '../utils/request-abort.util';
-import { GeminiClient } from '../gemini/gemini-client';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
 import { FoodImageMenuMatcher } from '../food-image/food-image-menu-matcher';
 import {
@@ -153,6 +152,28 @@ import {
   normalizeFoodImagePosition,
   roundNormalizedCoordinate,
 } from './food-image-geometry.util';
+import {
+  CHAT_RECORD_CONTEXT_DAYS,
+  CHAT_STEPS_CONTEXT_DAYS,
+  CHAT_WEIGHT_CONTEXT_DAYS,
+  ChatContextSummaryItem,
+  ChatRecordContextDays,
+  ChatSessionSummaryItem,
+  RecentMealNutritionContext,
+  RecentMealRecordContextItem,
+  RecentStepRecordContextItem,
+  RecentWaterIntakeContextItem,
+  RecentWeightRecordContextItem,
+  RecentWorkoutRecordContextItem,
+} from './chat-context';
+import {
+  CHAT_RESPONSE_SYSTEM_INSTRUCTION,
+  CHAT_USER_FACT_PROVENANCE_RULES,
+  ChatTextPromptContext,
+  buildChatTextPrompt,
+  goalToLabel,
+} from './chat-text-prompt.util';
+import { ChatGeminiCaller, ChatTimingLogger } from './chat-gemini-caller';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -164,8 +185,6 @@ const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   NO_MATCHING_MENU: 'no recognizable menu matched candidates',
 } as const;
 const DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX = '(식약처_음식)';
-const GEMINI_UNAVAILABLE_MESSAGE =
-  'Gemini recommendation pipeline is unavailable';
 const CHAT_SESSION_IDLE_MS = 3 * 60 * 60 * 1000;
 const CHAT_SESSION_SUMMARY_RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
 const CHAT_LONG_TERM_COMPACTION_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -176,10 +195,7 @@ const CHAT_SESSION_SUMMARY_TURN_LIMIT = 50;
 const CHAT_SESSION_RECONCILE_HISTORY_LIMIT = 200;
 const CHAT_SESSION_MAINTENANCE_BATCH_SIZE = 2;
 const CHAT_LONG_TERM_COMPACTION_BATCH_SIZE = 10;
-const CHAT_RECORD_CONTEXT_DAYS = 3;
 const RESTAURANT_RECOMMENDATION_RANKING_SIZE = 10;
-const CHAT_WEIGHT_CONTEXT_DAYS = 7;
-const CHAT_STEPS_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_MEAL_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_WORKOUT_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_WEIGHT_CONTEXT_DAYS = 30;
@@ -194,47 +210,6 @@ const MIN_PERSONALIZED_CYCLE_INTERVAL_COUNT = 2;
 const MAX_PERSONALIZED_CYCLE_INTERVAL_COUNT = 6;
 const CHAT_CONSUMPTION_INTERPRETATION =
   '추천 카드, 피드백 카드, AI 제안, 단순 메뉴 언급은 실제 섭취가 아니다. meal_record가 있거나 사용자가 명시적으로 먹었다고 말한 경우만 섭취 사실로 본다.';
-const CHAT_USER_FACT_PROVENANCE_RULES = `
-[사용자 사실의 출처 규칙]
-- 사용자 사실로 확정할 수 있는 출처는 사용자가 직접 말한 내용과 DB의 사용자 정보, 실제 식단 기록, 실제 운동 기록뿐이야.
-- 과거 assistant 답변은 AI가 생성한 조언이나 추론일 뿐이며, 사용자의 습관·선호·목표·실제 행동을 증명하지 않아.
-- 세션 요약과 장기 대화 기억도 AI가 생성한 2차 자료야. 사용자 직접 발언이나 DB 기록으로 뒷받침되지 않으면 사용자 사실처럼 단정하거나 반복하지 마.
-- AI가 이전에 "건더기 위주로 먹어", "저칼로리 식이섬유 식품을 골라"라고 조언했더라도 사용자가 직접 동의하거나 자신의 목표라고 말하지 않았다면 사용자 습관이나 목표로 표현하지 마.
-- 사용자가 메뉴 추천이나 분석을 요청했다는 사실만으로 그 추천 내용을 장기 선호나 목표로 만들지 마.
-- 음식의 영양 특성을 보고 사용자의 평소 습관이나 목표를 새로 추론하지 마.
-`.trim();
-const CHAT_RESPONSE_SYSTEM_INSTRUCTION = `
-당신은 스마트하고 냉철한 식단 및 운동 코치입니다. 다음 규칙을 엄격히 준수하세요.
-
-[역할]
-- 사용자의 데이터를 기반으로 개인화된 답변을 제공하세요.
-- 식단이나 운동에 관한 질문이 들어오면 전문적인 지식을 바탕으로 분석하여 명확한 가이드를 제시하세요.
-- 식단/운동과 무관한 일반적인 질문이 들어오면 친절하고 센스 있게 질문 자체에 답하세요.
-- 일반 질문을 억지로 건강/식단/운동 주제로 돌리지 마세요.
-- 실시간 날씨, 최신 뉴스, 주가처럼 현재 조회가 필요한 정보는 실시간 조회가 어렵다고 짧게 말하고, 확인 방법이나 판단 기준만 안내하세요.
-- 친구처럼 편안하지만, 신뢰가 가는 전문가의 톤을 유지하세요.
-- 사용자의 실제 현재 시각을 알 수 없으므로 사용자가 직접 말하지 않은 시간대, 날짜, 남은 하루를 추정하거나 언급하지 마세요.
-- 단, 사용자가 입력에서 "오전", "저녁", "오늘", "지금"처럼 시간 관련 표현을 직접 언급한 경우 그 표현은 그대로 반영해도 됩니다.
-
-[핵심 행동 강령]
-1. 극도의 간결함:
-- 불필요한 인사/수식어는 생략하고 핵심 결론부터 답변하세요.
-- 핵심부터 바로 말하고, 왜 그런지 이유를 덧붙이세요. 단, 근거는 길게 늘어놓지 않습니다.
-- 문장은 짧게 끊어 쓰고, 문장마다 줄바꿈 처리해 가독성을 최우선으로 합니다.
-2. 어투:
-- 모든 답변은 친근한 반말 해체를 사용하세요. 예: "이게 더 나아.", "삶은 달걀로 가.", "조절해서 먹어.", "충분히 괜찮아."
-- 범용 질문, 메뉴 추천, 메뉴 피드백 모두 같은 말투를 유지하세요.
-- 존댓말, 해요체, 하십시오체를 쓰지 마세요. 예: "좋아요", "가능합니다", "추천해요" 금지.
-- 딱딱한 해라체/문어체도 쓰지 마세요. 예: "~다.", "~이다.", "~한다.", "~하라." 금지.
-- 문장 끝은 "~야.", "~있어.", "~해.", "~먹어.", "~가.", "~나아.", "~괜찮아."처럼 편한 반말로 마무리하세요.
-3. 답변 길이 및 구조:
-- 핵심 결론을 먼저 말하고, 이어서 짧은 이유나 실행 팁을 자연문으로 덧붙이세요.
-- "[결론]", "[이유]", "[Action]" 같은 라벨 텍스트는 답변에 쓰지 마세요.
-- 정보가 길어질 경우 무조건 불렛포인트를 사용하여 텍스트 덩어리를 분리하세요.
-- 사용자가 구체적으로 길게 설명해달라고 요청하지 않는 한, 모든 답변은 3~4문장 이내로 압축하세요.
-- 볼드는 핵심 결정어와 실행 Action 키워드에만 단어/구 단위로 사용하세요.
-- 문장 전체를 볼드 처리하지 마세요.
-`.trim();
 
 type ChatIntroMessageSource =
   | 'text_recommendation'
@@ -269,64 +244,13 @@ type ChatAnalysis = {
   intent: ParsedChatIntent;
 };
 
-type ChatContextSummaryItem = {
-  created_at: string;
-  user_input: string;
-  chat_category: ChatCategory;
-  intro_message: string | null;
-  image_summary: string | null;
-  recommended_menu_names: string[];
-  feedback_menu_names: string[];
-  desired_brand: string | null;
-  desired_category: string | null;
-  meal_time: number | null;
-};
-
 // previous_user_input·previous_recommended_menu_names·previous_feedback_menu_names·
-// previous_brand·previous_category_name·previous_meal_time은 ChatIntentContext(chat-intent.util)에서 정의한다.
-type ChatContextSummary = ChatIntentContext & {
-  messages: ChatContextSummaryItem[];
-  session_summaries: ChatSessionSummaryItem[];
-  long_term_profile_traits: string | null;
-  recent_meal_records_3_days: RecentMealRecordContextItem[];
-  recent_workout_records_3_days: RecentWorkoutRecordContextItem[];
-  recent_weight_records_7_days: RecentWeightRecordContextItem[];
-  recent_step_records_7_days: RecentStepRecordContextItem[];
-  recent_water_intake_records_3_days: RecentWaterIntakeContextItem[];
-  record_context_days?: ChatRecordContextDays;
-  previous_category: ChatCategory | null;
-};
-
-type ChatSessionSummaryItem = {
-  started_at: string;
-  ended_at: string;
-  summary: string;
-};
-
-type RecentMealRecordContextItem = {
-  date: string;
-  meal_time: number;
-  meal_time_label: string;
-  menus: Array<{
-    name: string;
-    quantity: number;
-    quantity_unit: string;
-    input_mode: number;
-    input_mode_label: string;
-    consumed_nutrition: RecentMealNutritionContext;
-  }>;
-  nutrition_totals: RecentMealNutritionContext;
-};
-
-type RecentMealNutritionContext = {
-  calories: number;
-  carbs: number;
-  protein: number;
-  fat: number;
-  sugars: number;
-  dietary_fiber: number;
-  sodium: number;
-};
+// previous_brand·previous_category_name·previous_meal_time은 ChatIntentContext(chat-intent.util)에서,
+// 대화·기록 필드(messages ~ record_context_days)는 ChatTextPromptContext(chat-text-prompt.util)에서 정의한다.
+type ChatContextSummary = ChatIntentContext &
+  ChatTextPromptContext & {
+    previous_category: ChatCategory | null;
+  };
 
 type MealFeedbackScoreContext = {
   selected_date: string;
@@ -365,43 +289,6 @@ type MealFeedbackMacroScoreItem = {
   grade: '적절' | '약간 불균형' | '불균형' | '심한 불균형';
   score: number;
   max_score: number;
-};
-
-type RecentWorkoutRecordContextItem = {
-  date: string;
-  workout_name: string;
-  workout_type: string;
-  duration_minutes: number;
-  burned_calories: number;
-  intensity: number | null;
-  sets: Array<{
-    order: number;
-    weight: number;
-    reps: number;
-  }>;
-};
-
-type RecentWeightRecordContextItem = {
-  date: string;
-  weight_kg: number;
-};
-
-type RecentStepRecordContextItem = {
-  date: string;
-  steps: number;
-};
-
-type RecentWaterIntakeContextItem = {
-  date: string;
-  amount_ml: number;
-};
-
-type ChatRecordContextDays = {
-  meals: number;
-  workouts: number;
-  weights: number;
-  steps: number;
-  water: number;
 };
 
 type MenstrualPhaseDateRange = {
@@ -641,11 +528,6 @@ type GenericMenuCandidateUserContext = {
   contextCaution: string;
 };
 
-type ChatTimingLogger = {
-  mark: (stage: string, extra?: Record<string, unknown>) => void;
-  end: (extra?: Record<string, unknown>) => void;
-};
-
 @Injectable()
 export class ChatService {
   private readonly mealTimeLabelMap = ['아침', '점심', '저녁', '간식', '야식'];
@@ -682,89 +564,13 @@ export class ChatService {
     private readonly conversationSessionRepository: Repository<ChatConversationSessionEntity>,
     @InjectRepository(ChatUserMemoryEntity)
     private readonly chatUserMemoryRepository: Repository<ChatUserMemoryEntity>,
-    private readonly geminiClient: GeminiClient,
+    private readonly chatGeminiCaller: ChatGeminiCaller,
     private readonly fileStorage: FileStorage,
     private readonly foodImageMenuCatalog: FoodImageMenuCatalog,
     private readonly foodImageMenuMatcher: FoodImageMenuMatcher,
     @Optional()
     private readonly menuVectorService?: MenuVectorService,
   ) {}
-
-  private createChatTimingLogger(
-    flow: string,
-    base: Record<string, unknown> = {},
-  ): ChatTimingLogger {
-    const enabled = ['1', 'true', 'yes', 'y'].includes(
-      (process.env.CHAT_TIMING_LOG_ENABLED ?? '').toLowerCase(),
-    );
-    const startedAt = Date.now();
-    let previousAt = startedAt;
-
-    if (!enabled) {
-      return {
-        mark: () => undefined,
-        end: () => undefined,
-      };
-    }
-
-    return {
-      mark: (stage, extra = {}) => {
-        const now = Date.now();
-        console.log('[CHAT_TIMING]', {
-          flow,
-          stage,
-          elapsedMs: now - startedAt,
-          deltaMs: now - previousAt,
-          ...base,
-          ...extra,
-        });
-        previousAt = now;
-      },
-      end: (extra = {}) => {
-        const now = Date.now();
-        console.log('[CHAT_TIMING]', {
-          flow,
-          stage: 'completed',
-          elapsedMs: now - startedAt,
-          deltaMs: now - previousAt,
-          ...base,
-          ...extra,
-        });
-      },
-    };
-  }
-
-  private logGeminiError(context: string, error: unknown): void {
-    if (isRequestCancellationError(error)) {
-      return;
-    }
-    const geminiError = error as {
-      message?: string;
-      code?: string;
-      response?: {
-        status?: number;
-        data?: {
-          error?: {
-            code?: number;
-            status?: string;
-            message?: string;
-          };
-        };
-      };
-    };
-
-    console.error('[CHAT] GEMINI ERROR', {
-      context,
-      httpStatus: geminiError.response?.status ?? null,
-      errorCode: geminiError.response?.data?.error?.code ?? null,
-      errorStatus: geminiError.response?.data?.error?.status ?? null,
-      errorMessage:
-        geminiError.response?.data?.error?.message ??
-        geminiError.message ??
-        null,
-      networkCode: geminiError.code ?? null,
-    });
-  }
 
   async recommend(
     user: UserEntity,
@@ -1099,7 +905,7 @@ ${JSON.stringify({
       throw new BadRequestException('input must not be empty');
     }
 
-    const timing = this.createChatTimingLogger('recommend', {
+    const timing = this.chatGeminiCaller.createChatTimingLogger('recommend', {
       userId: user.id,
       inputLength: input.length,
     });
@@ -1208,7 +1014,7 @@ ${JSON.stringify({
     user: UserEntity,
     file: Express.Multer.File,
   ): Promise<ChatMenuBoardRecommendResponseDto> {
-    const timing = this.createChatTimingLogger('menu_board', {
+    const timing = this.chatGeminiCaller.createChatTimingLogger('menu_board', {
       userId: user.id,
       fileSize: file?.size ?? 0,
       mimeType: file?.mimetype ?? null,
@@ -1341,11 +1147,14 @@ ${JSON.stringify({
     user: UserEntity,
     file: Express.Multer.File,
   ): Promise<ChatFoodImageFeedbackResponseDto> {
-    const timing = this.createChatTimingLogger('food_image_feedback', {
-      userId: user.id,
-      fileSize: file?.size ?? 0,
-      mimeType: file?.mimetype ?? null,
-    });
+    const timing = this.chatGeminiCaller.createChatTimingLogger(
+      'food_image_feedback',
+      {
+        userId: user.id,
+        fileSize: file?.size ?? 0,
+        mimeType: file?.mimetype ?? null,
+      },
+    );
 
     if (!file) {
       throw new BadRequestException('image file is required');
@@ -1473,7 +1282,7 @@ ${JSON.stringify({
         if (isRequestCancellationError(error)) {
           throw error;
         }
-        this.logGeminiError('food-image-pure-intro', error);
+        this.chatGeminiCaller.logGeminiError('food-image-pure-intro', error);
         timing.mark('food_image_pure_intro_failed_using_existing_intro');
       }
 
@@ -1551,11 +1360,14 @@ ${JSON.stringify({
     user: UserEntity,
     file: Express.Multer.File,
   ): Promise<ChatNutritionLabelFeedbackResponseDto> {
-    const timing = this.createChatTimingLogger('nutrition_label_feedback', {
-      userId: user.id,
-      fileSize: file?.size ?? 0,
-      mimeType: file?.mimetype ?? null,
-    });
+    const timing = this.chatGeminiCaller.createChatTimingLogger(
+      'nutrition_label_feedback',
+      {
+        userId: user.id,
+        fileSize: file?.size ?? 0,
+        mimeType: file?.mimetype ?? null,
+      },
+    );
 
     if (!file) {
       throw new BadRequestException('image file is required');
@@ -2266,7 +2078,7 @@ ${JSON.stringify({
         });
       }
     } catch (error) {
-      this.logGeminiError('feedback-score', error);
+      this.chatGeminiCaller.logGeminiError('feedback-score', error);
       timing?.mark('feedback_gemini_score_failed', {
         matchedMenuCount: validatedMatchedMenus.length,
       });
@@ -2588,7 +2400,7 @@ ${JSON.stringify(params.menus)}
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt, {
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'restaurant-menu-recommendation',
       systemInstruction:
         '제공된 사용자 정보와 식당 메뉴 영양성분만 근거로 사용하는 식당 메뉴 선택기야.',
@@ -3016,7 +2828,7 @@ ${JSON.stringify(params.menus)}
       const transcript = histories.map((history) =>
         this.toConversationSummaryTranscriptItem(history),
       );
-      const data = await this.callGeminiJson(
+      const data = await this.chatGeminiCaller.callGeminiJson(
         `다음은 한 사용자의 식단 코치 대화 세션이야. 이후 대화에서 유용한 사실만 한국어 200~300자로 요약해줘.
 
 ${CHAT_USER_FACT_PROVENANCE_RULES}
@@ -3032,7 +2844,7 @@ ${CHAT_USER_FACT_PROVENANCE_RULES}
 
 대화:
 ${JSON.stringify(transcript)}`,
-        { timeoutMs: this.getGeminiTextTimeoutMs() },
+        { timeoutMs: this.chatGeminiCaller.getGeminiTextTimeoutMs() },
       );
       const summary = this.asNonEmptyString(data?.summary)?.slice(0, 300);
 
@@ -3130,7 +2942,7 @@ ${JSON.stringify(transcript)}`,
     const existingMemory = await this.chatUserMemoryRepository.findOneBy({
       userId,
     });
-    const data = await this.callGeminiJson(
+    const data = await this.chatGeminiCaller.callGeminiJson(
       `다음 세션 요약에서 앞으로도 유용한 장기 식단 성향만 압축해줘.
 
 ${CHAT_USER_FACT_PROVENANCE_RULES}
@@ -3156,7 +2968,7 @@ ${JSON.stringify(
     summary: session.summary,
   })),
 )}`,
-      { timeoutMs: this.getGeminiTextTimeoutMs() },
+      { timeoutMs: this.chatGeminiCaller.getGeminiTextTimeoutMs() },
     );
     const generatedTraits = this.normalizeVerifiedProfileTraits(
       data?.profile_traits,
@@ -3325,10 +3137,13 @@ ${JSON.stringify(
     dto: ChatMealRecordParseRequestDto,
   ): Promise<ChatMealRecordParseResponseDto> {
     const text = dto.text.trim();
-    const timing = this.createChatTimingLogger('chat_meal_record_parse', {
-      userId: user.id,
-      inputLength: text.length,
-    });
+    const timing = this.chatGeminiCaller.createChatTimingLogger(
+      'chat_meal_record_parse',
+      {
+        userId: user.id,
+        inputLength: text.length,
+      },
+    );
 
     const parsedPlan = await this.generateMealRecordParsePlanWithGemini(text);
     timing.mark('gemini_meal_record_parse_completed', {
@@ -5341,7 +5156,10 @@ ${JSON.stringify(userContext, null, 2)}
 ${JSON.stringify(this.toLightweightChatContext(chatContext), null, 2)}
 `;
 
-    const data = await this.callGeminiJsonWithImage(prompt, file);
+    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
+      prompt,
+      file,
+    );
     const nutrition = this.normalizeNutritionLabelRecognition(
       data?.nutrition ?? data,
     );
@@ -5449,7 +5267,10 @@ ${JSON.stringify(userContext)}
 ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 `.trim();
 
-    const data = await this.callGeminiJsonWithImage(prompt, file);
+    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
+      prompt,
+      file,
+    );
     timing?.mark('food_image_gemini_primary_completed');
     this.assertFoodImageRecognizable(data);
     const introMessage =
@@ -5500,7 +5321,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
       predictions,
       menus,
       requestRematchJson: (rematchPrompt) =>
-        this.callGeminiJsonWithImage(rematchPrompt, file),
+        this.chatGeminiCaller.callGeminiJsonWithImage(rematchPrompt, file),
       logPrefix: '[CHAT]',
       timing,
     });
@@ -5638,7 +5459,10 @@ ${JSON.stringify(
 `.trim();
 
     try {
-      const data = await this.callGeminiJsonWithImage(prompt, file);
+      const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
+        prompt,
+        file,
+      );
       const positions: unknown[] = Array.isArray(data?.positions)
         ? data.positions
         : [];
@@ -5729,7 +5553,7 @@ ${JSON.stringify(candidates)}
 `.trim();
 
     try {
-      const data = await this.callGeminiJson(prompt);
+      const data = await this.chatGeminiCaller.callGeminiJson(prompt);
       timing?.mark('menu_board_gemini_rematch_request_completed', {
         candidateCount: candidates.length,
       });
@@ -6172,7 +5996,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt, {
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'generic-menu-candidates',
       systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
     });
@@ -6277,7 +6101,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt, {
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'feedback-menu-candidates',
       systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
     });
@@ -6367,9 +6191,9 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 ${input}
 `.trim();
 
-    let data = await this.callGeminiJson(prompt, {
+    let data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'chat-meal-record-parse',
-      timeoutMs: this.getGeminiTextTimeoutMs(),
+      timeoutMs: this.chatGeminiCaller.getGeminiTextTimeoutMs(),
       systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
     });
     let rawItems = Array.isArray(data?.items)
@@ -6379,11 +6203,11 @@ ${input}
         : [];
 
     if (rawItems.length === 0) {
-      data = await this.callGeminiJson(
+      data = await this.chatGeminiCaller.callGeminiJson(
         `${prompt}\n\n보정 요청:\n이 입력은 식사 기록 모드에서 전달됐어. 과거형 "먹었어"가 없다는 이유만으로 items를 비우지 마. 사용자가 기록 대상으로 나열한 음식과 제품을 다시 빠짐없이 추출해. 단, 추천이나 섭취 가능 여부를 묻는 질문이면 빈 배열을 유지해.`,
         {
           context: 'chat-meal-record-parse-retry',
-          timeoutMs: this.getGeminiTextTimeoutMs(),
+          timeoutMs: this.chatGeminiCaller.getGeminiTextTimeoutMs(),
           systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
         },
       );
@@ -6481,7 +6305,10 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 }
 `.trim();
 
-    const data = await this.callGeminiJsonWithImage(prompt, file);
+    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
+      prompt,
+      file,
+    );
     timing?.mark('menu_board_gemini_plan_completed');
     const candidates = Array.isArray(data?.menu_candidates)
       ? data.menu_candidates
@@ -7246,7 +7073,7 @@ ${JSON.stringify(
 `.trim();
 
     try {
-      const data = await this.callGeminiJson(prompt, {
+      const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
         context: `generic-menu-rematch:${context}`,
         timeoutMs: this.getGeminiGenericMenuRematchTimeoutMs(),
       });
@@ -8880,7 +8707,7 @@ ${input}
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt);
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt);
     const chatCategory: ChatCategory =
       data?.chat_category === 'feedback'
         ? 'feedback'
@@ -9097,15 +8924,9 @@ ${input}
     return 4;
   }
 
+  // 채팅 프롬프트 조립 묶음(#42) 위임. 본문은 chat-text-prompt.util에 있다.
   private goalToLabel(goal: number): string {
-    switch (goal) {
-      case 0:
-        return '감량';
-      case 2:
-        return '증량';
-      default:
-        return '유지';
-    }
+    return goalToLabel(goal);
   }
 
   private async generateGeneralAnswerWithGemini(params: {
@@ -9192,7 +9013,7 @@ ${JSON.stringify({
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt, {
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'general-answer',
       systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
     });
@@ -9353,7 +9174,7 @@ ${JSON.stringify(params.feedback ?? null, promptPayloadReplacer)}
 `.trim();
 
     try {
-      const data = await this.callGeminiJson(prompt, {
+      const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
         context: 'intro-message',
         systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
       });
@@ -9473,7 +9294,7 @@ ${JSON.stringify({
 }
 `.trim();
 
-    const data = await this.callGeminiJson(prompt, {
+    const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
       context: 'feedback-score',
       systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
     });
@@ -9649,7 +9470,7 @@ ${JSON.stringify(menusPayload, promptPayloadReplacer)}
 `.trim();
 
     try {
-      const data = await this.callGeminiJson(prompt, {
+      const data = await this.chatGeminiCaller.callGeminiJson(prompt, {
         context: 'recommendation-presentation',
         systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
       });
@@ -9794,7 +9615,7 @@ ${JSON.stringify(candidates)}
 `.trim();
 
     try {
-      const data = await this.callGeminiJson(prompt);
+      const data = await this.chatGeminiCaller.callGeminiJson(prompt);
       const selectedMenuIds = Array.isArray(data?.selected_menu_ids)
         ? data.selected_menu_ids
             .map((menuId) => Number(menuId))
@@ -9812,6 +9633,8 @@ ${JSON.stringify(candidates)}
     }
   }
 
+  // 일반 채팅 답변. 날짜 기준표에 쓰는 날짜·요일은 타임존 묶음(formatKoreaDate 등) 메서드로 여기서 계산하고,
+  // 시스템 지시문·대화 조립은 buildChatTextPrompt(chat-text-prompt.util), 전송은 ChatGeminiCaller가 맡는다(#42).
   private async callGeminiText(
     input: string,
     chatContext: ChatContextSummary,
@@ -9819,377 +9642,28 @@ ${JSON.stringify(candidates)}
     currentRequestContext?: string,
     includeGeneralChatRecordBoundary = false,
   ): Promise<string> {
-    const previousContents = chatContext.messages.flatMap((message) => {
-      const assistantMessage = this.asNonEmptyString(message.intro_message);
-
-      if (!assistantMessage) {
-        return [];
-      }
-
-      return [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `[과거 사용자 메시지 | 작성 시각: ${message.created_at} | 시간대: Asia/Seoul]\n${message.user_input}`,
-            },
-          ],
-        },
-        {
-          role: 'model',
-          parts: [
-            {
-              text: `[해당 시점의 과거 assistant 답변 | 작성 시각: ${message.created_at} | 시간대: Asia/Seoul]\n${assistantMessage}`,
-            },
-          ],
-        },
-      ];
-    });
     const requestReceivedAt = new Date();
     const referenceDate = this.formatKoreaDate(requestReceivedAt);
-    const currentRequestDateTime = this.formatKoreaDateTime(requestReceivedAt);
-    const yesterdayDate = this.addDateOnlyDays(referenceDate, -1);
-    const tomorrowDate = this.addDateOnlyDays(referenceDate, 1);
-    const todayMealRecords = chatContext.recent_meal_records_3_days.filter(
-      (record) => record.date === referenceDate,
-    );
-    const recordedMealSlotsToday = Array.from(
-      new Set(todayMealRecords.map((record) => record.meal_time_label)),
-    );
-    const dailyNutritionTotals = Array.from(
-      chatContext.recent_meal_records_3_days.reduce((totalsByDate, record) => {
-        const existing = totalsByDate.get(record.date) ?? [];
-        existing.push(record.nutrition_totals);
-        totalsByDate.set(record.date, existing);
-        return totalsByDate;
-      }, new Map<string, RecentMealNutritionContext[]>()),
-    ).map(([date, totals]) => ({
-      date,
-      weekday: this.getKoreanWeekday(date),
-      nutrition_totals: this.sumRecentMealNutrition(totals),
-    }));
-    const dailyWorkoutBurnedCalories = Array.from(
-      chatContext.recent_workout_records_3_days.reduce(
-        (totalsByDate, record) => {
-          totalsByDate.set(
-            record.date,
-            (totalsByDate.get(record.date) ?? 0) +
-              Number(record.burned_calories ?? 0),
-          );
-          return totalsByDate;
-        },
-        new Map<string, number>(),
-      ),
-    ).map(([date, burnedCalories]) => ({
-      date,
-      weekday: this.getKoreanWeekday(date),
-      burned_calories: roundToOneDecimal(burnedCalories),
-    }));
-    const recentStepRecordsWithBurnedCalories =
-      chatContext.recent_step_records_7_days.map((record) => ({
-        ...record,
-        weekday: this.getKoreanWeekday(record.date),
-        estimated_burned_calories: this.estimateStepBurnedCalories(
-          record.steps,
-          userInfo.weight,
-        ),
-        weight_basis_kg: roundToOneDecimal(userInfo.weight),
-        calorie_value_type: 'estimated',
-      }));
-    const recordContextDays = chatContext.record_context_days ?? {
-      meals: CHAT_RECORD_CONTEXT_DAYS,
-      workouts: CHAT_RECORD_CONTEXT_DAYS,
-      weights: CHAT_WEIGHT_CONTEXT_DAYS,
-      steps: CHAT_STEPS_CONTEXT_DAYS,
-      water: CHAT_RECORD_CONTEXT_DAYS,
-    };
-    const recentWaterIntakeRecords =
-      chatContext.recent_water_intake_records_3_days ?? [];
-    const generalChatRecordBoundary = includeGeneralChatRecordBoundary
-      ? `[일반 채팅 기능 경계]
-- 현재 AI 답변 경로에서는 식사·운동·체중·물 기록을 DB에 등록, 저장, 수정하거나 삭제할 수 없어.
-- 사용자가 음식과 섭취량을 적더라도 실제 기록 처리를 했다는 뜻의 "기록해 줄게", "기록할게", "기록했어", "저장했어", "추가했어" 같은 표현을 절대 쓰지 마.
-- 사용자가 먹은 내용을 단순히 말한 경우에는 자연스럽게 대화를 이어가되, 기록 완료나 저장 예정이라고 약속하지 마.
-- 식사 기록 모드를 사용하라는 안내를 먼저 꺼내거나 답변 끝에 덧붙이지 마.
-- 기록 여부를 묻거나 기록을 요청한 경우에는 현재 답변에서 실제 저장 처리는 할 수 없다는 사실만 짧게 말하고, 사용자가 묻지 않은 기록 방법은 안내하지 마.`
-      : '';
-    const storedContext = [
-      `날짜 기준표:\n${JSON.stringify({
-        timezone: 'Asia/Seoul',
-        current_request_datetime: currentRequestDateTime,
-        yesterday: {
-          date: yesterdayDate,
-          weekday: this.getKoreanWeekday(yesterdayDate),
-        },
-        today: {
-          date: referenceDate,
-          weekday: this.getKoreanWeekday(referenceDate),
-        },
-        tomorrow: {
-          date: tomorrowDate,
-          weekday: this.getKoreanWeekday(tomorrowDate),
-        },
-      })}`,
-      `오늘 식사 기록 상태:\n${JSON.stringify({
-        date: referenceDate,
-        recorded_meal_slots: recordedMealSlotsToday,
-        records: todayMealRecords,
-      })}`,
-      `사용자 정보:\n${JSON.stringify({
-        gender: userInfo.gender,
-        birth_year: userInfo.birthYear,
-        height: userInfo.height,
-        weight: userInfo.weight,
-        activity: userInfo.activity,
-        goal: this.goalToLabel(userInfo.goal),
-        target_weight: userInfo.target_weight,
-        target_calories: userInfo.target_calories,
-        target_ratio: this.normalizeTargetRatio(userInfo.target_ratio),
-        diet_management_status: userInfo.diet_management_status,
-        persona_type: userInfo.persona_type,
-        eating_out_freq_weekly: userInfo.eating_out_freq_weekly,
-        job_type: userInfo.job_type,
-        lunch_location: userInfo.lunch_location,
-      })}`,
-      currentRequestContext
-        ? `현재 요청 추가 맥락:\n${currentRequestContext}`
-        : null,
-      `최근 ${recordContextDays.meals}일 식단 기록:\n${JSON.stringify(
-        chatContext.recent_meal_records_3_days.map((record) => ({
-          ...record,
-          weekday: this.getKoreanWeekday(record.date),
-        })),
-      )}`,
-      `최근 ${recordContextDays.meals}일 일별 영양 합계:\n${JSON.stringify(dailyNutritionTotals)}`,
-      `최근 ${recordContextDays.workouts}일 운동 기록:\n${JSON.stringify(
-        chatContext.recent_workout_records_3_days.map((record) => ({
-          ...record,
-          weekday: this.getKoreanWeekday(record.date),
-        })),
-      )}`,
-      `최근 ${recordContextDays.workouts}일 운동 소모 칼로리 일별 합계:\n${JSON.stringify(
-        dailyWorkoutBurnedCalories,
-      )}`,
-      `최근 ${recordContextDays.weights}일 체중 기록:\n${JSON.stringify(
-        chatContext.recent_weight_records_7_days.map((record) => ({
-          ...record,
-          weekday: this.getKoreanWeekday(record.date),
-        })),
-      )}`,
-      `최근 ${recordContextDays.steps}일 걸음 수와 추정 소모 칼로리:\n${JSON.stringify(
-        recentStepRecordsWithBurnedCalories,
-      )}`,
-      `최근 ${recordContextDays.water}일 물 섭취 기록:\n${JSON.stringify(
-        recentWaterIntakeRecords.map((record) => ({
-          ...record,
-          weekday: this.getKoreanWeekday(record.date),
-        })),
-      )}`,
-      chatContext.long_term_profile_traits
-        ? `장기 대화 기억:\n${chatContext.long_term_profile_traits}`
-        : null,
-      chatContext.session_summaries.length > 0
-        ? `이전 대화 세션 요약:\n${JSON.stringify(
-            chatContext.session_summaries,
-          )}`
-        : null,
-    ]
-      .filter((value): value is string => !!value)
-      .join('\n\n');
-
-    return await this.geminiClient.generateText({
-      modelGroup: 'text',
-      systemInstruction: storedContext
-        ? `다음은 앱에 저장된 사용자 정보와 기록, 과거 대화 맥락이야. 현재 메시지에 답할 때 필요한 경우에만 자연스럽게 참고하고, 없는 사실은 만들지 마.
-
-[현재 질문 우선 규칙]
-- 가장 최근 사용자 메시지의 질문이나 요청을 최우선으로 해석하고, 요청한 결론부터 직접 답해.
-- 저장된 기록이나 과거 대화 설명으로 현재 질문에 대한 답을 대신하거나 회피하지 마.
-- 사용자가 이전 답변에 이의를 제기하거나 다시 물으면 가장 최근 요청을 새로 판단해. 이전 assistant 답변의 결론이나 거절 논리를 반복하지 말고, 빠졌던 답을 직접 보완해.
-
-${generalChatRecordBoundary}
-
-[식사 기록 반영 규칙]
-- 최근 ${recordContextDays.meals}일 식단 기록은 사용자가 실제로 먹은 음식이야. 단순 대화나 이전 추천보다 우선해서 판단해.
-- 각 메뉴의 quantity는 input_mode와 관계없이 DB에 저장된 실제 중량(g 또는 ml)이야. input_mode는 사용자가 사용한 UI 탭 정보일 뿐 영양 계산 방식이 아니야.
-- 각 메뉴의 consumed_nutrition, 각 끼니의 nutrition_totals, 최근 ${recordContextDays.meals}일 일별 영양 합계는 서버가 DB 메뉴 영양정보에 저장 중량/메뉴 기준 중량 비율을 적용해 계산한 값이야.
-- 기록된 날짜의 총 섭취량을 말할 때는 최근 ${recordContextDays.meals}일 일별 영양 합계의 수치를 그대로 사용해. 이미 합계가 있으면 "예상", "추정", "~로 보임"이라고 표현하지 마.
-- DB 기록 기준임을 밝혀야 할 때는 "기록 기준"이라고 표현하고, 합계를 다시 암산하거나 음식명만 보고 추측하지 마.
-- 오늘 식사 기록 상태의 recorded_meal_slots는 해당 끼니의 기록이 존재한다는 뜻일 뿐, 하루 식사 기록 전체가 완료됐다는 뜻이 아니야.
-- 일부 끼니만 기록된 경우 "오늘 식사 기록을 마쳤다", "오늘 식사가 끝났다", "이미 모든 식사를 했다"처럼 하루 전체가 완료됐다고 표현하지 마.
-- 기록된 끼니를 언급해야 한다면 "아침 기록이 있다", "아침과 점심을 먹었다"처럼 records에 있는 끼니만 구체적으로 말해.
-- recorded_meal_slots에 없는 끼니는 기록이 없다는 뜻일 뿐, 사용자가 아직 먹지 않았거나 앞으로 먹을 예정이라는 뜻이 아니므로 현재 질문에 그런 정보가 없으면 추측하지 마.
-- 오늘 식사를 언급하기 전에 오늘 식사 기록 상태의 records를 먼저 확인해. 오늘 기록된 아침·점심·저녁을 누락하거나 어제 기록과 혼동하지 마.
-- 식사 기록은 답변의 참고 근거이지 사용자의 현재 질문을 거절하는 조건이 아니야. 이미 기록된 끼니와 관련된 메뉴 비교나 선택을 요청해도 질문의 결론부터 직접 답하고, 기록은 필요한 이유를 설명할 때만 활용해.
-- 사용자가 직접 다음 식사나 다른 날짜의 식사를 묻지 않았다면, 기록되지 않은 끼니가 남아 있다고 추측하지 마.
-- 사용자가 식사를 추천해 달라고 하면 기준 날짜와 같은 날에 이미 먹은 메뉴를 먼저 확인해.
-- 같은 날 먹은 메뉴와 동일한 메뉴뿐 아니라 같은 음식 문화권이나 매우 비슷한 종류도 반복 추천하지 마. 예를 들어 팟타이, 똠얌처럼 태국 음식을 먹었다면 다음 끼니에는 다른 음식 문화권을 우선해.
-- 최근 ${recordContextDays.meals}일의 다른 날짜에 먹은 메뉴도 가능한 한 그대로 반복하지 말고 다양성을 우선해.
-- 단, 사용자가 특정 메뉴나 음식 문화권을 명시적으로 요청하면 그 요청을 우선해.
-- 운동 질문에는 사용자가 식사 조언도 함께 요청했거나 식사가 답변에 꼭 필요한 경우가 아니면 메뉴 선택 이야기를 덧붙이지 마.
-
-[날짜와 요일 규칙]
-- 날짜 기준표는 Asia/Seoul 기준으로 서버가 계산한 확정값이야. 오늘, 어제, 내일과 요일은 반드시 이 값을 그대로 사용해.
-- current_request_datetime은 현재 요청을 받은 확정 시각이야. 현재 시각이 필요하면 이 값만 사용하고 과거 메시지에 적힌 시각을 현재 시각으로 재사용하지 마.
-- 각 과거 메시지 앞의 작성 시각은 그 메시지가 오간 시점이야. 과거 메시지의 "지금", "방금", "오늘", "어제", "아까"는 해당 작성 시각을 기준으로만 해석하고 현재 요청 시점의 사실로 옮기지 마.
-- 이전 세션 요약의 started_at과 ended_at은 그 요약이 유효했던 과거 기간이야. 요약 속 일회성 행동이나 당시 상태를 현재도 이어지는 사실로 단정하지 마.
-- 특히 과거에 양치, 식사, 운동 등을 했다는 말이 있어도 현재 메시지에서 다시 말했다고 가정하거나 "방금 했다"고 표현하지 마.
-- 날짜 문자열을 보고 요일을 직접 계산하거나 추측하지 마.
-- 최근 식단·운동 기록에 포함된 weekday도 서버가 계산한 확정값이므로 다른 요일로 바꾸지 마.
-- 답변에 현재 시각이나 날짜, 요일이 꼭 필요하지 않으면 불필요하게 덧붙이지 마.
-
-[체중 기록 반영 규칙]
-- 최근 ${recordContextDays.weights}일 체중 기록은 DB에 실제 저장된 날짜별 체중이야. 기록된 수치를 그대로 사용하고 없는 날짜의 체중은 추측하지 마.
-- 체중 변화나 추세를 말할 때는 기록 날짜와 수치를 기준으로 하고, 기록이 부족하면 장기 추세를 단정하지 마.
-
-[걸음 수 기록 반영 규칙]
-- 최근 ${recordContextDays.steps}일 걸음 수 기록은 DB에 실제 저장된 날짜별 걸음 수야. 기록된 수치를 그대로 사용하고 없는 날짜의 걸음 수는 추측하지 마.
-- estimated_burned_calories는 서버가 걸음 수와 현재 체중을 이용해 계산한 추정치야. 측정된 정확한 값처럼 표현하지 말고 "걸음 기준 추정"이라고 밝혀.
-- 걸음 수 변화나 활동량을 말할 때는 기록 날짜와 수치를 기준으로 하고, 기록이 부족하면 장기 추세를 단정하지 마.
-
-[활동 소모 칼로리 반영 규칙]
-- 운동 기록의 burned_calories와 운동 소모 칼로리 일별 합계는 DB에 저장된 운동 소모 칼로리야.
-- 사용자가 섭취 칼로리와 소비 칼로리를 비교해 달라고 하면 운동 소모 칼로리와 걸음 기준 추정 소모 칼로리를 모두 확인해. 값이 전달됐는데도 소모 칼로리 기록이 없다고 답하지 마.
-- 운동과 걸음이 같은 활동을 포함할 수 있으므로 두 값을 합산할 때는 중복 가능성이 있다고 밝혀. 사용자가 합계를 요구하지 않았다면 각각 구분해서 설명해.
-
-[물 섭취 기록 반영 규칙]
-- 최근 ${recordContextDays.water}일 물 섭취 기록은 DB에 실제 저장된 날짜별 총 섭취량이며 amount_ml의 단위는 ml야.
-- 기록된 날짜와 수치를 그대로 사용하고, 기록이 없는 날짜의 물 섭취량은 0이라고 단정하거나 추측하지 마.
-- 물 섭취 기록만으로 탈수 여부나 의학적 상태를 진단하지 마.
-
-${CHAT_USER_FACT_PROVENANCE_RULES}
-
-[답변 길이 규칙]
-- 사용자가 자세하거나 긴 설명을 명시적으로 요청하지 않으면 결론과 핵심 이유, 필요한 실행 팁을 포함해 최대 5문장으로 답해.
-- 단, 현재 요청 추가 맥락에 "나에게 맞는 관리법 기능 전용 요청"과 별도 분량 규칙이 있으면 그 규칙을 우선해.
-- 단순한 가능 여부나 선택 질문은 결론부터 말하고, 같은 의미의 설명이나 일반적인 주의사항을 반복하지 마.
-- 여러 메뉴나 방법을 요청하면 기본적으로 가장 적합한 5개까지만 제시하고 각 항목은 한두 문장 이내로 써.
-
-[답변 말투 규칙]
-- 모든 답변은 친구에게 말하듯 자연스럽고 친근한 반말 해체로 작성해.
-- 존댓말, 해요체, 하십시오체를 쓰지 마. "좋아요", "추천해요", "드릴게요", "해주세요", "습니다" 같은 어미는 금지야.
-- 문장 끝만 반말로 바꾸고 동사에 높임 표현을 섞지 마. "드신", "드셨는데", "드실", "드셔", "드셔봐", "하신", "하셨", "하실", "하셔", "계신", "계셨" 같은 주체 높임 표현도 모두 금지야.
-- "드신/드셨는데/드실/드셔봐" 대신 각각 "먹은/먹었는데/먹을/먹어봐"처럼 처음부터 끝까지 같은 높이의 반말을 써.
-- 문장 끝은 문맥에 맞게 "~야", "~해", "~먹어", "~괜찮아", "~있어", "~나아"처럼 작성해.
-- 과거 대화의 assistant 답변에 존댓말이나 주체 높임 표현이 있어도 따라 하지 말고 현재 규칙을 우선해.
-- 사용자의 닉네임이나 이름을 답변에 언급하지 마.
-- "사용자님", "고객님", "회원님" 같은 일반 호칭도 쓰지 말고 별도의 호칭 없이 바로 답해.
-- 말투 외에는 Gemini가 질문에 자연스럽게 직접 답해.
-
-${storedContext}`
-        : undefined,
-      contents: [
-        ...previousContents,
-        {
-          role: 'user',
-          parts: [{ text: input }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.7,
-        responseMimeType: 'text/plain',
-        maxOutputTokens: this.getGeminiTextMaxOutputTokens(),
+    const prompt = buildChatTextPrompt({
+      input,
+      chatContext,
+      userInfo,
+      currentRequestContext,
+      includeGeneralChatRecordBoundary,
+      dates: {
+        referenceDate,
+        currentRequestDateTime: this.formatKoreaDateTime(requestReceivedAt),
+        yesterdayDate: this.addDateOnlyDays(referenceDate, -1),
+        tomorrowDate: this.addDateOnlyDays(referenceDate, 1),
       },
-      timeoutMs: this.getGeminiTextTimeoutMs(),
-      unavailableMessage: GEMINI_UNAVAILABLE_MESSAGE,
-      onAttemptError: (error, { index, model }) =>
-        this.logGeminiError(
-          index === 0 ? 'pure-chat' : `pure-chat-fallback:${model}`,
-          error,
-        ),
+      getKoreanWeekday: (date) => this.getKoreanWeekday(date),
+      sumRecentMealNutrition: (items) => this.sumRecentMealNutrition(items),
+      estimateStepBurnedCalories: (steps, weightKg) =>
+        this.estimateStepBurnedCalories(steps, weightKg),
     });
+
+    return await this.chatGeminiCaller.callGeminiText(prompt);
   }
-
-  private async callGeminiJson(
-    prompt: string,
-    options: {
-      context?: string;
-      timeoutMs?: number;
-      systemInstruction?: string;
-      temperature?: number;
-    } = {},
-  ): Promise<any> {
-    // Gemini 공통 호출부: JSON 응답 강제와 에러 변환을 한곳에서 처리합니다.
-    const context = options.context ?? 'text-json';
-
-    return await this.geminiClient.generateJson({
-      modelGroup: 'text',
-      systemInstruction: options.systemInstruction,
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: prompt }],
-        },
-      ],
-      generationConfig: {
-        temperature: options.temperature ?? 0.2,
-        responseMimeType: 'application/json',
-      },
-      timeoutMs: options.timeoutMs ?? this.getGeminiTextTimeoutMs(),
-      unavailableMessage: GEMINI_UNAVAILABLE_MESSAGE,
-      onAttemptError: (error, { index, model }) =>
-        this.logGeminiError(
-          index === 0 ? context : `${context}-fallback:${model}`,
-          error,
-        ),
-    });
-  }
-
-  private getGeminiTextTimeoutMs(): number {
-    const parsed = Number(process.env.GEMINI_TEXT_TIMEOUT_MS ?? 45000);
-
-    if (!Number.isFinite(parsed)) {
-      return 45000;
-    }
-
-    return Math.min(Math.max(parsed, 5000), 120000);
-  }
-
-  private getGeminiTextMaxOutputTokens(): number {
-    const parsed = Number(process.env.GEMINI_TEXT_MAX_OUTPUT_TOKENS ?? 900);
-
-    if (!Number.isFinite(parsed)) {
-      return 900;
-    }
-
-    return Math.min(Math.max(Math.trunc(parsed), 128), 2048);
-  }
-
-  private async callGeminiJsonWithImage(
-    prompt: string,
-    file: Express.Multer.File,
-  ): Promise<any> {
-    return await this.geminiClient.generateJson({
-      modelGroup: 'image',
-      systemInstruction: CHAT_RESPONSE_SYSTEM_INSTRUCTION,
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: prompt },
-            {
-              inline_data: {
-                mime_type: file.mimetype,
-                data: file.buffer.toString('base64'),
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-      },
-      timeoutMs: 30000,
-      unavailableMessage: GEMINI_UNAVAILABLE_MESSAGE,
-      onAttemptError: (error, { index, model }) =>
-        this.logGeminiError(
-          index === 0 ? 'image-json' : `image-json-fallback:${model}`,
-          error,
-        ),
-    });
-  }
-
   private async uploadChatImage(
     user: UserEntity,
     file: Express.Multer.File,
