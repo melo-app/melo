@@ -1,6 +1,7 @@
 # PR 검사: main 대상 PR과 main push마다 `make check`를 실행한다.
 # 검사 내용은 전부 Makefile(CHECK_TARGETS + hooks-test)에 있으므로 로컬 `make check`와 CI가 같다.
-# 운영 배포(EC2)는 deploy.yml이 따로 맡는다(백엔드 이동·배포 경로 이슈에서 추가).
+# 운영 배포(EC2)는 deploy.yml이 따로 맡는다. menu-ranker에서 옮겨 온 apps/backend/.github/workflows/deploy.yml은
+# 하위 폴더라 GitHub가 실행하지 않는다. 배포 경로 이슈에서 루트로 옮긴다.
 name: CI
 
 on:
@@ -28,9 +29,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          # TODO(workspaces 이슈): 루트 package-lock.json이 생기면 아래 두 줄을 켠다.
-          # cache: npm
-      # - run: npm ci
+          # 앱마다 자체 lock으로 설치한다. npm 다운로드 캐시(~/.npm)의 키를 이 lock들로 만든다.
+          # TODO(workspaces 이슈): 루트 package-lock.json이 생기면 cache-dependency-path를 지우고 루트 npm ci 하나로 바꾼다.
+          cache: npm
+          cache-dependency-path: apps/backend/package-lock.json
+      # 백엔드 의존성 설치(apps/backend에서 npm ci). make check의 backend-test·backend-build는 설치가 끝났으면 다시 설치하지 않는다.
+      - run: make backend-install
       # GitHub Actions는 CI=true를 설정한다. 로컬에서 "도구가 없으면 skip"하는 통합 테스트는 CI에서 실패하게 만든다.
       # .claude/hooks/guard.py는 표준 라이브러리만 쓰므로 runner의 python3로 바로 돈다(git init -b 때문에 git 2.28 이상).
       - run: make check

@@ -7,7 +7,7 @@
 ## 구조
 
 ```
-apps/backend/        백엔드(NestJS 10, MySQL·TypeORM, Gemini)      ← 이동 예정
+apps/backend/        백엔드(NestJS 10, MySQL·TypeORM, Gemini). menu-ranker 기록 보존 이동
 apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← 이동 예정
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← 이동 예정
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입               ← 예정
@@ -35,8 +35,20 @@ Makefile             명령 모음(make help). 하네스 공통 타깃은 Makefi
 make help        # 명령 목록
 make dev-env     # 이 worktree의 이슈 번호·포트·DB 이름
 make check       # PR 전 전체 검사(CI와 같음)
+make backend-test   # 백엔드 단위 테스트(apps/backend, 처음이면 npm ci부터)
+make backend-build  # 백엔드 빌드(apps/backend/dist)
 make hooks-test  # Claude Code 훅 테스트
 ```
+
+## 백엔드 로컬 실행
+
+```sh
+make dev-env                                   # 이 worktree의 API_PORT 확인(예: 이슈 1 → 13001)
+cd apps/backend && PORT=13001 npm run start:dev
+```
+
+- `apps/backend/.env`가 있어야 한다(커밋하지 않는다). 백엔드는 `dotenv.config({ override: true })`라서 `.env`에 `PORT`가 있으면 그 값이 위 `PORT=`보다 우선한다.
+- `apps/backend/.env.example`은 아직 없다. 변수 목록은 `apps/backend/README.md`와 설정 코드(`apps/backend/src/config/`)를 본다. TODO: `.env.example` 추가 여부는 사용자와 정한다.
 
 ## 병렬 작업 포트·DB
 
