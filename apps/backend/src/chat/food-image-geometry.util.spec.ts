@@ -1,16 +1,12 @@
-import { ChatService } from './chat.service';
+import { asNullableNumber } from './chat-value.util';
+import {
+  getImageDimensions,
+  normalizeCoordinatePair,
+  normalizeFoodImagePosition,
+  roundNormalizedCoordinate,
+} from './food-image-geometry.util';
 
-// 1차: 옮기기 전 ChatService 메서드로 기대값을 고정한다(이동 후 같은 기대값으로 새 함수를 검사).
-const legacy = Object.create(ChatService.prototype) as any;
-const getImageDimensions = (buffer: Buffer) =>
-  legacy.getImageDimensions(buffer);
-const normalizeFoodImagePosition = (value: unknown, dims: any = null) =>
-  legacy.normalizeFoodImagePosition(value, dims);
-const normalizeCoordinatePair = (x: number, y: number, dims: any) =>
-  legacy.normalizeCoordinatePair(x, y, dims);
-const roundNormalizedCoordinate = (value: number) =>
-  legacy.roundNormalizedCoordinate(value);
-const asNullableNumber = (value: unknown) => legacy.asNullableNumber(value);
+// 기대값은 #23 이동 전 ChatService private 메서드로 먼저 통과시킨 값이다(이 파일의 첫 커밋).
 
 const pngHeader = (width: number, height: number): Buffer => {
   const buffer = Buffer.alloc(24);
@@ -67,8 +63,12 @@ describe('food image geometry', () => {
       expect(getImageDimensions(jpegHeader(0, 768))).toBeNull();
       // 0xc4(DHT)는 SOF가 아니므로 건너뛰고 끝까지 가서 null
       expect(getImageDimensions(jpegHeader(300, 200, 0xc4))).toBeNull();
-      expect(getImageDimensions(pngHeader(640, 480).subarray(0, 20))).toBeNull();
-      expect(getImageDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))).toBeNull();
+      expect(
+        getImageDimensions(pngHeader(640, 480).subarray(0, 20)),
+      ).toBeNull();
+      expect(
+        getImageDimensions(Buffer.from([0xff, 0xd8, 0xff, 0xd9])),
+      ).toBeNull();
       expect(getImageDimensions(Buffer.from('GIF89a'))).toBeNull();
       expect(getImageDimensions(Buffer.alloc(0))).toBeNull();
     });

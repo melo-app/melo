@@ -83,6 +83,14 @@ import {
 import { FileStorage } from '../storage/file-storage';
 import { buildDatedImageKey } from '../storage/image-key.util';
 import { calculateMifflinStJeorBmr } from '../utils/bmr.util';
+import { asNullableNumber } from './chat-value.util';
+import {
+  FoodImageDimensions,
+  FoodImagePosition,
+  getImageDimensions,
+  normalizeFoodImagePosition,
+  roundNormalizedCoordinate,
+} from './food-image-geometry.util';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -576,16 +584,6 @@ type MenuBoardRecognitionResult = {
   recognizedTexts: string[];
   inferredBrand: string | null;
   inferredCategory: string | null;
-};
-
-type FoodImagePosition = {
-  x: number;
-  y: number;
-};
-
-type FoodImageDimensions = {
-  width: number;
-  height: number;
 };
 
 type FoodImagePrediction = FoodImageMatchPrediction & {
@@ -5453,7 +5451,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
       this.asNonEmptyString(data?.intro_message)?.slice(0, 300) ?? null;
     const imageSummary =
       this.asNonEmptyString(data?.image_summary)?.slice(0, 500) ?? null;
-    const imageDimensions = this.getImageDimensions(file.buffer);
+    const imageDimensions = getImageDimensions(file.buffer);
     if (imageDimensions) {
       timing?.mark('food_image_dimensions_detected', imageDimensions);
     }
@@ -5548,9 +5546,9 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
       item.quantity_confidence,
     );
     const position =
-      this.normalizeFoodImagePosition(item.position, imageDimensions) ??
-      this.normalizeFoodImagePosition(item.bounding_box, imageDimensions) ??
-      this.normalizeFoodImagePosition(item.bbox, imageDimensions);
+      normalizeFoodImagePosition(item.position, imageDimensions) ??
+      normalizeFoodImagePosition(item.bounding_box, imageDimensions) ??
+      normalizeFoodImagePosition(item.bbox, imageDimensions);
 
     if (!foodName || !position) {
       return null;
@@ -5563,7 +5561,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
       productName,
       brand,
       confidence:
-        confidence === null ? null : this.roundNormalizedCoordinate(confidence),
+        confidence === null ? null : roundNormalizedCoordinate(confidence),
       position,
       estimatedQuantity:
         rawEstimatedQuantity !== null && rawEstimatedQuantity > 0
@@ -5573,7 +5571,7 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
       quantityConfidence:
         rawQuantityConfidence === null
           ? null
-          : this.roundNormalizedCoordinate(rawQuantityConfidence),
+          : roundNormalizedCoordinate(rawQuantityConfidence),
     };
   }
 
@@ -5648,7 +5646,7 @@ ${JSON.stringify(
 
         const item = value as Record<string, unknown>;
         const foodIndex = this.asNullableNumber(item.food_index);
-        const position = this.normalizeFoodImagePosition(
+        const position = normalizeFoodImagePosition(
           item.position,
           imageDimensions,
         );
@@ -5790,133 +5788,6 @@ ${JSON.stringify(candidates)}
     return counts;
   }
 
-  private getImageDimensions(buffer: Buffer): FoodImageDimensions | null {
-    return (
-      this.getPngImageDimensions(buffer) ?? this.getJpegImageDimensions(buffer)
-    );
-  }
-
-  private getPngImageDimensions(buffer: Buffer): FoodImageDimensions | null {
-    if (
-      buffer.length < 24 ||
-      buffer[0] !== 0x89 ||
-      buffer[1] !== 0x50 ||
-      buffer[2] !== 0x4e ||
-      buffer[3] !== 0x47
-    ) {
-      return null;
-    }
-
-    const width = buffer.readUInt32BE(16);
-    const height = buffer.readUInt32BE(20);
-
-    return width > 0 && height > 0 ? { width, height } : null;
-  }
-
-  private getJpegImageDimensions(buffer: Buffer): FoodImageDimensions | null {
-    if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) {
-      return null;
-    }
-
-    let offset = 2;
-
-    while (offset < buffer.length) {
-      if (buffer[offset] !== 0xff) {
-        offset += 1;
-        continue;
-      }
-
-      const marker = buffer[offset + 1];
-      offset += 2;
-
-      if (marker === 0xd9 || marker === 0xda) {
-        break;
-      }
-
-      if (offset + 2 > buffer.length) {
-        break;
-      }
-
-      const segmentLength = buffer.readUInt16BE(offset);
-
-      if (segmentLength < 2 || offset + segmentLength > buffer.length) {
-        break;
-      }
-
-      if (this.isJpegStartOfFrameMarker(marker)) {
-        if (offset + 7 > buffer.length) {
-          break;
-        }
-
-        const height = buffer.readUInt16BE(offset + 3);
-        const width = buffer.readUInt16BE(offset + 5);
-
-        return width > 0 && height > 0 ? { width, height } : null;
-      }
-
-      offset += segmentLength;
-    }
-
-    return null;
-  }
-
-  private isJpegStartOfFrameMarker(marker: number): boolean {
-    return (
-      (marker >= 0xc0 && marker <= 0xc3) ||
-      (marker >= 0xc5 && marker <= 0xc7) ||
-      (marker >= 0xc9 && marker <= 0xcb) ||
-      (marker >= 0xcd && marker <= 0xcf)
-    );
-  }
-
-  private normalizeFoodImagePosition(
-    value: unknown,
-    imageDimensions: FoodImageDimensions | null = null,
-  ): FoodImagePosition | null {
-    if (!value || typeof value !== 'object') {
-      return null;
-    }
-
-    const position = value as Record<string, unknown>;
-    const x =
-      this.asNullableNumber(position.x) ??
-      this.asNullableNumber(position.center_x) ??
-      this.asNullableNumber(position.x_center);
-    const y =
-      this.asNullableNumber(position.y) ??
-      this.asNullableNumber(position.center_y) ??
-      this.asNullableNumber(position.y_center);
-
-    if (x !== null && y !== null) {
-      return this.normalizeCoordinatePair(x, y, imageDimensions);
-    }
-
-    const xMin =
-      this.asNullableNumber(position.x_min) ??
-      this.asNullableNumber(position.left);
-    const yMin =
-      this.asNullableNumber(position.y_min) ??
-      this.asNullableNumber(position.top);
-    const xMax =
-      this.asNullableNumber(position.x_max) ??
-      this.asNullableNumber(position.right);
-    const yMax =
-      this.asNullableNumber(position.y_max) ??
-      this.asNullableNumber(position.bottom);
-
-    if (xMin === null || yMin === null || xMax === null || yMax === null) {
-      return null;
-    }
-
-    return {
-      ...this.normalizeCoordinatePair(
-        (xMin + xMax) / 2,
-        (yMin + yMax) / 2,
-        imageDimensions,
-      ),
-    };
-  }
-
   private assertFoodImageRecognizable(value: any): void {
     const failureReason = this.asFoodImageRecognitionFailureReason(
       value?.failure_reason,
@@ -5944,54 +5815,6 @@ ${JSON.stringify(candidates)}
     return value in FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES
       ? (value as FoodImageRecognitionFailureReason)
       : null;
-  }
-
-  private clampNormalizedCoordinate(value: number): number {
-    return this.roundNormalizedCoordinate(Math.min(Math.max(value, 0), 1));
-  }
-
-  private normalizeCoordinatePair(
-    x: number,
-    y: number,
-    imageDimensions: FoodImageDimensions | null,
-  ): FoodImagePosition {
-    const looksLikeThousandScaleCoordinate =
-      (Math.abs(x) > 100 || Math.abs(y) > 100) &&
-      Math.abs(x) <= 1000 &&
-      Math.abs(y) <= 1000;
-
-    if (looksLikeThousandScaleCoordinate) {
-      return {
-        x: this.clampNormalizedCoordinate(x / 1000),
-        y: this.clampNormalizedCoordinate(y / 1000),
-      };
-    }
-
-    const looksLikePixelCoordinate =
-      !!imageDimensions && (Math.abs(x) > 100 || Math.abs(y) > 100);
-
-    if (looksLikePixelCoordinate) {
-      return {
-        x: this.clampNormalizedCoordinate(x / imageDimensions.width),
-        y: this.clampNormalizedCoordinate(y / imageDimensions.height),
-      };
-    }
-
-    return {
-      x: this.normalizeCoordinateUnit(x),
-      y: this.normalizeCoordinateUnit(y),
-    };
-  }
-
-  private normalizeCoordinateUnit(value: number): number {
-    const normalizedValue =
-      Math.abs(value) > 1 && Math.abs(value) <= 100 ? value / 100 : value;
-
-    return this.clampNormalizedCoordinate(normalizedValue);
-  }
-
-  private roundNormalizedCoordinate(value: number): number {
-    return Math.round(value * 1000) / 1000;
   }
 
   private async getCandidateMenus(
@@ -11550,19 +11373,9 @@ ${storedContext}`
     return '영양성분표 기준으로 보면 양 조절만 잘하면 무난하게 먹을 수 있어. 부족한 단백질은 다른 음식으로 보완해.';
   }
 
+  // 본문은 chat-value.util로 옮겼다. 여러 묶음의 this.asNullableNumber 호출부를 그대로 두려고 남긴 위임.
   private asNullableNumber(value: unknown): number | null {
-    if (value === null || value === undefined || value === '') {
-      return null;
-    }
-
-    const parsed =
-      typeof value === 'number'
-        ? value
-        : typeof value === 'string'
-          ? Number(value.replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)?.[0])
-          : NaN;
-
-    return Number.isFinite(parsed) ? parsed : null;
+    return asNullableNumber(value);
   }
 
   private firstDefined(...values: unknown[]): unknown {
