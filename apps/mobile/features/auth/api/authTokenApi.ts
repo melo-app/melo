@@ -1,9 +1,11 @@
 import axios from "axios";
 import { saveTokens } from "@/features/auth/store/tokenStore";
-import { apiClient } from "@/src/shared/api/apiClient";
+import { postApi } from "@/src/shared/api/apiClient";
+import { API_BASE_URL, postPublicApi } from "@/src/shared/api/publicApi";
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
-
+// 관리자 로그인 타입은 손으로 쓴 정의다. 백엔드 POST /adminAuth/signin은 비활성화되어
+// 항상 403(ForbiddenException)을 돌려주므로 생성 타입에는 성공 응답이 없다(ApiData가 never).
+// 화면 정리는 별도 이슈 후보(이슈 #28 "## 결정" 3).
 export type AdminSignInRequest = {
   adminId: string;
   email: string;
@@ -28,7 +30,7 @@ type AdminSignInApiResponse = {
 } & Partial<AdminSignInResult>;
 
 export async function exchangeKakaoCodeForToken(code: string) {
-  const res = await axios.post(`${BASE_URL}/userAuth/kakao/callback`, null, {
+  const res = await postPublicApi("/userAuth/kakao/callback", null, {
     params: { code },
     headers: {
       Accept: "application/json",
@@ -46,7 +48,7 @@ export async function exchangeKakaoCodeForToken(code: string) {
 }
 
 export async function signInAdmin(payload: AdminSignInRequest): Promise<AdminSignInResult> {
-  const response = await axios.post<AdminSignInApiResponse>(`${BASE_URL}/adminAuth/signin`, payload, {
+  const response = await axios.post<AdminSignInApiResponse>(`${API_BASE_URL}/adminAuth/signin`, payload, {
     headers: {
       Accept: "application/json",
     },
@@ -66,7 +68,7 @@ export async function signInAdmin(payload: AdminSignInRequest): Promise<AdminSig
 }
 
 export async function signOut(refreshToken: string) {
-  const response = await apiClient.post("/commonAuth/signout", {
+  const response = await postApi("/commonAuth/signout", {
     refreshToken,
   });
 

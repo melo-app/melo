@@ -6,13 +6,30 @@ import {
 } from "@/features/auth/store/tokenStore";
 import { emitAuthExpired } from "@/src/shared/auth/authSessionEvents";
 import { Tokens } from "@/features/auth/types";
-import axios, { AxiosError, AxiosRequestConfig } from "axios";
+import {
+  API_BASE_URL,
+  postPublicApi,
+  type ApiPostBody,
+  type ApiPostPath,
+  type ApiPostResponse,
+} from "@/src/shared/api/publicApi";
+import { create, AxiosError, AxiosRequestConfig } from "axios";
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
-
-export const apiClient = axios.create({
-  baseURL: BASE_URL,
+export const apiClient = create({
+  baseURL: API_BASE_URL,
 });
+
+/**
+ * apiClient(요청마다 Bearer 토큰, 401이면 재발급 후 한 번 재시도)로 POST한다.
+ * endpoint 문자열에서 body·응답 타입이 정해진다(publicApi.ts).
+ */
+export function postApi<P extends ApiPostPath>(
+  endpoint: P,
+  body?: ApiPostBody<P>,
+  config?: AxiosRequestConfig,
+) {
+  return apiClient.post<ApiPostResponse<P>>(endpoint, body, config);
+}
 
 apiClient.interceptors.request.use(async (config) => {
   const accessToken = await loadAccessToken();
@@ -29,11 +46,13 @@ async function reissueTokens(): Promise<Tokens> {
     throw new Error("No refresh token available");
   }
 
-  const response = await axios.post(`${BASE_URL}/commonAuth/refresh`, {
+  const response = await postPublicApi("/commonAuth/refresh", {
     refreshToken,
   });
 
-  const tokenData = response.data?.data ?? response.data;
+  // 계약상 항상 래퍼 안 data에 온다. 래퍼 없는 응답 대비 대체 경로는 동작을 바꾸지 않으려고 유지한다
+  const tokenData: Partial<Tokens> | undefined =
+    response.data?.data ?? (response.data as Partial<Tokens> | undefined);
 
   if (!tokenData?.accessToken || !tokenData?.refreshToken) {
     throw new Error("토큰 발급 실패: 응답에 accessToken 또는 refreshToken이 없습니다.");

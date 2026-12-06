@@ -362,6 +362,8 @@ async function uploadImageToServer(payload: BridgeImageUploadRequestPayload, sig
   const method = payload.method ?? "POST";
 
   const formData = new FormData();
+  // RN의 FormData는 파일을 { uri, name, type } 객체로 받는다. 생성 타입의 multipart 파일 필드도
+  // Blob이라(@melo/api-types) 같은 캐스팅을 쓴다. endpoint·fieldName·body는 웹이 정하므로 타입을 좁히지 않는다
   formData.append(fieldName, {
     uri: normalizedImage.uri,
     name: normalizedImage.fileName,
