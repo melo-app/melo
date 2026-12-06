@@ -1,0 +1,25 @@
+{
+  "name": "@melo/api-types",
+  "version": "0.0.0",
+  "private": true,
+  "description": "백엔드 Swagger 문서(openapi.json)에서 생성한 API 타입. 웹·앱이 import type으로 쓴다.",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts"
+    },
+    "./openapi.json": "./openapi.json"
+  },
+  "files": [
+    "openapi.json",
+    "src"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript openapi.json --output src/schema.gen.ts --empty-objects-unknown",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
