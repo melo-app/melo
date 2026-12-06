@@ -62,7 +62,14 @@ make mobile-typecheck  # apps/mobile: tsc --noEmit
 make mobile-lint       # apps/mobile: expo lint
 ```
 
-개발 서버·빌드는 각 앱 폴더의 npm 스크립트를 쓴다(`apps/web`: `npm run dev`, `apps/mobile`: `npm start`). 자세한 내용은 `apps/web/README.md`, `apps/mobile/README.md`.
+개발 서버는 각 앱 폴더에서 `make dev-env`의 이슈별 포트를 넘겨 띄운다(병렬 worktree끼리 포트가 겹치지 않게). 포트를 정해 주는 make 타깃은 workspaces 이슈(#3)에서 추가한다.
+
+```sh
+cd apps/web && npm run dev -- --port <WEB_PORT>
+cd apps/mobile && npx expo start --port <METRO_PORT>
+```
+
+> `apps/web`의 `npm run build`(`tsc -b && vite build`)는 Linux에서 실패한다. `package-lock.json`에 macOS용 rollup 네이티브 모듈만 들어 있어서다(#2 PR 본문 참고). 그래서 `make check`에는 `tsc -b`만 넣었다.
 
 ## 병렬 작업 포트·DB
 
