@@ -7,10 +7,9 @@ import {
   mergeMenusById as mergeMenusByIdTyped,
   mergeTextValues,
 } from './chat-value.util';
-import { mapWithConcurrency } from '../utils/concurrency.util';
 
 // 기대값은 #40 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋 241785c).
-// mapWithConcurrency는 ChatService 메서드와 본문이 같은 utils/concurrency.util 함수를 검사한다.
+// 같은 묶음의 mapWithConcurrency 테스트는 utils/concurrency.util.spec.ts에 있다.
 const mergeMenusById = (...groups: any[][]) => mergeMenusByIdTyped(...groups);
 
 // 기대값은 #23 이동 전 ChatService.asNullableNumber로 먼저 통과시킨 값이다
@@ -98,44 +97,5 @@ describe('escapeRegExp', () => {
   it('escapes regex special characters', () => {
     expect(escapeRegExp('a.b*c(1)')).toBe('a\\.b\\*c\\(1\\)');
     expect(new RegExp(escapeRegExp('1+1=[2]')).test('x1+1=[2]y')).toBe(true);
-  });
-});
-
-describe('mapWithConcurrency', () => {
-  it('keeps input order and never runs more than `concurrency` mappers at once', async () => {
-    let running = 0;
-    let maxRunning = 0;
-    const result = await mapWithConcurrency(
-      [30, 10, 20, 5],
-      2,
-      async (delay, index) => {
-        running += 1;
-        maxRunning = Math.max(maxRunning, running);
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        running -= 1;
-        return `${index}:${delay}`;
-      },
-    );
-
-    expect(result).toEqual(['0:30', '1:10', '2:20', '3:5']);
-    expect(maxRunning).toBe(2);
-  });
-
-  it('treats concurrency below 1 as 1 and returns [] for no items', async () => {
-    let maxRunning = 0;
-    let running = 0;
-    const result = await mapWithConcurrency([1, 2, 3], 0, async (value) => {
-      running += 1;
-      maxRunning = Math.max(maxRunning, running);
-      await Promise.resolve();
-      running -= 1;
-      return value * 2;
-    });
-
-    expect(result).toEqual([2, 4, 6]);
-    expect(maxRunning).toBe(1);
-    await expect(
-      mapWithConcurrency([], 3, async (value: number) => value),
-    ).resolves.toEqual([]);
   });
 });

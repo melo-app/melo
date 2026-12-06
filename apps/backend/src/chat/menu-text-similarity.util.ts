@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { MenuEntity } from '../home/entity/menu.entity';
+import type { MenuEntity } from '../home/entity/menu.entity';
 
 // ChatService 여러 묶음이 함께 쓰는 메뉴명 텍스트 유사도 순수 함수.
 // 분리 지도(#23)의 "12 텍스트 유사도" 묶음. utils/food-image-recognition.util.ts에도

@@ -1,4 +1,4 @@
-import { MenuEntity } from '../home/entity/menu.entity';
+import type { MenuEntity } from '../home/entity/menu.entity';
 
 // ChatService 여러 묶음이 함께 쓰는 값 정규화 순수 함수.
 // 분리 지도(#23)의 "20 값 정규화 공용" 묶음(#40에서 모두 옮김). 같은 묶음의
