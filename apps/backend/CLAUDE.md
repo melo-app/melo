@@ -1,7 +1,75 @@
-# CLAUDE.md
+# apps/backend
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 앱 브리지를 거쳐 부른다. 예외로 카카오 웹 로그인(`/userAuth/kakao/web*`)과 그 뒤 화면(가입·구독 코드·추천 칼로리)은 브라우저가 직접 부른다. 프로젝트 전체 규칙(API 계약, 응답 형식, 운영 안전 규칙, 시크릿)은 루트 `CLAUDE.md`, 실행 방법은 루트 `README.md`의 "백엔드 로컬 실행".
 
-@AGENTS.md
+## 백엔드 코드 규칙 (예외 없음)
 
-<!-- Claude Code 전용 내용만 아래에 쓴다. 공통 규칙은 AGENTS.md를 고친다. -->
+- **타임존 처리 코드는 요청 없이 고치지 않는다.** 서버 로컬 시간과 KST(`Asia/Seoul`) 계산이 섞여 있지만 웹·앱이 지금 동작에 맞춰 보정하고 있다.
+- 레거시 텍스트 추천 파이프라인(`ChatService.recommendWithLegacyPipeline`. `chat.service.ts`의 `recommend()` 첫 줄 주석을 풀면 롤백)과 그 경로의 헬퍼는 롤백용으로 지우지 않는다.
+- 브랜드 메뉴·영양정보 수집, 수정, 재출력 전에는 매번 `docs/brand-nutrition-collection-rules.md`를 처음부터 끝까지 읽는다. 사용자가 수집 규칙을 바꾸면 이 문서를 고친다.
+- 엔티티·스키마를 바꾸면 TypeORM 마이그레이션이나 pgvector 스키마 변경이 필요한지 알린다. 요청 없이 마이그레이션을 만들거나 실행하지 않는다.
+- 상태를 바꾸는 `package.json` 스크립트: `db:migration:run`·`revert`, `restaurant:*` import·estimate·classify(`restaurant:import`는 restaurant 테이블을 비우고 다시 넣어 `restaurant_branch` 매핑을 NULL로 만든다), `vector:index-menus`, 벤치마크·부하 테스트, 크롤러. 실행 전 허락은 루트 규칙을 따른다.
+
+## 명령
+
+전체 검사는 `make backend-test`(jest `--runInBand`, CI와 같음)·`make backend-build`(`nest build`). 아래는 make 타깃이 없어 `apps/backend`에서 직접 돈다.
+
+```sh
+npm test -- --runInBand src/chat/chat.service.spec.ts   # 테스트 하나
+npm test -- --runInBand src/contract                    # API 계약 스냅샷
+npm run test:e2e                                         # 실제 MySQL 필요. CI에 없음
+npm run db:migration:show                                # 적용 상태 확인(run/revert는 허락 후)
+```
+
+- `npm run lint`는 `--fix`로 파일을 고친다. 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
+- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4).
+
+## 코드 구조
+
+`src/app.module.ts`가 feature 모듈을 묶는다. 각 모듈은 `controller` / `service` / `dto/{request-dto,response-dto}` / `entity` 구성이다.
+
+| 모듈 | 역할 |
+|---|---|
+| `src/chat` | Gemini 코칭: 대화, 개인화 관리, 30일 패턴 분석, 식단 점수 피드백, 메뉴판·음식 사진·영양성분표 이미지 분석, 자연어 식사 기록, 대화 세션 요약·장기 기억. `chat.service.ts` 한 파일이 약 11,600줄 |
+| `src/home` | 메뉴 검색, 식사 기록, 폴더·세트, 개인 메뉴, 사진·영양성분표 인식, 운동·체중·걸음·물 기록, 캘린더·30일 분석, CSV import |
+| `src/auth` | Kakao·Apple·관리자 로그인, JWT access/refresh, 구독 코드, 온보딩, 기본 칼로리·탄단지 계산 |
+| `src/restaurant` | 프랜차이즈 식당 검색, 필터별 메뉴 추천, 카카오 장소 ID → 수집 식당·지점 메뉴, 개인 식당 `/detail`(아래 흐름) |
+| `src/profile`, `src/menstrual` | 프로필 수정(수정마다 `user_goal` 스냅샷 추가), 생리 기록 |
+| `src/gemini` | Gemini generateContent 공용 클라이언트. `GeminiClient`(abstract, DI 토큰) / `HttpGeminiClient` / `FakeGeminiClient` |
+| `src/storage` | 파일 업로드·삭제. `FileStorage`(abstract) / `S3FileStorage` / `FakeFileStorage`, 업로드 키 util |
+| `src/food-image` | 음식 사진 메뉴 매칭(home·chat 공용). `FoodImageMenuCatalog` / `FoodImageMenuMatcher` |
+| `src/vector` | pgvector DataSource(지연 초기화), 임베딩, 메뉴 검색. Chat·FoodImage 모듈이 import |
+| `src/utils` | 메뉴명 정규화·별칭, 카카오 지점 메뉴명 키, 메뉴 분류 키, 음식 사진 후보 점수, 요청 취소, BMR(`bmr.util`, auth·home·chat 공용), TTL 캐시 |
+| `src/contract` | API 계약 스냅샷 테스트(라우트·guard·응답 메시지, 요청 DTO validation, 응답 shape·에러 형식) |
+| `src/migrations` | MySQL 마이그레이션(`src/config/typeorm.datasource.ts`로 CLI 실행) |
+| `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `deploy-ec2.sh`, `vector-db/*.sql` |
+
+## 여러 파일을 봐야 이해되는 흐름
+
+- **응답 형식**: 컨트롤러마다 `@UseInterceptors(ResponseTransformInterceptor)` + `@ResponseMsg('...')`로 성공 응답을, 전역 `CustomHttpExceptionFilter`가 에러 응답을 만든다. Swagger 문서는 `src/decorators/*-api-response-decorator.ts`로 붙인다.
+- **인증**: `AuthGuard()`(passport 기본 전략 `jwt`)가 JWT의 `id`·`email`로 DB 사용자를 다시 읽는다. role은 토큰이 아니라 DB 값이 적용된다. `RolesGuard`는 `USER` 요구 시 `TESTER`도 통과시킨다(`docs/tester-accounts.md`).
+- **요청 취소 전파**: `LoggingInterceptor`가 `x-request-id`를 붙이고, 연결이 끊기면 `AsyncLocalStorage` 기반 `AbortSignal`(`utils/request-abort.util.ts`)을 abort한다. Gemini·S3 호출은 `getRequestAbortSignal()`을 넘기고 `throwIfRequestAborted()`로 확인한다. 취소 오류(`isRequestCancellationError`)는 fallback·로깅 없이 다시 던진다.
+- **Gemini 호출**: chat의 `callGeminiText`/`callGeminiJson`/`callGeminiJsonWithImage`, home의 `callGeminiJsonWithImage`는 프롬프트·설정만 만들고 `GeminiClient`에 넘긴다. 모델은 `GEMINI_MODEL`(이미지는 `GEMINI_IMAGE_MODEL` 우선) → fallback env → `gemini-2.5-flash-lite` 순이고 404·429·5xx·타임아웃일 때만 다음 모델로 넘어간다. `responseSchema`는 쓰지 않고 호출부가 결과를 검증한다.
+- **메뉴 데이터 모델**: `menu.user`가 null이면 공용 메뉴(`data_source=0`), 아니면 개인 메뉴(`data_source=1`). 삭제는 `is_deleted=1` soft delete. 공용 메뉴명의 `(식약처_음식)`·`(식약처_가공)` 접두어는 응답에서 `stripPublicMenuSourcePrefix`로 지운다. 검색은 `search_name`·`canonical_name`(별칭 정규화)을 함께 쓴다.
+- **섭취 영양 계산**: 기록량은 `meal_menu.quantity`(g/ml), 영양값은 `menu.weight` 기준. 배수는 `getRecordedWeightMultiplier(quantity, weight)`이고 weight가 0이면 0.
+- **음식 사진 인식**: home·chat이 각자 Gemini 1차 인식(프롬프트·응답 형식이 다르고 chat은 위치 보정 포함)을 한 뒤 `FoodImageMenuMatcher.match()`로 매칭한다. 후보 수집(벡터, 로컬 점수, 브랜드, 제품명 정확 일치, 개인·자주 먹은 메뉴, 일반 선호 메뉴: 밥·달걀후라이·찐고구마·정제염 `PREFERRED_REFINED_SALT_MENU_ID=219056`) → 이미지+후보로 Gemini rematch → 누락분 로컬 보충 → 개인 메뉴 우선 치환 → 중복 제거. 공용 메뉴 목록은 `FoodImageMenuCatalog`의 TTL 캐시(`FOOD_IMAGE_PUBLIC_MENU_CACHE_TTL_MS`)이고, chat 벡터 검색이 꺼졌을 때 일반 메뉴 매칭도 이 목록을 쓴다.
+- **식당 메뉴 추천**: `ChatService.rankRestaurantMenusByFilter`가 세 필터 순위를 한 번에 받아 저칼로리>단백질>균형 순으로 중복을 빼고, 입력 해시 키로 24시간 메모리 캐시한다. 실패하면 규칙 기반이고 캐시하지 않는다.
+- **카카오 장소 → 식당**: `/brands`는 수집 식당을 찾고, 개인 식당은 장소명·추정 메뉴가 있으면 가상 `restaurant_id`(100000000 이상), 없으면 null. 지점 메뉴는 `restaurant_branch` + 영양정보 없는 `restaurant_branch_menu`(`docs/kakao-restaurant-branch-import.md`). 개인 식당 `/detail`은 정규화 메뉴명으로 `restaurant_menu_nutrition_estimate`에 잇는다(`docs/kakao-menu-nutrition-estimate.md`). 메뉴의 `nutrition_source`(브랜드 `official`·개인 `estimated`)는 `toResponse` 호출 경로에서 정한다. 메뉴 분류 `restaurant_menu_classification`(`docs/kakao-menu-classification.md`)은 아직 API가 읽지 않는다.
+- **채팅 대화 기억**: `chat_history`가 원본이고 3시간 공백으로 `chat_conversation_session`을 나눈다. 닫힌 세션은 백그라운드에서 요약하고, 7일 지난 요약은 `chat_user_memory.profileTraits`로 압축한다. "사용자 직접 진술:"로 시작하는 항목만 장기 기억에 남긴다.
+- **벡터 검색**: `VECTOR_SEARCH_ENABLED`가 켜지고 `MenuVectorService`가 주입됐을 때만(`@Optional()`) 쓴다. 꺼지면 로컬 문자열 유사도로 대체한다. 대상은 공용 메뉴뿐이다.
+
+## X를 바꾸면 Y도
+
+- 컨트롤러 경로·DTO·응답 형태를 바꾸면 → 계약 스냅샷이 깨진다(`src/contract`). 의도한 변경일 때만 `npm test -- --runInBand src/contract -u`로 갱신하고 PR 본문에 바뀐 스냅샷과 이유를 적는다. 웹의 손으로 쓴 응답 타입(`apps/web/src/shared/api/types/`)도 같이 본다(API 타입 생성 #5 전까지).
+- `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
+- 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
+- 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
+- `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
+- `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
+- 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `apps/backend/README.md`의 환경변수 예시를 같이 고친다(`.env.example`은 아직 없음, #10 TODO). 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
+
+## 데이터·스키마 메모
+
+- `authority`(USER/ADMIN/TESTER), `sign_with`(KAKAO/APPLE/LOCAL) 시드는 마이그레이션에 없다. 새 DB에는 수동으로 넣는다.
+- 메뉴 import CSV는 23열 표준(`총중량` 포함, 수집 규칙 문서 2절). 수집 데이터는 `apps/backend/brand-nutrition/`(git 제외)에 둔다. 저장소에 없어 worktree에는 생기지 않으므로 메인 체크아웃 쪽 절대 경로를 스크립트 인자로 넘긴다(import·벤치마크 스크립트는 CSV 경로를 인자로 받는다). 아직 옛 menu-ranker 체크아웃에만 있으면 사용자에게 위치를 묻는다.
+- `dist/`, 커버리지, `benchmark-results/`, 로컬 캐시는 사용자가 요청하고 이미 추적 중인 종류일 때만 커밋한다.
