@@ -32,9 +32,12 @@ jobs:
           # 앱마다 자체 lock으로 설치한다. npm 다운로드 캐시(~/.npm)의 키를 이 lock들로 만든다.
           # TODO(workspaces 이슈): 루트 package-lock.json이 생기면 cache-dependency-path를 지우고 루트 npm ci 하나로 바꾼다.
           cache: npm
-          cache-dependency-path: apps/backend/package-lock.json
-      # 백엔드 의존성 설치(apps/backend에서 npm ci). make check의 backend-test·backend-build는 설치가 끝났으면 다시 설치하지 않는다.
-      - run: make backend-install
+          cache-dependency-path: |
+            apps/backend/package-lock.json
+            apps/web/package-lock.json
+            apps/mobile/package-lock.json
+      # 앱별 의존성 설치(각 앱 폴더에서 npm ci). make check의 검사 타깃은 설치가 끝났으면 다시 설치하지 않는다.
+      - run: make backend-install web-install mobile-install
       # GitHub Actions는 CI=true를 설정한다. 로컬에서 "도구가 없으면 skip"하는 통합 테스트는 CI에서 실패하게 만든다.
       # .claude/hooks/guard.py는 표준 라이브러리만 쓰므로 runner의 python3로 바로 돈다(git init -b 때문에 git 2.28 이상).
       - run: make check

@@ -1,0 +1,181 @@
+.todayContainer {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.cardTitleContainer {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.cardContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+}
+
+.valueText {
+  align-items: baseline;
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+}
+
+.highlightValue {
+  color: var(--primary-normal);
+}
+
+.sheetContainer {
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+  gap: 18px;
+}
+
+.sheetContainer:has(.weightNumberInput:focus) {
+  gap: 28px;
+}
+
+.sheetActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sheetFieldLabel {
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.weightNumberFieldGroup {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 50px;
+}
+
+.weightValueDisplay {
+  align-items: flex-end;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.weightNumberInput {
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  width: 4ch;
+}
+
+.weightNumberInput::placeholder {
+  color: var(--text-disabled);
+}
+
+.weightNumberInput:focus,
+.weightNumberInput:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+.weightAdjustButton {
+  align-items: center;
+  border: none;
+  border-radius: 100px;
+  cursor: pointer;
+  display: inline-flex;
+  height: 32px;
+  justify-content: center;
+  transition: filter 0.14s ease;
+  width: 32px;
+}
+
+.weightAdjustButton:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.weightAdjustButton:active:not(:disabled) {
+  filter: brightness(0.9);
+}
+
+.weightAdjustButton:disabled {
+  background: var(--gray-400);
+  cursor: not-allowed;
+}
+
+.stepsNumberFieldGroup {
+  align-items: flex-end;
+  display: flex;
+  gap: 12px;
+}
+
+.stepsFieldRow {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.stepsNumberFieldRoot {
+  flex: 1;
+  min-width: 0;
+}
+
+.stepsInputWrapper {
+  flex: 1;
+}
+
+.stepsNumberInput {
+  background: transparent;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  flex: 1;
+  padding: 14px 12px;
+  width: 100%;
+}
+
+.stepsNumberInput::placeholder {
+  color: var(--text-disabled);
+}
+
+.stepsNumberInput:focus,
+.stepsNumberInput:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+.stepsNumberInput::-webkit-inner-spin-button,
+.stepsNumberInput::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.syncedStepsValue {
+  align-items: center;
+  display: flex;
+  justify-content: flex-end;
+  padding: 14px 12px;
+  text-align: end;
+  width: 100%;
+}
+
+.stepsUnit {
+  padding-bottom: 4px;
+}
+
+.healthAccessNoticeButton {
+  margin-right: auto;
+}
+
+.stepsInputContainer {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  gap: 12px;
+}

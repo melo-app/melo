@@ -1,0 +1,198 @@
+import { useCallback, useEffect } from "react";
+
+import {
+  getMenuSelectionMenuDetailPath,
+  getMenuSelectionSearchPath,
+  isDraftEditingMenuSelectionNavigationPath,
+  MENU_SELECTION_TARGET,
+} from "@/features/menu-selection/utils/menuSelectionRoutes";
+import { useUpsertFolderMutation } from "@/features/personal-menu/folder/hooks/mutations/folder.mutation";
+import {
+  useFolderDraftBuildUpsertRequest,
+  useFolderDraftClearDraft,
+  useFolderDraftFolderId,
+  useFolderDraftName,
+  useFolderDraftRemoveSelectedMenu,
+  useFolderDraftSelectedMenus,
+  useFolderDraftSetName,
+} from "@/features/personal-menu/folder/stores/folderDraft.store";
+import styles from "@/features/personal-menu/folder/styles/CreateFolderPage.module.css";
+import { PATH } from "@/router/path";
+import { isRequestAbortError } from "@/shared/api/requestCancellation";
+import { Button } from "@/shared/commons/button/Button";
+import { MealMenuCard } from "@/shared/commons/card/MealMenuCard";
+import { PageHeader } from "@/shared/commons/header/PageHeader";
+import { SystemIcon } from "@/shared/commons/icon/SystemIcon";
+import { toast } from "@/shared/commons/toast/toast";
+import {
+  navigateBack,
+  useNavigate,
+  useStackflowBackHandler,
+} from "@/shared/navigation/stackflowNavigation";
+
+// screen: DIET-03-002, DIET-03-003
+export default function CreateFolderPage() {
+  const navigate = useNavigate();
+  const folderId = useFolderDraftFolderId();
+  const folderName = useFolderDraftName();
+  const selectedMenus = useFolderDraftSelectedMenus();
+  const setFolderName = useFolderDraftSetName();
+  const removeSelectedMenu = useFolderDraftRemoveSelectedMenu();
+  const clearDraft = useFolderDraftClearDraft();
+  const buildUpsertRequest = useFolderDraftBuildUpsertRequest();
+  const isEditMode = typeof folderId === "number";
+  const { mutate: upsertFolder, isPending: isUpsertFolderPending } = useUpsertFolderMutation({
+    onSuccess: () => {
+      clearDraft();
+      toast.success(isEditMode ? "폴더를 수정했어요" : "폴더를 만들었어요");
+      navigateBack({
+        fallbackTo: PATH.MEAL_RECORD_ADD_SEARCH,
+        skipBackHandler: true,
+      });
+    },
+    onError: (error) => {
+      if (isRequestAbortError(error)) return;
+      toast.error("폴더를 저장하지 못했어요", "잠시 후 다시 시도해주세요");
+    },
+  });
+  const canSubmit = folderName.trim().length > 0 && selectedMenus.length > 0;
+
+  const handleBackGuard = useCallback(() => {
+    clearDraft();
+    return false;
+  }, [clearDraft]);
+
+  useStackflowBackHandler(handleBackGuard);
+
+  useEffect(() => {
+    return () => {
+      if (
+        isDraftEditingMenuSelectionNavigationPath({
+          currentPath: window.location.href,
+          draftPagePath: PATH.CREATE_FOLDER,
+        })
+      ) {
+        return;
+      }
+
+      clearDraft();
+    };
+  }, [clearDraft]);
+
+  const folderMenuSelectionContext = {
+    target: MENU_SELECTION_TARGET.FOLDER,
+    returnPath: PATH.CREATE_FOLDER,
+  };
+
+  const handleAddMenu = () => {
+    navigate(getMenuSelectionSearchPath(folderMenuSelectionContext));
+  };
+
+  const handleMenuDetailOpen = (menuId: number) => {
+    navigate(
+      getMenuSelectionMenuDetailPath({
+        ...folderMenuSelectionContext,
+        menuId,
+      }),
+    );
+  };
+
+  const handleBack = () => {
+    clearDraft();
+    navigateBack({
+      fallbackTo: PATH.MEAL_RECORD_ADD_SEARCH,
+      skipBackHandler: true,
+    });
+  };
+
+  const handleSubmit = () => {
+    if (isUpsertFolderPending) {
+      return;
+    }
+
+    if (!canSubmit) {
+      toast.warning(
+        folderName.trim().length === 0 ? "폴더 이름을 입력해주세요" : "음식을 추가해주세요",
+      );
+      return;
+    }
+
+    const request = buildUpsertRequest();
+    upsertFolder(request);
+  };
+
+  return (
+    <section className={`page ${styles.root}`}>
+      <PageHeader
+        title={isEditMode ? "폴더 수정" : "새 폴더 만들기"}
+        onBack={handleBack}
+        className={styles.header}
+      />
+
+      <main className={`main ${styles.content}`}>
+        <div className={styles.titleGroup}>
+          <label className={`body-l-semi text-primary`} htmlFor="folder-name">
+            폴더 이름
+          </label>
+          <span className={`caption-m-medium text-tertiary marginLeft`}>최대 20자 이내</span>
+        </div>
+
+        <input
+          id="folder-name"
+          className={`body-l-regular ${styles.folderNameInput} amp-unmask`}
+          value={folderName}
+          onChange={(event) => setFolderName(event.target.value)}
+          placeholder="폴더 이름을 입력해주세요"
+          maxLength={20}
+        />
+
+        <section className={styles.menuSection}>
+          <div className={styles.titleGroup}>
+            <h2 className={`title-s-semi ${styles.sectionTitle}`}>음식</h2>
+            <span className={`caption-m-medium text-tertiary marginLeft`}>
+              {selectedMenus.length}개
+            </span>
+          </div>
+
+          <button type="button" className={styles.addButton} onClick={handleAddMenu}>
+            <SystemIcon name="plus-circle" size={18} />
+            <p className="body-m-regular text-tertiary">음식 추가</p>
+          </button>
+
+          {selectedMenus.length > 0 && (
+            <div className={styles.menuList}>
+              {selectedMenus.map(({ requestMenu, viewMenu }) => (
+                <MealMenuCard
+                  key={requestMenu.menuId}
+                  name={viewMenu.name}
+                  calories={viewMenu.calories}
+                  unit_quantity={viewMenu.unit_quantity}
+                  brand={viewMenu.brand}
+                  data_source={viewMenu.data_source}
+                  weight={viewMenu.weight ?? undefined}
+                  unit={viewMenu.unit}
+                  quantity={requestMenu.menuQuantity}
+                  icon="delete"
+                  onClick={() => handleMenuDetailOpen(requestMenu.menuId)}
+                  onIconClick={() => removeSelectedMenu(requestMenu.menuId)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </main>
+
+      <footer className={`footer`}>
+        <Button
+          onClick={handleSubmit}
+          variant="default"
+          size="m"
+          fullWidth
+          disabled={!canSubmit || isUpsertFolderPending}
+        >
+          {isUpsertFolderPending ? "저장 중…" : isEditMode ? "수정하기" : "저장하기"}
+        </Button>
+      </footer>
+    </section>
+  );
+}

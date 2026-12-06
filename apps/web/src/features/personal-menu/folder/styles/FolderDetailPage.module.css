@@ -1,0 +1,42 @@
+.root {
+  background-color: var(--background-gray-1);
+}
+
+.header {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.menuSectionHeader {
+  display: flex;
+  align-items: center;
+  padding-inline: 4px;
+  margin-top: 16px;
+  margin-bottom: 12px;
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trigger {
+  width: 24px;
+  height: 100%;
+}
+
+.popup {
+  background-color: var(--background-default);
+  border-radius: 12px;
+  box-shadow: var(--shadow-outer);
+  min-width: 127px;
+  overflow: hidden;
+}
+
+.item {
+  padding: 12px;
+}
+
+.danger {
+  color: var(--coral-600);
+}

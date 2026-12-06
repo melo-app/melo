@@ -1,0 +1,18 @@
+{
+  "cli": {
+    "version": ">= 18.5.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development"
+    },
+    "preview": { "distribution": "internal", "environment": "preview", "channel": "preview" },
+    "production": { "autoIncrement": true, "environment": "production", "channel": "production" }
+  },
+  "submit": {
+    "production": {}
+  }
+}

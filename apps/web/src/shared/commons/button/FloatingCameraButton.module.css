@@ -1,0 +1,29 @@
+.button {
+  align-items: center;
+  border: 0;
+  border-radius: 100px;
+  box-shadow: var(--shadow-outer);
+  cursor: pointer;
+  display: inline-flex;
+  height: 60px;
+  justify-content: center;
+  position: fixed;
+  right: 24px;
+  transition:
+    background-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease;
+  user-select: none;
+  width: 60px;
+}
+
+.primary {
+  background-color: var(--btn-default);
+  color: var(--background-default);
+}
+
+.light {
+  background-color: var(--background-default);
+  color: var(--btn-default);
+}

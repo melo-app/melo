@@ -1,0 +1,47 @@
+.sheetContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 0 16px;
+}
+
+.thumbnail {
+  place-items: center;
+  display: grid;
+  width: 100%;
+}
+
+.thumbnailImage {
+  height: 180px;
+  width: 180px;
+  object-fit: cover;
+}
+
+.title {
+  word-break: keep-all;
+}
+
+.infoGroup {
+  display: flex;
+  gap: 20px;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.sectionTitle {
+  color: var(--coral-500);
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.chipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.statusContainer {
+  place-items: center;
+  display: grid;
+  min-height: 220px;
+}

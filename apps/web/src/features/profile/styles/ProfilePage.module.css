@@ -1,0 +1,236 @@
+.page {
+  background-color: var(--background-default);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+  padding-bottom: calc(var(--tab-bar-inset) + 16px);
+}
+
+.headerIconButton {
+  place-items: center;
+  display: grid;
+  border-radius: 16px;
+}
+
+.nicknameRow {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+}
+
+.subscribeBadge {
+  background-color: var(--background-selected);
+  border-radius: 999px;
+  color: var(--primary-normal);
+  padding: 2px 8px;
+}
+
+.highlightText {
+  color: var(--coral-500);
+}
+
+.inlineIconButton {
+  place-items: center;
+  display: grid;
+  flex-shrink: 0;
+  border-radius: 16px;
+}
+
+.goalEditButton {
+  align-items: center;
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  margin-top: 8px;
+  border-radius: 16px;
+}
+
+.goalText {
+  word-break: keep-all;
+}
+
+.healthStatGroup {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 20px;
+}
+
+.activeCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  box-shadow: var(--shadow-outer);
+}
+
+.headerIconButton:active,
+.inlineIconButton:active,
+.goalEditButton:active,
+.activeCard:active {
+  background-color: var(--background-gray-1);
+}
+
+.amountUnit {
+  margin-left: 2px;
+}
+
+.weeklySection {
+  background-color: var(--background-default);
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 17px;
+  margin-top: 12px;
+}
+
+.weeklyHeader {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.weeklyTitle {
+  color: var(--text-primary);
+}
+
+.legendRow {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  width: fit-content;
+}
+
+.legendItem {
+  align-items: center;
+  color: var(--text-primary);
+  display: flex;
+  gap: 6px;
+}
+
+.legendDot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+}
+
+.legendTarget {
+  background-color: var(--status-error);
+}
+
+.legendCurrent {
+  background-color: var(--primary-normal);
+}
+
+.weeklyStatusText {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.weeklyChartSkeleton {
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) 50px;
+  width: 100%;
+}
+
+.weeklyChartSkeletonPlot {
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.weeklyChartSkeletonYAxis {
+  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2px 7px 4px 0;
+}
+
+.weeklyChartSkeletonCanvas {
+  min-height: 0;
+  overflow: visible;
+  position: relative;
+}
+
+.weeklyChartSkeletonGrid {
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  justify-content: space-between;
+  position: absolute;
+}
+
+.weeklyChartSkeletonGridLine {
+  border-top: 1px solid var(--border-subtle);
+  display: block;
+  width: 100%;
+}
+
+.weeklyChartSkeletonXAxis {
+  align-items: start;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-left: 35px;
+  padding-top: 12px;
+}
+
+.weeklyChartSkeletonXAxisTick {
+  justify-self: center;
+}
+
+.sheetContainer {
+  padding: 0 18px;
+}
+
+.fieldGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 40px;
+}
+
+.input {
+  padding: 14px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+.input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.nickNameErrorMessage {
+  color: var(--status-error);
+}
+
+.icon {
+  padding-left: 4px;
+}
+
+.weeklyChart {
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weeklyYLabel {
+  color: var(--text-tertiary);
+  padding-left: 22px;
+}
+
+.weeklyYLabelSkeleton {
+  margin-left: 22px;
+}

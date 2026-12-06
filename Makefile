@@ -2,7 +2,7 @@
 # CI(.github/workflows/ci.yml)도 `make check`를 호출하므로 로컬과 CI 검사가 같다.
 #
 # 합치기 진행 상황에 따라 아래 변수를 채운다(계획 이슈 `plan: 모노레포 합치기`):
-#   - 백엔드·프론트 이동 이슈: CHECK_TARGETS에 각 앱의 test·build 타깃 추가(백엔드: backend-test·backend-build)
+#   - 백엔드·프론트 이동 이슈: CHECK_TARGETS에 각 앱의 검사 타깃 추가(백엔드: backend-test·backend-build, 프론트: web-typecheck·web-lint·mobile-typecheck·mobile-lint)
 #     앱 자체 lock을 쓰는 동안 앱을 추가하면 ci.yml의 cache-dependency-path와 install 단계도 함께 고친다
 #   - workspaces 이슈: 루트 npm 명령, lint 타깃, 로컬 DB 타깃(ISSUE_CLEAN_TARGETS)
 #   - API 타입 이슈: GENERATED_PATHS := packages/api-types, generate 타깃, CHECK_TARGETS 맨 앞에 generate-check
@@ -15,7 +15,7 @@ HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
 # 로컬 MySQL DB 이름 → melo_dev_<이슈번호> (DB_NAME)
 DEV_DB_PREFIX       := melo
 GENERATED_PATHS     :=
-CHECK_TARGETS       := backend-test backend-build
+CHECK_TARGETS       := backend-test backend-build web-typecheck web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS :=
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -38,3 +38,37 @@ backend-test: backend-install ## 백엔드 단위 테스트(jest --runInBand)
 
 backend-build: backend-install ## 백엔드 빌드(nest build → apps/backend/dist)
 	cd $(BACKEND_DIR) && npm run build
+
+# ---- 웹(apps/web, React + Vite) · 앱(apps/mobile, Expo) ----
+# workspaces 이슈 전까지 각 앱 폴더의 package-lock.json으로 따로 설치한다.
+# npm ci가 끝나면 node_modules/.package-lock.json이 생긴다. 이 파일을 설치 표시로 써서
+# lock 파일이 바뀌었을 때만 다시 설치한다(CI는 매번 새로 설치, 로컬은 처음 한 번). 강제 재설치는 `make -B web-install`.
+# 프론트 이동 이슈(#2): 지금 통과하는 검사만 넣었다. 실패해서 빠진 검사(web vite build 등)는 #2 PR 본문 참고
+WEB_DIR    := apps/web
+MOBILE_DIR := apps/mobile
+
+$(WEB_DIR)/node_modules/.package-lock.json: $(WEB_DIR)/package-lock.json
+	cd $(WEB_DIR) && npm ci
+	@touch $@
+
+$(MOBILE_DIR)/node_modules/.package-lock.json: $(MOBILE_DIR)/package-lock.json
+	cd $(MOBILE_DIR) && npm ci
+	@touch $@
+
+.PHONY: web-install web-typecheck web-lint mobile-install mobile-typecheck mobile-lint
+web-install: $(WEB_DIR)/node_modules/.package-lock.json ## 웹 의존성 설치(apps/web, npm ci. lock이 바뀌었을 때만)
+
+# package.json의 build는 `tsc -b && vite build`. vite build는 Linux에서 실패해(#2 PR 본문) 타입 검사만 돈다
+web-typecheck: web-install ## 웹 타입 검사(tsc -b, 산출물 없음)
+	cd $(WEB_DIR) && npx tsc -b
+
+web-lint: web-install ## 웹 lint(eslint .)
+	cd $(WEB_DIR) && npm run lint
+
+mobile-install: $(MOBILE_DIR)/node_modules/.package-lock.json ## 앱 의존성 설치(apps/mobile, npm ci. lock이 바뀌었을 때만)
+
+mobile-typecheck: mobile-install ## 앱 타입 검사(tsc --noEmit)
+	cd $(MOBILE_DIR) && npx tsc --noEmit
+
+mobile-lint: mobile-install ## 앱 lint(expo lint)
+	cd $(MOBILE_DIR) && npm run lint

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/login/melo-logo.png" />
+    <link rel="apple-touch-icon" href="/login/melo-logo.png" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>melo</title>
+    <script>
+      if (typeof window.setImmediate !== "function" && /iPhone/.test(navigator.userAgent)) {
+        window.setImmediate = function (callback) {
+          return setTimeout(callback, 0);
+        };
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
