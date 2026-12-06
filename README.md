@@ -8,11 +8,12 @@
 
 ```
 apps/backend/        백엔드(NestJS 10, MySQL·TypeORM, Gemini). menu-ranker 기록 보존 이동
-apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← 이동 예정
-apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← 이동 예정
+apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← ihyeeun/melo frontend_web/에서 이동
+apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입               ← 예정
 .claude/             Claude Code 하네스(훅·스킬·권한)
-.github/workflows/   CI(make check)
+.github/             CI(workflows/ci.yml → make check), PR 템플릿
+.vscode/             에디터 설정(저장 시 eslint 자동 수정)
 docs/                에이전트 작업 흐름, 직접 이해할 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
 Makefile             명령 모음(make help). 하네스 공통 타깃은 Makefile.harness
@@ -50,6 +51,19 @@ cd apps/backend && PORT=13001 npm run start:dev
 - `apps/backend/.env`가 있어야 한다(커밋하지 않는다). 백엔드는 `dotenv.config({ override: true })`라서 `.env`에 `PORT`가 있으면 그 값이 위 `PORT=`보다 우선한다.
 - `apps/backend/.env.example`은 아직 없다. 변수 목록은 `apps/backend/README.md`와 설정 코드(`apps/backend/src/config/`)를 본다. TODO: `.env.example` 추가 여부는 사용자와 정한다.
 
+## 웹·앱 검사와 로컬 실행
+
+웹·앱은 workspaces 전까지 각 폴더의 `package-lock.json`으로 따로 설치한다. 아래 타깃이 처음 한 번(또는 lock이 바뀌면) `npm ci`를 먼저 돈다.
+
+```sh
+make web-typecheck     # apps/web: tsc -b
+make web-lint          # apps/web: eslint .
+make mobile-typecheck  # apps/mobile: tsc --noEmit
+make mobile-lint       # apps/mobile: expo lint
+```
+
+개발 서버·빌드는 각 앱 폴더의 npm 스크립트를 쓴다(`apps/web`: `npm run dev`, `apps/mobile`: `npm start`). 자세한 내용은 `apps/web/README.md`, `apps/mobile/README.md`.
+
 ## 병렬 작업 포트·DB
 
 브랜치 이름의 이슈 번호(`feat/#12-x` → 12)로 로컬 자원을 나눈다. `main`은 기본값.
@@ -67,4 +81,4 @@ cd apps/backend && PORT=13001 npm run start:dev
 
 ## 환경변수
 
-앱별 `.env.example`이 기준이다(이동 후 `apps/*/.env.example`). `.env` 파일은 커밋하지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 둔다.
+앱별 `.env.example`이 기준이다(`apps/web/.env.example`, `apps/mobile/.env.example`). 웹은 빌드 시 Sentry 소스맵 업로드용 `SENTRY_AUTH_TOKEN`도 읽는다. `.env` 파일은 커밋하지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 둔다.
