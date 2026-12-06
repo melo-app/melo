@@ -69,7 +69,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - Swagger 문서 설정(제목·인증 방식)은 `src/swagger/swagger-config.ts` 한 곳이다. 서버 `/api`(`main.ts`)와 추출 스크립트(`scripts/generate-openapi.ts`)가 함께 쓴다.
 - `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
 - 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
-- `ChatService`에서 provider를 새로 떼면 → `chat.module.ts` providers에 등록하고 `chat.module.spec.ts`에 주입 검사를 더한다. `ChatService` 생성자 인자 순서가 바뀌면 `new ChatService(...)`로 만드는 spec(`chat.service.spec.ts`·`chat.service.vector-fallback.spec.ts`·`chat.service.meal-time.spec.ts`·`src/utils/bmr.util.spec.ts`)과, 필드를 직접 넣는 `Object.create(ChatService.prototype)` spec도 고친다.
+- `ChatService`에서 provider를 새로 떼면 → `chat.module.ts` providers에 등록하고 `chat.module.spec.ts`에 주입 검사를 더한다. `ChatService` 생성자 인자 순서가 바뀌면 `new ChatService(...)`로 만드는 spec(`chat.service.spec.ts`·`chat.service.vector-fallback.spec.ts`·`chat.service.meal-time.spec.ts`·`chat.service.menu-board-local-match.spec.ts`·`src/utils/bmr.util.spec.ts`)과, 필드를 직접 넣는 `Object.create(ChatService.prototype)` spec도 고친다.
 - 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
