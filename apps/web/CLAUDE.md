@@ -34,7 +34,7 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - **클라이언트 상태**: zustand(`shared/stores/`, `features/*/stores/`). 일부는 localStorage에 저장한다.
 - **화면 스택**: Stackflow. `stackflowRouter.tsx`의 `ACTIVITIES`(컴포넌트)와 `ACTIVITY_ROUTES`(경로)가 화면 등록부이고, `historySyncPlugin`이 URL과 스택을 맞춘다. 화면 이동은 이 파일의 `navigate`를 쓴다. 바텀시트 화면은 `BOTTOM_SHEET_ACTIVITY_NAMES`에 넣는다.
 - **API 함수**: `features/*/api/*.ts`에서 `appApiData<응답DTO>({ endpoint, method, body | params })`. 실패하면 `AppApiError`를 던지고 화면 문구는 `apiErrorMessage.ts`의 표로 정한다. 화면을 떠나면 진행 중 요청을 취소한다(`screenRequestCancellationPlugin` → 앱에 `API_CANCEL`).
-- **응답 타입**: `shared/api/types/api.*.dto.ts`에 손으로 쓴다. API 타입 생성(#5)이 들어오면 `packages/api-types`로 바뀐다.
+- **응답 타입**: `shared/api/types/api.*.dto.ts`에 손으로 쓴다. 백엔드에서 생성한 타입은 `@melo/api-types`(`packages/api-types`)에 있고, 화면별 전환은 #8에서 한다.
 
 ## 빌드·배포·환경변수
 
@@ -59,7 +59,7 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - `PATH`에 화면을 추가하면 → `stackflowRouter.tsx`의 `ACTIVITIES`·`ACTIVITY_ROUTES`에 등록한다(타입이 둘의 키를 맞추게 한다). 탭 첫 화면 경로를 바꾸면 → `appTabConfig.ts`의 `APP_TAB_PATHS`와 앱 `appTabNavigation.ts`의 `TAB_PATH_MAP`도.
 - 앱 탭 이름(`AppTabName`)을 추가·변경하면 → 앱 `appTabNavigation.ts`(`TAB_PATH_MAP`, `normalizeTabConfig`)와 앱 탭 레이아웃(`app/(tabs)/`)도. 모르는 탭은 옛 앱이 버린다.
 - 브라우저에서 여는 경로(`/auth/kakao/*`, `/settings/feedback` 등)를 바꾸면 → 백엔드 카카오 웹 리다이렉트 설정과 앱 `app.config.ts`의 Android `intentFilters`(`/settings/feedback`)·`public/.well-known/assetlinks.json`을 확인한다.
-- 백엔드 응답을 바꾸는 PR이면 → `shared/api/types/api.*.dto.ts`와 그 응답을 쓰는 화면을 같이 본다(#5 전까지 기계 검사 없음).
+- 백엔드 응답을 바꾸는 PR이면 → `shared/api/types/api.*.dto.ts`와 그 응답을 쓰는 화면을 같이 본다(웹이 `@melo/api-types`로 바뀌기 전까지 기계 검사 없음, #8).
 - `VITE_*`를 추가하면 → `.env.example`, Vercel 환경변수(사용자 단계), 이 파일의 환경변수 줄.
 
 ## 알려진 문제
