@@ -1,27 +1,22 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChatService } from './chat.service';
+import {
+  calculateCharacterDiceScore,
+  calculateMenuSimilarity,
+  findMostSimilarMenu,
+  findMostSimilarMenuAboveThreshold as findMostSimilarMenuAboveThresholdTyped,
+  findMostSimilarMenuWithScore,
+  normalizeCompactText,
+  normalizeComparableText,
+  normalizeMenuMatchText,
+} from './menu-text-similarity.util';
 
-// 1차: 옮기기 전 ChatService 메서드로 기대값을 고정한다(이동 후 같은 기대값으로 새 함수를 검사).
-const legacy = Object.create(ChatService.prototype) as any;
-const normalizeComparableText = (value: string) =>
-  legacy.normalizeComparableText(value);
-const normalizeMenuMatchText = (value: string) =>
-  legacy.normalizeMenuMatchText(value);
-const normalizeCompactText = (value: string) =>
-  legacy.normalizeCompactText(value);
-const calculateCharacterDiceScore = (left: string, right: string) =>
-  legacy.calculateCharacterDiceScore(left, right);
-const calculateMenuSimilarity = (input: string, menu: any) =>
-  legacy.calculateMenuSimilarity(input, menu);
-const findMostSimilarMenuWithScore = (input: string, menus: any[]) =>
-  legacy.findMostSimilarMenuWithScore(input, menus);
-const findMostSimilarMenu = (input: string, menus: any[]) =>
-  legacy.findMostSimilarMenu(input, menus);
+// 기대값은 #40 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋 241785c).
+// MenuEntity를 받는 함수라 테스트에서는 이름·브랜드·카테고리만 있는 객체를 넘긴다.
 const findMostSimilarMenuAboveThreshold = (
   input: string,
   menus: any[],
   minSimilarity: number,
-) => legacy.findMostSimilarMenuAboveThreshold(input, menus, minSimilarity);
+) => findMostSimilarMenuAboveThresholdTyped(input, menus, minSimilarity);
 
 describe('normalizeComparableText', () => {
   it('lowercases, unifies 계란/후라이 spelling and turns symbols into single spaces', () => {

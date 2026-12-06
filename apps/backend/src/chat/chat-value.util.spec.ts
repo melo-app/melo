@@ -1,21 +1,17 @@
-import { asNullableNumber } from './chat-value.util';
-import { ChatService } from './chat.service';
+import {
+  asNonEmptyString,
+  asNullableNumber,
+  escapeRegExp,
+  firstDefined,
+  inferDominantValue,
+  mergeMenusById as mergeMenusByIdTyped,
+  mergeTextValues,
+} from './chat-value.util';
+import { mapWithConcurrency } from '../utils/concurrency.util';
 
-// 1차(#40): 옮기기 전 ChatService 메서드로 기대값을 고정한다(이동 후 같은 기대값으로 새 함수를 검사).
-const legacy = Object.create(ChatService.prototype) as any;
-const asNonEmptyString = (value: unknown) => legacy.asNonEmptyString(value);
-const firstDefined = (...values: unknown[]) => legacy.firstDefined(...values);
-const mergeMenusById = (...groups: any[][]) => legacy.mergeMenusById(...groups);
-const mergeTextValues = (...groups: string[][]) =>
-  legacy.mergeTextValues(...groups);
-const inferDominantValue = (values: Array<string | null | undefined>) =>
-  legacy.inferDominantValue(values);
-const escapeRegExp = (value: string) => legacy.escapeRegExp(value);
-const mapWithConcurrency = <T, R>(
-  items: T[],
-  concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>,
-): Promise<R[]> => legacy.mapWithConcurrency(items, concurrency, mapper);
+// 기대값은 #40 이동 전 ChatService 메서드로 먼저 통과시킨 값이다(첫 커밋 241785c).
+// mapWithConcurrency는 ChatService 메서드와 본문이 같은 utils/concurrency.util 함수를 검사한다.
+const mergeMenusById = (...groups: any[][]) => mergeMenusByIdTyped(...groups);
 
 // 기대값은 #23 이동 전 ChatService.asNullableNumber로 먼저 통과시킨 값이다
 // (food-image-geometry.util.spec.ts의 첫 커밋에서 옮겨 옴).
