@@ -40,6 +40,16 @@ make backend-build  # 백엔드 빌드(apps/backend/dist)
 make hooks-test  # Claude Code 훅 테스트
 ```
 
+## 백엔드 로컬 실행
+
+```sh
+make dev-env                                   # 이 worktree의 API_PORT 확인(예: 이슈 1 → 13001)
+cd apps/backend && PORT=13001 npm run start:dev
+```
+
+- `apps/backend/.env`가 있어야 한다(커밋하지 않는다). 백엔드는 `dotenv.config({ override: true })`라서 `.env`에 `PORT`가 있으면 그 값이 위 `PORT=`보다 우선한다.
+- `apps/backend/.env.example`은 아직 없다. 변수 목록은 `apps/backend/README.md`와 설정 코드(`apps/backend/src/config/`)를 본다. TODO: `.env.example` 추가 여부는 사용자와 정한다.
+
 ## 병렬 작업 포트·DB
 
 브랜치 이름의 이슈 번호(`feat/#12-x` → 12)로 로컬 자원을 나눈다. `main`은 기본값.

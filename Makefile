@@ -3,6 +3,7 @@
 #
 # 합치기 진행 상황에 따라 아래 변수를 채운다(계획 이슈 `plan: 모노레포 합치기`):
 #   - 백엔드·프론트 이동 이슈: CHECK_TARGETS에 각 앱의 test·build 타깃 추가(백엔드: backend-test·backend-build)
+#     앱 자체 lock을 쓰는 동안 앱을 추가하면 ci.yml의 cache-dependency-path와 install 단계도 함께 고친다
 #   - workspaces 이슈: 루트 npm 명령, lint 타깃, 로컬 DB 타깃(ISSUE_CLEAN_TARGETS)
 #   - API 타입 이슈: GENERATED_PATHS := packages/api-types, generate 타깃, CHECK_TARGETS 맨 앞에 generate-check
 
@@ -25,6 +26,7 @@ include Makefile.harness
 BACKEND_DIR := apps/backend
 
 # npm ci가 끝나면 node_modules/.package-lock.json이 생긴다. lock 파일이 그보다 새로울 때만 다시 설치한다.
+# 파일 시각만 비교하므로 lock에 없는 패키지를 직접 설치했거나 node_modules가 꼬였으면 `make -B backend-install`로 강제 재설치한다.
 $(BACKEND_DIR)/node_modules/.package-lock.json: $(BACKEND_DIR)/package-lock.json
 	cd $(BACKEND_DIR) && npm ci
 
