@@ -77,6 +77,8 @@ npm run db:migration:show                                # 적용 상태 확인(
 - 엔티티에 컬럼을 추가·삭제하는 마이그레이션을 만들면 → 배포 순서(확장·축소 두 단계)를 PR 본문에 적는다(`docs/deployment.md` "배포와 마이그레이션 순서").
 - tar에 넣는 내용(`deploy/pack-release.sh`)이나 런타임에 `dist` 밖 파일을 읽는 코드를 추가하면 → `make backend-release`로 만든 tar를 풀어 `node dist/main`이 뜨는지 확인한다(`.env`·인증서 같은 서버 전용 파일은 tar가 아니라 서버 `shared/`에 둔다).
 - 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `.env.example`(값 없이 이름만), `apps/backend/README.md`의 환경변수 예시를 같이 고친다. 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
+- 루트 `package.json`의 `overrides`(NestJS 10이 정확한 버전으로 고정한 `multer`·`body-parser`·`lodash`·`js-yaml`의 취약점 수정 버전, #25)를 바꾸면 → npm 10.8.2는 workspaces에서 기존 lock 노드에 overrides를 반영하지 않는다. 바꾼 부모 아래 노드를 "백엔드만 workspace로 둔 임시 폴더에서 처음부터 푼 lock"의 같은 항목으로 바꾸고 `make backend-deps-check`(`make check`에 포함)로 확인한다(경위는 #25). `npm dedupe`는 이 노드를 원래 버전으로 되돌리므로 쓰지 않는다. `npm ls -w apps/backend`가 이 노드를 `invalid`로 표시하는 것은 이 때문이다. `multer`·`body-parser`는 `apps/backend/package.json`의 직접 의존성 범위도 같은 버전으로 맞춘다. NestJS 11로 올리면 overrides가 아직 필요한지 보고 필요 없으면 지운다.
+- `mysql2`를 3.26 이상으로 올리면 → 3.26부터 TLS 없는 연결에서 `caching_sha2_password`의 서버 공개키 조회를 기본으로 막는다(`allowPublicKeyRetrieval`). `src/config/typeorm.config.ts`에 `ssl`이 없어 RDS 인증 캐시가 빈 상태에서 연결이 거부될 수 있으므로, RDS 연결 방식(TLS 또는 이 옵션)을 사용자와 먼저 정한다. 그때까지 `~3.25.0`을 유지한다(#25).
 
 ## 데이터·스키마 메모
 

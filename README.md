@@ -48,6 +48,7 @@ make dev-env         # 이 worktree의 이슈 번호·포트·DB 이름
 make check           # PR 전 전체 검사(CI와 같음)
 make generate        # API 타입 생성(백엔드 Swagger → packages/api-types). 컨트롤러·DTO를 바꾸면 실행 후 커밋
 make generate-check  # 커밋된 API 타입이 최신인지 검사(make check 맨 앞)
+make backend-deps-check   # 루트 package.json overrides가 package-lock.json에 반영돼 있는지 검사(npm dedupe 금지, apps/backend/CLAUDE.md)
 make api-types-typecheck  # packages/api-types 보조 타입 검사
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
