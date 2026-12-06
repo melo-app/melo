@@ -6,6 +6,9 @@ import { ChatService } from './chat.service';
 // 입력 문장의 끼니 단어 → 서버 시각(inferMealTimeFromClock) 순으로 대체한다.
 // 고치기 전에는 1.5 같은 값이 검사를 통과해 mealTimeShareMap[1.5]가 undefined가 되고
 // 모든 메뉴 점수가 NaN이 됐다.
+// 범위: analyzeChatWithGemini의 정규화와, 그 결과로 매긴 점수까지 본다. recommend() 전체는
+// 부르지 않고 끼니 결정(`meal_time ?? inferMealTimeFromClock`)을 analyzeAndRank에서 같은 순서로
+// 다시 쓴다. recommend()가 끼니를 정하는 방식이 바뀌면 analyzeAndRank도 맞춘다.
 
 const SERVER_CLOCK_MEAL_TIME = 1;
 
@@ -192,13 +195,13 @@ describe('ChatService analyzeChatWithGemini meal_time (#51)', () => {
     }
   });
 
-  it('ranks menus in a fixed order (scores are distinct numbers)', async () => {
+  // 특정 순위는 점수 가중치가 정하므로 고정하지 않는다(가중치 검증은 chat-recommendation-score.util.spec).
+  it('gives distinct finite scores so the ranking is decided', async () => {
     const service = createService({ meal_time: 1.5 });
 
     const { ranked } = await analyzeAndRank(service, '메뉴 추천해줘');
 
     ranked.forEach(({ score }) => expect(Number.isFinite(score)).toBe(true));
     expect(new Set(ranked.map(({ score }) => score)).size).toBe(MENUS.length);
-    expect(ranked.map(({ id }) => id)).toEqual([1, 3, 2]);
   });
 });
