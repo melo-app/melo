@@ -204,13 +204,17 @@ Gemini generateContent 호출(모델 fallback·요청 취소 포함)은 `src/gem
 
 ## Food image menu cache
 
-음식 사진 인식(`POST /home/recognizeFoodImage`, chat 음식 사진 피드백)과 벡터 검색이 꺼졌거나 실패했을 때의
-chat 일반 메뉴 매칭(메뉴판 추천은 이 목록에서 `(식약처_음식)` 메뉴만 거른다)은 후보 계산에 공용 메뉴 전체 목록을 쓴다(`src/food-image`의 `FoodImageMenuCatalog`).
+음식 사진 인식(`POST /home/recognizeFoodImage`, chat 음식 사진 피드백)과 chat 로컬 메뉴 매칭은 후보 계산에
+공용 메뉴 전체 목록을 쓴다(`src/food-image`의 `FoodImageMenuCatalog`). chat 로컬 메뉴 매칭은 벡터 검색이 꺼졌을 때와,
+메뉴판 추천·피드백·자연어 식사 기록에서 벡터 검색이 실패했을 때 돈다. 메뉴판·채팅 추천의 로컬 매칭은 이 목록에서
+`(식약처_음식)` 메뉴만 거른다.
 공용 메뉴(`menu.user`가 null)는 프로세스 메모리에 하나만 캐시해 home·chat이 같이 쓰고, 개인 메뉴는 요청마다 DB에서 읽는다.
 
 ```env
 FOOD_IMAGE_PUBLIC_MENU_CACHE_TTL_MS=300000  # 기본 5분, 0이면 캐시하지 않음
 ```
+
+`0`이면 위 기능이 요청마다 공용 메뉴 전체를 DB에서 읽으므로 운영에서는 쓰지 않는다.
 
 `/home/importMenusCsv`로 메뉴를 넣으면 캐시를 바로 비운다. 스크립트나 SQL로 DB를 직접 바꾸면
 최대 TTL 동안 이전 목록이 쓰이므로, 즉시 반영해야 하면 서버(pm2)를 재시작한다.

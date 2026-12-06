@@ -247,7 +247,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     expect(candidateIds).toEqual([101, 102, 103]);
   });
 
-  it('같은 메뉴로 매칭된 후보는 한 번만, 최대 개수까지만 MenuEntity로 읽는다', async () => {
+  it('같은 메뉴로 매칭된 후보는 한 번만 읽고, 결과는 최대 개수까지만 돌려준다', async () => {
     process.env.GEMINI_GENERIC_MENU_MATCHED_MENU_LIMIT = '2';
     const { service, getMenusByIds } = createService();
 
@@ -262,20 +262,33 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     );
 
     expect(getMenusByIds).toHaveBeenCalledTimes(1);
-    expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 102]);
+    expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 102, 103]);
     expect(menus.map((menu: any) => menu.id)).toEqual([101, 102]);
   });
 
-  it('후보로 고른 뒤 지워진 메뉴는 결과에서 빠진다', async () => {
+  it('캐시를 읽은 뒤 지워진 메뉴는 빠지고, 개수 제한은 남은 메뉴에 건다', async () => {
+    process.env.GEMINI_GENERIC_MENU_MATCHED_MENU_LIMIT = '2';
     const { service, getMenusByIds } = createService();
-    getMenusByIds.mockResolvedValue([{ ...MENU_ROWS[2], is_deleted: 0 }]);
+    // 101이 캐시 TTL 안에 지워졌다고 친다(실제 getMenusByIds는 is_deleted=1을 뺀다).
+    getMenusByIds.mockImplementation(async (_userId: number, ids: number[]) =>
+      ids
+        .filter((id) => id !== 101)
+        .map((id) => ({
+          ...MENU_ROWS.find((menu) => menu.id === id),
+          is_deleted: 0,
+        })),
+    );
 
     const menus = await service.matchGenericMenuCandidatesToDbMenusLocally(
       USER_ID,
-      CANDIDATES,
+      [
+        CANDIDATES[0],
+        { name: '된장찌개', originalName: null, brand: null, category: null },
+        CANDIDATES[1],
+      ],
     );
 
-    expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 103]);
-    expect(menus.map((menu: any) => menu.id)).toEqual([103]);
+    expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 102, 103]);
+    expect(menus.map((menu: any) => menu.id)).toEqual([102, 103]);
   });
 });

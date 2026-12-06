@@ -7513,14 +7513,15 @@ ${JSON.stringify(
             ?.id ?? null,
       )
       .filter((menuId): menuId is number => menuId !== null);
-    // Set은 처음 넣은 순서를 지키므로 예전 mergeMenusById(첫 항목 유지) → slice와 같은 id 목록이다.
-    const selectedMenuIds = Array.from(new Set(matchedMenuIds)).slice(
-      0,
-      this.getGeminiGenericMenuMatchedMenuLimit(),
+    // Set은 처음 넣은 순서를 지키므로 예전 mergeMenusById(첫 항목 유지)와 같은 순서다.
+    // getMenusByIds는 id 순서를 지키고 캐시를 읽은 뒤 지워진 메뉴를 빼므로, 개수 제한은 읽은 뒤에 건다.
+    // 지워진 메뉴를 고른 후보는 다음 순위 메뉴로 바꾸지 않고 빠진다(캐시 TTL 안에서만 생긴다).
+    const menus = await this.getMenusByIds(
+      userId,
+      Array.from(new Set(matchedMenuIds)),
     );
 
-    // getMenusByIds는 id 순서를 지키고, 캐시 뒤에 지워진 메뉴는 뺀다.
-    return await this.getMenusByIds(userId, selectedMenuIds);
+    return menus.slice(0, this.getGeminiGenericMenuMatchedMenuLimit());
   }
 
   private findMostSimilarGenericCandidateMenu<T extends SimilarityMenu>(
