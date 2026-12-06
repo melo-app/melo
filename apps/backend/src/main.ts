@@ -4,11 +4,8 @@ dotenv.config({ override: true });
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import {
-  SwaggerModule,
-  DocumentBuilder,
-  SwaggerCustomOptions,
-} from '@nestjs/swagger';
+import { SwaggerModule, SwaggerCustomOptions } from '@nestjs/swagger';
+import { buildSwaggerConfig } from './swagger/swagger-config';
 import { LoggingInterceptor } from './interceptors/logging-interceptor';
 import { ValidationPipe } from '@nestjs/common';
 // import * as cookieParser from 'cookie-parser';
@@ -26,29 +23,8 @@ async function bootstrap() {
   });
 
   const app = await NestFactory.create(AppModule);
-  const config = new DocumentBuilder()
-    .setTitle('MELO API')
-    .setDescription(
-      'Melo API 문서입니다.  \nstatusCode 500은 에러는 서버 에러 -> 에러 내용과 함께 백엔드와 공유',
-    )
-    .setVersion('1.0')
-    // .addTag('gyms')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'JWT',
-        description: 'Enter JWT token',
-        in: 'header',
-      },
-      'accessToken',
-    )
-    // .setTermsOfService('사이트 주소')
-    // .setContact('담당자', '사이트 주소', '이메일 주소')
-    // .setLicense('라이센스명', '사이트 주소')
-    // .addServer('http://13.209.47.246:3000/', 'production')
-    .build();
+  // 문서 설정은 추출 스크립트(scripts/generate-openapi.ts)와 공유한다.
+  const config = buildSwaggerConfig();
 
   const documentFactory = () => SwaggerModule.createDocument(app, config);
   const theme = new SwaggerTheme();
