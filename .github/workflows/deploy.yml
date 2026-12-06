@@ -20,7 +20,7 @@ on:
       - 'apps/backend/**' # 코드와 배포 스크립트(apps/backend/deploy/)
       - '!apps/backend/**/*.md' # !는 앞 패턴에서 뺀다
       - '!apps/backend/docs/**'
-      - 'packages/api-types/**'
+      # packages/api-types(생성 타입)는 운영 백엔드가 쓰지 않아(tar에도 없음) 넣지 않는다. 생성물은 apps/backend 변경과 함께 바뀐다.
       - 'package.json' # workspaces 목록
       - 'package-lock.json' # 백엔드 의존성 버전
       - '.nvmrc' # Node 버전(서버와 같아야 한다)
@@ -55,7 +55,7 @@ jobs:
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
             { echo "::error::$GITHUB_SHA는 main에 없는 커밋입니다"; exit 1; }
           latest="$(git log -1 --format=%H origin/main -- apps/backend ':(exclude,glob)apps/backend/**/*.md' \
-            ':(exclude)apps/backend/docs' packages/api-types package.json package-lock.json .nvmrc .github/workflows/deploy.yml)"
+            ':(exclude)apps/backend/docs' package.json package-lock.json .nvmrc .github/workflows/deploy.yml)"
           [ -z "$latest" ] || git merge-base --is-ancestor "$latest" "$GITHUB_SHA" ||
             { echo "::error::main에 더 새로운 백엔드 변경($latest)이 있어 이 실행($GITHUB_SHA)은 배포하지 않습니다. 최신 실행을 확인하세요"; exit 1; }
       - uses: actions/setup-node@v4

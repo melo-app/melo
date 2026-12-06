@@ -89,7 +89,9 @@ class GeneratedFileTest(GuardTestCase):
         self.assertBlocked(run_guard("Edit", {"file_path": "C:" + path}, self.tmp))
 
     def test_other_files_allowed(self) -> None:
-        for p in ("/repo/api/openapi.yaml", "/repo/internal/api/generate.go", "/repo/src/main.ts", "/repo/README.md"):
+        # packages/api-types의 손으로 쓰는 파일(보조 타입·README)은 생성 파일 옆에 있어도 고칠 수 있어야 한다.
+        for p in ("/repo/api/openapi.yaml", "/repo/internal/api/generate.go", "/repo/src/main.ts", "/repo/README.md",
+                  "/repo/packages/api-types/src/index.ts", "/repo/packages/api-types/README.md"):
             with self.subTest(path=p):
                 self.assertAllowed(run_guard("Edit", {"file_path": p}, self.tmp))
 

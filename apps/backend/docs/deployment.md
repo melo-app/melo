@@ -4,7 +4,7 @@
 
 ## 언제 배포되나
 
-- `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/` 제외), `packages/api-types/**`, 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
+- `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/` 제외), 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드와 `packages/api-types`(웹·앱용 생성 타입, 운영 백엔드는 쓰지 않음)만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
 - 옛 실행을 다시 돌려도(Re-run) 운영이 뒤로 가지 않습니다. 이 커밋이 `main`에 있고, `main`에서 위 경로를 마지막으로 바꾼 커밋을 포함할 때만 배포합니다(`Refuse stale commit` 단계).
 - Actions → Deploy backend to EC2 → Run workflow로 `main`을 수동 배포할 수 있습니다.
 - **전환 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.

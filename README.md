@@ -10,7 +10,7 @@
 apps/backend/        백엔드(NestJS 10, MySQL·TypeORM, Gemini). menu-ranker 기록 보존 이동
 apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← ihyeeun/melo frontend_web/에서 이동
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
-packages/api-types/  백엔드 Swagger에서 생성한 API 타입               ← 예정
+packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
 .claude/             Claude Code 하네스(훅·스킬·권한)
 .github/             CI(workflows/ci.yml → make check), 백엔드 배포(workflows/deploy.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
@@ -37,7 +37,7 @@ make setup       # 루트에서 npm ci 한 번으로 세 앱 의존성 설치
 make check       # 설치가 맞는지 확인(아래 검사 전체)
 ```
 
-세 앱은 루트 `package.json`의 **npm workspaces**로 묶여 있다. 잠금 파일은 루트 `package-lock.json` 하나뿐이고, 앱 폴더에서 `npm install`을 따로 돌리지 않는다. 의존성을 추가할 때는 루트에서 `npm install <패키지> -w apps/<앱>`을 쓴다. 의존성은 지금처럼 각 앱의 `apps/<앱>/node_modules`에 설치되고, 루트 `node_modules`에는 앱 링크만 생긴다(앱 `react@19.1.0`과 웹 `react@19.2.8`이 섞이지 않는다).
+세 앱과 `packages/api-types`는 루트 `package.json`의 **npm workspaces**로 묶여 있다. 잠금 파일은 루트 `package-lock.json` 하나뿐이고, 앱 폴더에서 `npm install`을 따로 돌리지 않는다. 의존성을 추가할 때는 루트에서 `npm install --install-strategy=nested <패키지> -w <workspace>`를 쓴다. 의존성은 지금처럼 각 workspace의 `node_modules`(`apps/<앱>/node_modules`, `packages/<패키지>/node_modules`)에 설치되고, 루트 `node_modules`에는 workspace 링크만 생긴다(앱 `react@19.1.0`과 웹 `react@19.2.8`이 섞이지 않는다). `--install-strategy=nested`를 빼면 npm이 새 의존성을 루트로 올리면서 다른 앱 폴더의 더 오래된 같은 패키지를 지워, 그 앱이 쓰는 버전이 바뀔 수 있다.
 
 ## 명령
 
@@ -46,6 +46,9 @@ make check       # 설치가 맞는지 확인(아래 검사 전체)
 ```sh
 make dev-env         # 이 worktree의 이슈 번호·포트·DB 이름
 make check           # PR 전 전체 검사(CI와 같음)
+make generate        # API 타입 생성(백엔드 Swagger → packages/api-types). 컨트롤러·DTO를 바꾸면 실행 후 커밋
+make generate-check  # 커밋된 API 타입이 최신인지 검사(make check 맨 앞)
+make api-types-typecheck  # packages/api-types 보조 타입 검사
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다

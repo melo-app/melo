@@ -63,7 +63,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 명령은 `Makefile`에 모은다(`make help`, 처음 설치는 `make setup`). 하네스 타깃은 `Makefile.harness`(include). PR 전에는 `make check`, CI(`.github/workflows/ci.yml`)도 같은 타깃을 호출한다. 디렉터리·명령 설명은 `README.md`. Node는 루트 `.nvmrc`(20.20.1) 하나로 맞춘다.
 
-- **API는 백엔드 코드가 원본.** 컨트롤러·DTO와 Swagger 데코레이터 수정 → `make generate`(앱을 띄우지 않고 `packages/api-types/openapi.json` 추출 → `*.gen.ts` 생성) → 웹·앱 수정 순서. 생성 파일은 직접 고치지 않고(훅이 막는다, `GENERATED_FILE_PATTERNS`), `make generate-check`가 생성물이 최신인지 검사한다. (API 타입 이슈가 머지되기 전까지는 계약 스냅샷 테스트만 있다.)
+- **API는 백엔드 코드가 원본.** 컨트롤러·DTO와 Swagger 데코레이터 수정 → `make generate`(Nest preview 모드로 DB 연결 없이 `packages/api-types/openapi.json` 추출 → `src/schema.gen.ts` 생성) → 생성물 커밋 → 웹·앱 수정 순서. 생성 파일은 직접 고치지 않고(훅이 막는다, `GENERATED_FILE_PATTERNS`), `make generate-check`(`make check` 맨 앞)가 생성물이 최신인지 검사한다. 패키지 규칙은 `packages/api-types/CLAUDE.md`.
 - **기존 응답 형식을 유지한다.** 성공 `{message, statusCode, data}`(`ResponseTransformInterceptor` + `@ResponseMsg`), 에러 `{message, statusCode, error}`(`CustomHttpExceptionFilter`). 새 API도 같은 형식을 쓴다. 다른 오류 체계로 바꾸려면 강제 업데이트가 갖춰진 뒤 사용자와 정한다.
 - **설정은 환경변수로.** 앱별 `.env.example`이 변수 목록의 기준이고 설정 코드와 함께 갱신한다. `EXPO_PUBLIC_*`·`VITE_*`는 번들에 그대로 들어가는 공개값이므로 비밀값을 넣지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 두고, 이미 발급받은 키·토큰을 그대로 옮겨 쓴다.
 - **외부 의존 실패가 서비스를 막지 않는다.** 외부 호출은 추상 클래스(DI 토큰) 뒤에 두고 Fake 구현으로 테스트한다(예: `GeminiClient`/`FakeGeminiClient`, `FileStorage`/`FakeFileStorage`).
@@ -76,7 +76,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 ## X를 바꾸면 Y도 (루트 파일)
 
 - 앱을 추가·이동하면 → 루트 `package.json`의 `workspaces`(`apps/*`·`packages/*` 밖이면), 루트에서 `npm install`로 `package-lock.json` 갱신, `Makefile`의 앱 타깃·`CHECK_TARGETS`, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`.
-- 의존성을 추가·변경하면 → 루트에서 `npm install <패키지> -w apps/<앱>`으로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다.
+- 의존성을 추가·변경하면 → 루트에서 `npm install --install-strategy=nested <패키지> -w <workspace>`로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다. `nested`를 빼면 npm이 새 패키지를 루트로 올리면서 다른 앱의 더 오래된 같은 패키지를 지워 버전이 바뀐다(#5에서 확인). lock diff에서 기존 항목이 바뀌지 않았는지 확인한다.
 - `.github/workflows/deploy.yml`의 `on.push.paths`를 바꾸면 → 같은 파일 `Refuse stale commit` 단계의 `git log` 경로와 `apps/backend/docs/deployment.md` "언제 배포되나"도.
 - 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
@@ -95,8 +95,8 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - `apps/backend`: NestJS 10. MySQL(RDS, TypeORM)이 주 저장소, PostgreSQL + pgvector는 메뉴 임베딩 검색용 선택 사이드카. Gemini REST(axios 직접), S3 업로드. 운영은 EC2 한 대(pm2 앱 `main`, Node 20.20.1, `/health`).
 - `apps/web`: React 19 + Vite. Stackflow(화면 스택), TanStack Query, zustand, Seed Design. Vercel 배포. 앱 WebView가 이 웹을 띄운다.
 - `apps/mobile`: Expo SDK 54(RN 0.81, expo-router). 카카오·Apple 로그인, HealthKit·Health Connect, 카메라, 웹을 띄우는 WebView. EAS 빌드·업데이트, Sentry.
-- `packages/api-types`: 백엔드 Swagger에서 추출한 `openapi.json`과 생성 타입(`*.gen.ts`). 웹·앱이 import한다.
-- npm workspaces로 묶는다(#3). `packages/api-types`는 API 타입 이슈(#5)에서 생긴다. 앱별 규칙·구조·연쇄 수정은 `apps/*/CLAUDE.md`.
+- `packages/api-types`(`@melo/api-types`): 백엔드 Swagger에서 추출한 `openapi.json`, 생성 타입(`src/schema.gen.ts`), 보조 타입(`src/index.ts`). 웹·앱이 `import type`으로 쓴다(전환은 #8).
+- npm workspaces로 묶는다(#3). 앱별 규칙·구조·연쇄 수정은 `apps/*/CLAUDE.md`·`packages/*/CLAUDE.md`.
 
 ## 시크릿 파일
 
