@@ -54,10 +54,8 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 ## MELO 고유 규칙 (예외 없음)
 
 - **API 계약을 함부로 바꾸지 않는다.** 경로, 요청 DTO 필드, 응답 키·형태·타입, 상태 코드, 에러 형식, 오타가 있는 기존 경로·키(`/userAuth/defaltRatio`, `'recorded-dates'` 등)까지 그대로 둔다. 계약 스냅샷 테스트(`apps/backend/src/contract/`)를 유지하고, 깨지면 계약 변경부터 의심한다. 생성 타입(`packages/api-types`) + 앱·웹 타입 검사가 두 번째 안전장치다.
-- **타임존 처리 코드는 요청 없이 수정하지 않는다.** 서버 로컬 시간과 KST 계산이 섞여 있지만 프론트가 현재 동작에 맞춰 보정하고 있다.
-- 레거시 추천 파이프라인(`ChatService.recommendWithLegacyPipeline`)과 그 헬퍼는 롤백용으로 보존한다.
-- 브랜드 메뉴·영양정보 수집·수정·재출력 전에는 매번 `apps/backend/docs/brand-nutrition-collection-rules.md`를 처음부터 끝까지 읽는다.
-- 마이그레이션, 대량 import, 벡터 인덱싱, 벤치마크, 외부 API를 부르는 스크립트는 사용자 허락 없이 실행하지 않는다. 엔티티를 바꾸면 마이그레이션 필요 여부를 알리고, 요청 없이 생성·실행하지 않는다.
+- 백엔드 코드 규칙(타임존 코드, 레거시 추천 파이프라인 보존, 브랜드 수집 규칙 문서, 엔티티 변경 시 마이그레이션 알림)은 `apps/backend/CLAUDE.md`에 있다.
+- 마이그레이션, 대량 import, 벡터 인덱싱, 벤치마크, 외부 API를 부르는 스크립트는 사용자 허락 없이 실행하지 않는다.
 - 운영 DB 조회는 `START TRANSACTION READ ONLY`에서 SELECT만 한다.
 - 운영 EC2는 메모리가 911MB다. 앱이 떠 있는 상태로 서버에서 `npm ci`·빌드를 돌리면 서버가 멈춘다.
 
@@ -71,9 +69,14 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **외부 의존 실패가 서비스를 막지 않는다.** 외부 호출은 추상 클래스(DI 토큰) 뒤에 두고 Fake 구현으로 테스트한다(예: `GeminiClient`/`FakeGeminiClient`, `FileStorage`/`FakeFileStorage`).
 - **테스트.** 새 외부 패키지·도구 도입은 사용자와 먼저 정한다. 보고할 때는 실행한 검사와, 서비스·자격 증명이 없어 건너뛴 검사를 구분해 적는다.
 - **훅.** `.claude/settings.json`의 PreToolUse 훅(`.claude/hooks/guard.py`)이 생성 파일 편집, main 커밋과 main으로의 push, 인증서·서명 키를 여는 셸 명령을 exit 2로 막는다. 훅이 실패하거나 시간을 넘겨도 막는다(`onFailure: "block"`). 규칙을 바꾸면 `.claude/hooks/test_guard.py`도 고친다(`make hooks-test`, `make check`·CI에 포함).
-- **연쇄 수정은 문서로.** 하나를 바꾸면 여러 곳을 함께 고쳐야 하는 경우 그 목록을 해당 폴더 `CLAUDE.md`에 "X를 바꾸면 Y도" 형식으로 적는다.
+- **연쇄 수정은 문서로.** 하나를 바꾸면 여러 곳을 함께 고쳐야 하는 경우 그 목록을 해당 폴더 `CLAUDE.md`에 "X를 바꾸면 Y도" 형식으로 적는다(앱별은 `apps/*/CLAUDE.md`, 루트 파일은 아래 "X를 바꾸면 Y도").
 - **병렬 작업.** 이슈 번호로 로컬 포트·DB 이름을 자동 분리한다(브랜치 `#N` → API `13000+N`, 웹 `15000+N`, Metro `18000+N`, DB `melo_dev_N`. `make dev-env`로 확인). 공유 컨테이너는 메인 체크아웃에서만 띄운다. 프로세스는 이름(`pkill`)이 아니라 직접 띄운 PID로만 끈다. 병렬 PR이 충돌하면 나중에 머지되는 쪽이 rebase하고 검사를 다시 돌린다.
-- **배포.** 백엔드: `apps/backend/**`가 바뀐 `main` push만 EC2로(`deploy.yml`). 서버에서는 설치·빌드하지 않고 CI가 만든 결과물을 받는다. DB 마이그레이션은 배포에 넣지 않는다. 웹: Vercel. 앱: EAS(빌드·제출·OTA 업데이트).
+- **배포.** 지금은 기존 저장소에서 나간다(맨 위 참고). 전환 후 백엔드: `apps/backend/**`가 바뀐 `main` push만 EC2로(루트 `deploy.yml`, #4). 서버에서는 설치·빌드하지 않고 CI가 만든 결과물을 받는다. DB 마이그레이션은 배포에 넣지 않는다. 웹: Vercel. 앱: EAS(빌드·제출·OTA 업데이트).
+
+## X를 바꾸면 Y도 (루트 파일)
+
+- 앱을 추가·이동하면 → `Makefile`의 앱 타깃·`CHECK_TARGETS`, `.github/workflows/ci.yml`의 `cache-dependency-path`·설치 단계, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`.
+- 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
 ## 설명 규칙
 
@@ -91,7 +94,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - `apps/web`: React 19 + Vite. Stackflow(화면 스택), TanStack Query, zustand, Seed Design. Vercel 배포. 앱 WebView가 이 웹을 띄운다.
 - `apps/mobile`: Expo SDK 54(RN 0.81, expo-router). 카카오·Apple 로그인, HealthKit·Health Connect, 카메라, 웹을 띄우는 WebView. EAS 빌드·업데이트, Sentry.
 - `packages/api-types`: 백엔드 Swagger에서 추출한 `openapi.json`과 생성 타입(`*.gen.ts`). 웹·앱이 import한다.
-- npm workspaces로 묶는다. 위 폴더는 이동 이슈가 머지되면 생긴다.
+- npm workspaces로 묶는다(#3). `packages/api-types`는 API 타입 이슈(#5)에서 생긴다. 앱별 규칙·구조·연쇄 수정은 `apps/*/CLAUDE.md`.
 
 ## 시크릿 파일
 

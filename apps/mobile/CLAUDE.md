@@ -1,0 +1,63 @@
+# apps/mobile
+
+Expo SDK 54(React Native 0.81, expo-router) 앱. 로그인·토큰, 건강 데이터, 카메라·갤러리, 위치, 탭바만 네이티브로 하고, 나머지 화면은 웹(`apps/web`)을 WebView로 띄운다. 프로젝트 전체 규칙은 루트 `CLAUDE.md`, 검사·Metro 명령은 루트 `README.md`(`make mobile-typecheck`·`make mobile-lint`).
+
+<!-- 초안: 코드 분석으로 썼다(#6). 프론트 담당자 확인 전이다. -->
+
+## 먼저 알 것
+
+- **스토어에 깔린 옛 앱이 계속 돈다.** 네이티브 코드는 스토어 빌드나 OTA 업데이트로만 바뀌고, 웹은 Vercel 배포 즉시 바뀐다. 브리지는 "새 웹 + 옛 앱", "옛 웹 캐시 + 새 앱" 조합 모두에서 동작해야 한다.
+- **토큰은 앱만 갖는다.** `expo-secure-store`(`features/auth/store/tokenStore.ts`)에 access·refresh를 저장하고, 웹의 API 요청(`API_REQUEST`)도 앱의 `apiClient`가 토큰을 붙여 대신 보낸다. 웹에 토큰을 넘기지 않는다.
+- `runtimeVersion`이 `appVersion` 정책이라 `app.config.ts`의 `version`이 같은 빌드끼리만 OTA 업데이트를 받는다. 네이티브 모듈·권한·플러그인을 바꾸면 새 스토어 빌드가 필요하다.
+
+## 폴더 구조
+
+```
+app/                    expo-router 화면(파일 = 경로)
+  _layout.tsx           부팅: 폰트·Sentry, 토큰 확인 → 온보딩 여부(/userAuth/hasUserInfo) → 탭 또는 로그인. 세션 만료 시 로그인으로
+  (auth)/               login, kakaoLogin(카카오 인가 WebView), appleLogin(백엔드 /userAuth/apple WebView), admin-login, onboarding(웹 /onboarding)
+  (tabs)/               네이티브 탭바. 각 탭은 AppWebViewScreen에 웹 경로를 넘긴다. compare.tsx는 home으로 redirect
+  camera-capture.tsx    vision-camera 촬영 화면(웹의 CAMERA_CAPTURE_REQUEST)
+  settings/feedback.tsx 웹 /settings/feedback(Android 앱 링크 대상)
+features/auth/          로그인 API(authTokenApi.ts), 토큰·마지막 로그인 방식 저장
+features/health/        걸음 수: healthStep.ios.ts(HealthKit) / healthStep.android.ts(Health Connect)
+src/screens/AppWebviewScreen.tsx   WebView 한 개: URL 결정, 허용 출처, 주입 스크립트, 오류·재시작 처리
+src/shared/api/apiClient.ts        axios. 요청마다 Bearer 토큰, 401이면 /commonAuth/refresh 한 번 → 실패하면 토큰 삭제 + 세션 만료 알림
+src/shared/api/bridge/             웹 메시지 처리: bridge.types.ts(계약), handleWebMessage.ts(검증·분기), requestFromWeb.ts(API 대리 요청), sendToWeb.ts(응답 주입)
+src/shared/navigation/             탭 이름·경로표(appTabNavigation.ts), 웹이 정한 탭 구성 캐시(tabConfigStore.ts), 웹 내비게이션 명령 스크립트
+src/shared/native/                 햅틱, 이미지 미리보기, 위치
+plugins/with-health-connect-android.js   Health Connect 설정 config plugin
+```
+
+경로 별칭 `@/*` → `apps/mobile/*`(그래서 `@/src/...`, `@/features/...`). `app.json`은 이름만 있고 실제 설정은 `app.config.ts`다.
+
+## WebView와 인증
+
+- 띄우는 주소: `EXPO_PUBLIC_WEB_APP_URL` + 탭 경로. HTTPS만 허용하고 HTTP는 `__DEV__`에서만(로컬 웹 개발 서버). 웹 출처가 아닌 http(s) 링크와 새 창은 외부 브라우저로 연다.
+- 탭 WebView가 처음 열 때 문서보다 먼저 주입: `window.__MELO_APP_ENTRY__`(시작 탭으로 열라는 표시). OTA 업데이트를 받아 두면 `__MELO_APP_UPDATE_READY__` + `MELO_APP_UPDATE_READY` 이벤트, 앱이 다시 앞으로 오면 `MELO_APP_FOREGROUND`.
+- 웹 요청 처리: `API_REQUEST`는 상대 경로(`/`로 시작, `//` 아님)만 받는다. `/commonAuth/signout`에는 앱이 refreshToken을 body에 넣는다. signout·`/commonAuth/delete`가 끝나면 로컬 세션을 지운다. 응답은 `sendToWeb`이 `message` 이벤트로 주입한다(`API_RESPONSE`/`API_ERROR`, 같은 `id`).
+- 카카오: 앱 WebView로 `kauth.kakao.com` 인가 → redirect의 `code`를 `/userAuth/kakao/callback`에 보내 토큰 저장. 애플: 백엔드 `/userAuth/apple` 페이지를 WebView로 열어 토큰을 받는다.
+
+## 빌드·배포·환경변수
+
+- EAS(`eas.json`): `development`(dev client, 내부 배포), `preview`(내부 배포, 채널 `preview`), `production`(빌드 번호 자동 증가, 채널 `production`). `appVersionSource: remote`라 빌드 번호는 EAS가 관리한다. 제출은 `eas submit`의 `production` 프로필.
+- OTA: `npm run update:production`이 `eas update --channel production`을 올리고 Sentry 소스맵을 올린다. EAS·스토어 쓰기는 루트 규칙대로 사용자 승인 후에만.
+- `EXPO_PUBLIC_*`(`.env.example` 참고)는 번들에 그대로 들어가는 공개값이다. 빌드 때는 EAS 환경(`development`/`preview`/`production`)의 변수를 쓴다(확인 필요).
+- 로컬 네이티브 실행(`npm run ios`/`android`)은 Xcode·Android Studio가 필요하다. EAS 빌드는 로컬·CI 검사 대상이 아니다.
+
+## X를 바꾸면 Y도
+
+- 브리지 메시지를 추가·변경하면 → `bridge.types.ts`, `handleWebMessage.ts`의 `isWebToAppMessage`(검증)와 처리 분기, 웹 `apps/web/src/shared/api/bridge/nativeBridge.types.ts`를 같이 고친다. 웹이 이 기능을 확인해야 하면 `resolveAppDeviceInfo`의 `supportedFeatures`와 웹 `AppFeature` 타입에 같은 값을 넣는다. 기존 메시지·필드는 옛 웹 캐시를 위해 지우지 않는다.
+- 탭 이름·경로(`appTabNavigation.ts`의 `TAB_PATH_MAP`)를 바꾸면 → 웹 `src/shared/navigation/appTabConfig.ts`(`APP_TAB_PATHS`·`APP_TABS`)와 `src/router/path.ts`도.
+- 앱 → 웹 이벤트 이름·`window.__MELO_*` 값을 바꾸면 → 웹 `webNavigationCommand.ts`, `AppUpdateToastBridge.tsx`, `analytics.ts`·`useCurrentLocation.ts`(`MELO_APP_FOREGROUND`), `StackflowRuntime.tsx`(`__MELO_APP_ENTRY__`)도.
+- 토큰 저장 키·refresh 흐름을 바꾸면 → `apiClient.ts`, `requestFromWeb.ts`, `handleWebMessage.ts`의 세션 종료 목록, `app/_layout.tsx`의 부팅 확인을 같이 본다. 백엔드 인증 응답 형태(`data.accessToken`·`data.refreshToken`)는 계약이다.
+- 권한·네이티브 모듈·config plugin(`app.config.ts`의 `plugins`, `ios.infoPlist`, `android.permissions`)을 바꾸면 → `version`을 올린 스토어 빌드가 필요하다(OTA로 안 바뀐다).
+- `EXPO_PUBLIC_*`를 추가하면 → `.env.example`, EAS 환경변수(사용자 단계), 이 파일.
+- 웹 운영 도메인이 바뀌면 → `EXPO_PUBLIC_WEB_APP_URL`, `app.config.ts`의 `APP_LINK_HOST`(Android 앱 링크), 웹 `public/.well-known/assetlinks.json`(Android 앱 링크 검증).
+
+## 알려진 문제
+
+- `.env.example`의 `EXPO_PUBLIC_API_BASE_URL` 예시가 `http://localhost:8080`인데 백엔드 기본 포트는 3000, 이슈별 포트는 `make dev-env`의 `API_PORT`다.
+- `package.json`의 `reset-project` 스크립트가 가리키는 `scripts/reset-project.js`가 없다(Expo 템플릿 잔재).
+- `mobile-lint` 경고 1건: `src/shared/api/apiClient.ts`의 `import/no-named-as-default-member`.
+- 앱 폴더에 자체 `.vscode/settings.json`(저장 시 정렬·정리)이 있고 루트 `.vscode`와 설정이 다르다.
