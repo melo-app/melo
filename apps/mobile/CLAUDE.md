@@ -61,4 +61,6 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 - `.env.example`의 `EXPO_PUBLIC_API_BASE_URL` 예시가 `http://localhost:8080`인데 백엔드 기본 포트는 3000, 이슈별 포트는 `make dev-env`의 `API_PORT`다.
 - `package.json`의 `reset-project` 스크립트가 가리키는 `scripts/reset-project.js`가 없다(Expo 템플릿 잔재).
 - `mobile-lint` 경고 1건: `src/shared/api/apiClient.ts`의 `import/no-named-as-default-member`.
+- `npx expo-doctor` 실패 2건: `app.json`과 `app.config.ts`가 함께 있음, Expo SDK 패치 버전 8개가 SDK 54 권장보다 낮음(`expo` 54.0.33 → ~54.0.37 등, #3 PR 본문).
+- EAS 빌드가 workspaces 루트 `package-lock.json`으로 설치되는지 아직 확인하지 않았다(전환 #7. 지금 빌드는 기존 저장소).
 - 앱 폴더에 자체 `.vscode/settings.json`(저장 시 정렬·정리)이 있고 루트 `.vscode`와 설정이 다르다.

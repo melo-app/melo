@@ -1,10 +1,9 @@
 # MELO 개발 명령 모음. `make help`로 목록을 본다.
 # CI(.github/workflows/ci.yml)도 `make check`를 호출하므로 로컬과 CI 검사가 같다.
 #
-# 합치기 진행 상황에 따라 아래 변수를 채운다(계획 이슈 `plan: 모노레포 합치기`):
-#   - 백엔드·프론트 이동 이슈: CHECK_TARGETS에 각 앱의 검사 타깃 추가(백엔드: backend-test·backend-build, 프론트: web-typecheck·web-lint·mobile-typecheck·mobile-lint)
-#     앱 자체 lock을 쓰는 동안 앱을 추가하면 ci.yml의 cache-dependency-path와 install 단계도 함께 고친다
-#   - workspaces 이슈: 루트 npm 명령, lint 타깃, 로컬 DB 타깃(ISSUE_CLEAN_TARGETS)
+# 세 앱(apps/backend·web·mobile)은 루트 package.json의 npm workspaces로 묶여 있다. 설치는 루트 package-lock.json 하나로
+# `make setup`(npm ci), 앱별 명령은 `npm <명령> -w apps/<앱>`으로 부른다.
+# 남은 합치기 작업(계획 이슈 `plan: 모노레포 합치기`):
 #   - API 타입 이슈: GENERATED_PATHS := packages/api-types, generate 타깃, CHECK_TARGETS 맨 앞에 generate-check
 
 # 이름:기본포트:이슈별 기준포트 → API_PORT, WEB_PORT, METRO_PORT. 예) 브랜치 feat/#12-x → 13012, 15012, 18012
@@ -15,60 +14,118 @@ HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
 # 로컬 MySQL DB 이름 → melo_dev_<이슈번호> (DB_NAME)
 DEV_DB_PREFIX       := melo
 GENERATED_PATHS     :=
-CHECK_TARGETS       := backend-test backend-build web-typecheck web-lint mobile-typecheck mobile-lint
-ISSUE_CLEAN_TARGETS :=
+# web-build는 tsc -b(web-typecheck)를 포함한다
+CHECK_TARGETS       := backend-test backend-build web-build web-lint mobile-typecheck mobile-lint
+ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
 
-# ---- 백엔드(apps/backend) ----
-# 루트 npm workspaces가 생기기 전까지(workspaces 이슈) apps/backend 자체 package-lock.json으로 설치한다.
-# 검사 내용은 menu-ranker CI(apps/backend/.github/workflows/deploy.yml)와 같다: npm ci → npm test -- --runInBand → npm run build.
-BACKEND_DIR := apps/backend
-
-# npm ci가 끝나면 node_modules/.package-lock.json이 생긴다. lock 파일이 그보다 새로울 때만 다시 설치한다.
-# 파일 시각만 비교하므로 lock에 없는 패키지를 직접 설치했거나 node_modules가 꼬였으면 `make -B backend-install`로 강제 재설치한다.
-$(BACKEND_DIR)/node_modules/.package-lock.json: $(BACKEND_DIR)/package-lock.json
-	cd $(BACKEND_DIR) && npm ci
-
-.PHONY: backend-install backend-test backend-build
-backend-install: $(BACKEND_DIR)/node_modules/.package-lock.json ## 백엔드 의존성 설치(lock이 바뀌었을 때만 npm ci)
-
-backend-test: backend-install ## 백엔드 단위 테스트(jest --runInBand)
-	cd $(BACKEND_DIR) && npm test -- --runInBand
-
-backend-build: backend-install ## 백엔드 빌드(nest build → apps/backend/dist)
-	cd $(BACKEND_DIR) && npm run build
-
-# ---- 웹(apps/web, React + Vite) · 앱(apps/mobile, Expo) ----
-# workspaces 이슈 전까지 각 앱 폴더의 package-lock.json으로 따로 설치한다.
-# npm ci가 끝나면 node_modules/.package-lock.json이 생긴다. 이 파일을 설치 표시로 써서
-# lock 파일이 바뀌었을 때만 다시 설치한다(CI는 매번 새로 설치, 로컬은 처음 한 번). 강제 재설치는 `make -B web-install`.
-# 프론트 이동 이슈(#2): 지금 통과하는 검사만 넣었다. 실패해서 빠진 검사(web vite build 등)는 #2 PR 본문 참고
-WEB_DIR    := apps/web
-MOBILE_DIR := apps/mobile
-
-$(WEB_DIR)/node_modules/.package-lock.json: $(WEB_DIR)/package-lock.json
-	cd $(WEB_DIR) && npm ci
+# ---- 설치(루트 npm workspaces) ----
+# 루트 package-lock.json 하나로 세 앱을 함께 설치한다. 의존성은 각 앱의 apps/<앱>/node_modules에 들어가고
+# 루트 node_modules에는 앱 링크(menu-ranker, frontend_web, frontend_app)만 생긴다(#3 결정: 앱별 lock을 합쳐 버전을 그대로 유지).
+# npm ci가 끝나면 node_modules/.package-lock.json이 생긴다. lock이 그보다 새로울 때만 다시 설치한다.
+# 파일 시각만 비교하므로 node_modules가 꼬였으면 `make -B install`로 강제 재설치한다.
+node_modules/.package-lock.json: package-lock.json
+	npm ci
 	@touch $@
 
-$(MOBILE_DIR)/node_modules/.package-lock.json: $(MOBILE_DIR)/package-lock.json
-	cd $(MOBILE_DIR) && npm ci
-	@touch $@
+.PHONY: setup install
+# 개발 서버 타깃(*-dev)은 install에 의존하지 않는다. 터미널 여러 개에서 동시에 띄우면 lock이 바뀐 직후 npm ci가
+# 같은 폴더에서 겹쳐 돌기 때문이다. pull 뒤에는 make setup을 먼저 한 번 돌린다.
+setup: install ## 처음 준비: 루트 npm ci(세 앱 의존성 설치). 로컬 DB는 README "로컬 MySQL"
+install: node_modules/.package-lock.json ## 의존성 설치(lock이 바뀌었을 때만 npm ci)
 
-.PHONY: web-install web-typecheck web-lint mobile-install mobile-typecheck mobile-lint
-web-install: $(WEB_DIR)/node_modules/.package-lock.json ## 웹 의존성 설치(apps/web, npm ci. lock이 바뀌었을 때만)
+# ---- 백엔드(apps/backend, NestJS) ----
+# 검사 내용은 menu-ranker CI(apps/backend/.github/workflows/deploy.yml)와 같다: npm test -- --runInBand → npm run build.
+BACKEND := apps/backend
 
-# package.json의 build는 `tsc -b && vite build`. vite build는 Linux에서 실패해(#2 PR 본문) 타입 검사만 돈다
-web-typecheck: web-install ## 웹 타입 검사(tsc -b, 산출물 없음)
-	cd $(WEB_DIR) && npx tsc -b
+.PHONY: backend-test backend-build backend-lint backend-dev
+backend-test: install ## 백엔드 단위 테스트(jest --runInBand)
+	npm test -w $(BACKEND) -- --runInBand
 
-web-lint: web-install ## 웹 lint(eslint .)
-	cd $(WEB_DIR) && npm run lint
+backend-build: install ## 백엔드 빌드(nest build → apps/backend/dist)
+	npm run build -w $(BACKEND)
 
-mobile-install: $(MOBILE_DIR)/node_modules/.package-lock.json ## 앱 의존성 설치(apps/mobile, npm ci. lock이 바뀌었을 때만)
+# package.json의 lint는 --fix로 파일을 고치므로 검사용으로 --fix 없이 직접 부른다.
+# 기존 코드에 오류가 있어(194건, #1 PR 본문) CHECK_TARGETS에는 넣지 않는다.
+backend-lint: install ## 백엔드 lint 검사만(--fix 없음, 기존 오류 있음)
+	npm exec -w $(BACKEND) -- eslint "{src,apps,libs,test}/**/*.ts"
 
-mobile-typecheck: mobile-install ## 앱 타입 검사(tsc --noEmit)
-	cd $(MOBILE_DIR) && npx tsc --noEmit
+# PORT는 .env에 없어서 여기서 넘긴 값이 쓰인다. DB 등 나머지는 apps/backend/.env(dotenv override)를 따른다.
+backend-dev: ## 백엔드 개발 서버(nest --watch, 포트 API_PORT)
+	PORT=$(API_PORT) npm run start:dev -w $(BACKEND)
 
-mobile-lint: mobile-install ## 앱 lint(expo lint)
-	cd $(MOBILE_DIR) && npm run lint
+# ---- 웹(apps/web, React + Vite) ----
+WEB := apps/web
+
+.PHONY: web-typecheck web-lint web-build web-dev
+web-typecheck: install ## 웹 타입 검사만(tsc -b, 산출물 없음)
+	npm exec -w $(WEB) -- tsc -b
+
+web-lint: install ## 웹 lint(eslint .)
+	npm run lint -w $(WEB)
+
+# tsc -b && vite build. SENTRY_AUTH_TOKEN이 없으면 Sentry 소스맵 업로드만 건너뛴다.
+web-build: install ## 웹 빌드(tsc -b && vite build → apps/web/dist)
+	npm run build -w $(WEB)
+
+web-dev: ## 웹 개발 서버(vite, 포트 WEB_PORT)
+	npm run dev -w $(WEB) -- --port $(WEB_PORT) --strictPort
+
+# ---- 앱(apps/mobile, Expo) ----
+# Expo SDK 54는 npm workspaces를 자동으로 인식한다(Metro가 루트까지 감시). 의존성은 apps/mobile/node_modules에 있다.
+MOBILE := apps/mobile
+
+.PHONY: mobile-typecheck mobile-lint mobile-dev
+mobile-typecheck: install ## 앱 타입 검사(tsc --noEmit)
+	npm exec -w $(MOBILE) -- tsc --noEmit
+
+mobile-lint: install ## 앱 lint(expo lint)
+	npm run lint -w $(MOBILE)
+
+mobile-dev: ## 앱 개발 서버(expo start, Metro 포트 METRO_PORT)
+	npm run start -w $(MOBILE) -- --port $(METRO_PORT)
+
+# ---- 로컬 MySQL(이슈별 DB melo_dev_N) ----
+# 각자 PC의 MySQL 8 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB만 나눈다(#3 결정). 서버를 띄우는 타깃은 없다.
+# 접속 계정은 ~/.my.cnf([client] user·password)에 둔다. mysql CLI가 자동으로 읽으므로 저장소에는 비밀번호가 없다.
+MYSQL          ?= mysql
+LOCAL_DB_HOST  ?= 127.0.0.1
+LOCAL_DB_PORT  ?= 3306
+MYSQL_CMD       = $(MYSQL) -h $(LOCAL_DB_HOST) -P $(LOCAL_DB_PORT)
+BACKEND_ENV    := $(BACKEND)/.env
+# 메인 체크아웃 경로(--git-common-dir의 부모). backend-env가 그곳의 .env를 원본으로 쓴다.
+MAIN_CHECKOUT  := $(shell gc=$$(git rev-parse --git-common-dir 2>/dev/null) && cd "$$gc/.." && pwd -P)
+BACKEND_ENV_SRC ?= $(MAIN_CHECKOUT)/$(BACKEND_ENV)
+
+.PHONY: db-create db-drop db-migrate backend-env
+db-create: ## 이 이슈의 로컬 DB(DB_NAME) 만들기(이미 있으면 그대로)
+	$(MYSQL_CMD) -e 'CREATE DATABASE IF NOT EXISTS `$(DB_NAME)` CHARACTER SET utf8mb4'
+
+# issue-clean(ISSUE_CLEAN_TARGETS)이 부른다. main(ISSUE=0)의 DB는 지우지 않는다.
+# MySQL에 접속할 수 없으면(서버·~/.my.cnf 없음) DB도 만들 수 없었으므로 경고만 하고 넘어가 머지 후 정리를 막지 않는다.
+db-drop: ## 이 이슈의 로컬 DB 지우기(ISSUE=N, issue-clean이 부름)
+	@[ "$(ISSUE)" != 0 ] || { echo "ISSUE=0($(PROTECTED_BRANCH))의 DB는 지우지 않습니다. ISSUE=N을 지정하세요" >&2; exit 1; }
+	@if $(MYSQL_CMD) -e 'SELECT 1' >/dev/null 2>&1; then \
+		echo "DROP DATABASE IF EXISTS $(DB_NAME)"; $(MYSQL_CMD) -e 'DROP DATABASE IF EXISTS `$(DB_NAME)`'; \
+	else echo "로컬 MySQL에 접속할 수 없어 $(DB_NAME) 삭제를 건너뜁니다(~/.my.cnf 확인)" >&2; fi
+
+# 메인 체크아웃 apps/backend/.env를 복사하면서 DB_HOST·DB_PORT·DB_NAME만 이 이슈의 로컬 DB로 바꾼다.
+# 백엔드는 dotenv.config({ override: true })라 .env가 셸 환경변수보다 우선하므로 worktree마다 .env가 따로 있어야 한다.
+# DB_USERNAME·DB_PASSWORD는 원본 값을 그대로 쓴다(로컬 MySQL 계정과 같아야 한다. README "로컬 MySQL").
+backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로컬 DB로 교체, 값은 출력 안 함)
+	@[ "$(IS_MAIN_CHECKOUT)" != yes ] || { echo "메인 체크아웃에서는 쓰지 않습니다(원본 .env를 직접 고칩니다)" >&2; exit 1; }
+	@[ -f "$(BACKEND_ENV_SRC)" ] || { echo "원본 $(BACKEND_ENV_SRC)이 없습니다" >&2; exit 1; }
+	@[ ! -e "$(BACKEND_ENV)" ] || { echo "$(BACKEND_ENV)이 이미 있습니다. 다시 만들려면 지운 뒤 실행하세요" >&2; exit 1; }
+	@umask 077 && { grep -vE '^(DB_HOST|DB_PORT|DB_NAME)=' "$(BACKEND_ENV_SRC)"; \
+		printf 'DB_HOST=%s\nDB_PORT=%s\nDB_NAME=%s\n' '$(LOCAL_DB_HOST)' '$(LOCAL_DB_PORT)' '$(DB_NAME)'; } > "$(BACKEND_ENV)"
+	@echo "$(BACKEND_ENV) 생성: DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME)"
+
+# 로컬 DB에만 마이그레이션을 실행한다(운영 DB 마이그레이션은 메인 체크아웃에서 사용자가 한다).
+# .env와 LOCAL_DB_HOST가 모두 로컬인지 먼저 확인하고, 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
+db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행. .env의 DB_HOST가 로컬이 아니면 거부
+	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
+	@h=$$(sed -nE 's/^DB_HOST=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); n=$$(sed -nE 's/^DB_NAME=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); \
+	case "$$h" in 127.0.0.1|localhost) ;; *) echo "$(BACKEND_ENV)의 DB_HOST가 로컬(127.0.0.1·localhost)이 아니라 중단합니다(make backend-env 참고)" >&2; exit 1;; esac; \
+	[ "$$n" = "$(DB_NAME)" ] || { echo "$(BACKEND_ENV)의 DB_NAME이 $(DB_NAME)이 아니라 중단합니다" >&2; exit 1; }
+	DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME) npm run db:migration:run -w $(BACKEND)

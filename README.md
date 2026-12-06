@@ -24,52 +24,78 @@ Makefile             명령 모음(make help). 하네스 공통 타깃은 Makefi
 | 도구 | 버전 | 확인 |
 |---|---|---|
 | Node | `.nvmrc`(20.20.1) | `node --version` |
+| npm | Node 20에 딸린 버전(10.x) | `npm --version` |
 | python3 | 3.9 이상(훅 테스트) | `python3 --version` |
 | git | 2.28 이상 | `git --version` |
 | GNU make | 3.81 이상 | `make --version` |
 | gh | 로그인 | `gh auth status` |
+| MySQL 8 | 로컬 서버(백엔드를 띄울 때만) | `mysql -e 'SELECT VERSION()'` |
 | Claude Code, Orca | — | `claude --version`, `orca --version` |
+
+```sh
+make setup       # 루트에서 npm ci 한 번으로 세 앱 의존성 설치
+make check       # 설치가 맞는지 확인(아래 검사 전체)
+```
+
+세 앱은 루트 `package.json`의 **npm workspaces**로 묶여 있다. 잠금 파일은 루트 `package-lock.json` 하나뿐이고, 앱 폴더에서 `npm install`을 따로 돌리지 않는다. 의존성을 추가할 때는 루트에서 `npm install <패키지> -w apps/<앱>`을 쓴다. 의존성은 지금처럼 각 앱의 `apps/<앱>/node_modules`에 설치되고, 루트 `node_modules`에는 앱 링크만 생긴다(앱 `react@19.1.0`과 웹 `react@19.2.8`이 섞이지 않는다).
 
 ## 명령
 
-```sh
-make help        # 명령 목록
-make dev-env     # 이 worktree의 이슈 번호·포트·DB 이름
-make check       # PR 전 전체 검사(CI와 같음)
-make backend-test   # 백엔드 단위 테스트(apps/backend, 처음이면 npm ci부터)
-make backend-build  # 백엔드 빌드(apps/backend/dist)
-make hooks-test  # Claude Code 훅 테스트
-```
-
-## 백엔드 로컬 실행
+`make help`가 전체 목록이다. 앱별 명령은 루트에서 `npm run <스크립트> -w apps/<앱>`으로도 부를 수 있다.
 
 ```sh
-make dev-env                                   # 이 worktree의 API_PORT 확인(예: 이슈 1 → 13001)
-cd apps/backend && PORT=13001 npm run start:dev
+make dev-env         # 이 worktree의 이슈 번호·포트·DB 이름
+make check           # PR 전 전체 검사(CI와 같음)
+make backend-test    # 백엔드 단위 테스트(jest --runInBand)
+make backend-build   # 백엔드 빌드(apps/backend/dist)
+make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다
+make web-build       # 웹 tsc -b + vite build(apps/web/dist)
+make web-typecheck   # 웹 타입 검사만
+make web-lint        # 웹 eslint
+make mobile-typecheck  # 앱 tsc --noEmit
+make mobile-lint     # 앱 expo lint
+make hooks-test      # Claude Code 훅 테스트
 ```
 
-- `apps/backend/.env`가 있어야 한다(커밋하지 않는다). 백엔드는 `dotenv.config({ override: true })`라서 `.env`에 `PORT`가 있으면 그 값이 위 `PORT=`보다 우선한다.
-- `apps/backend/.env.example`은 아직 없다. 변수 목록은 `apps/backend/README.md`와 설정 코드(`apps/backend/src/config/`)를 본다. TODO: `.env.example` 추가 여부는 사용자와 정한다.
+`apps/backend`의 `npm run lint`는 `--fix`로 파일을 고친다. 검사만 할 때는 `make backend-lint`를 쓴다.
 
-## 웹·앱 검사와 로컬 실행
+## 로컬 실행
 
-웹·앱은 workspaces 전까지 각 폴더의 `package-lock.json`으로 따로 설치한다. 아래 타깃이 처음 한 번(또는 lock이 바뀌면) `npm ci`를 먼저 돈다.
+개발 서버는 이슈별 포트로 띄운다(병렬 worktree끼리 겹치지 않게, 아래 "병렬 작업 포트·DB"). 개발 서버 타깃은 설치하지 않으므로 처음과 `git pull`로 lock이 바뀐 뒤에는 `make setup`을 먼저 돌린다.
 
 ```sh
-make web-typecheck     # apps/web: tsc -b
-make web-lint          # apps/web: eslint .
-make mobile-typecheck  # apps/mobile: tsc --noEmit
-make mobile-lint       # apps/mobile: expo lint
+make backend-dev   # 백엔드(nest --watch), PORT=API_PORT
+make web-dev       # 웹(vite), WEB_PORT
+make mobile-dev    # 앱(expo start), Metro METRO_PORT
 ```
 
-개발 서버는 각 앱 폴더에서 `make dev-env`의 이슈별 포트를 넘겨 띄운다(병렬 worktree끼리 포트가 겹치지 않게). 포트를 정해 주는 make 타깃은 workspaces 이슈(#3)에서 추가한다.
+- 각 앱 폴더에 `.env`가 있어야 한다(커밋하지 않는다). 변수 목록은 앱별 `.env.example`(`apps/backend`, `apps/web`, `apps/mobile`)이다.
+- 백엔드는 `dotenv.config({ override: true })`라서 `.env` 값이 셸 환경변수보다 우선한다. `.env`에 `PORT`를 넣으면 `make backend-dev`의 포트가 무시되니 넣지 않는다.
+- 웹·앱이 이 worktree의 백엔드를 부르게 하려면 `apps/web/.env`의 `VITE_API_BASE_URL`, `apps/mobile/.env`의 `EXPO_PUBLIC_API_BASE_URL`·`EXPO_PUBLIC_WEB_APP_URL`을 이슈별 포트로 맞춘다.
+
+### 로컬 MySQL
+
+각자 PC의 MySQL 8 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB(`melo_dev_N`)만 나눈다. 서버는 직접 띄운다(Linux·WSL은 apt `mysql-server`, macOS는 Docker Desktop이나 Homebrew). make는 DB 만들기·지우기만 한다.
+
+1. 로컬 MySQL에 개발용 계정을 만들고 `melo_dev_`로 시작하는 DB에만 권한을 준다(Linux·WSL은 `sudo mysql`로 접속).
+
+   ```sql
+   CREATE USER 'melo'@'localhost' IDENTIFIED BY '<비밀번호>';
+   GRANT ALL ON `melo\_dev\_%`.* TO 'melo'@'localhost';
+   ```
+2. 같은 계정을 `~/.my.cnf`에 적는다(`[client]` 아래 `user`·`password`, `chmod 600`). `mysql` CLI가 자동으로 읽으므로 make에 비밀번호를 넘기지 않는다.
+3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다.
 
 ```sh
-cd apps/web && npm run dev -- --port <WEB_PORT>
-cd apps/mobile && npx expo start --port <METRO_PORT>
+make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
+make backend-env   # worktree에서: 메인 체크아웃 .env를 복사하고 DB_HOST·DB_PORT·DB_NAME만 로컬 DB로 바꿈
+make db-migrate    # 로컬 DB에 TypeORM 마이그레이션 실행(.env의 DB_HOST가 로컬이 아니면 거부)
+make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-clean ISSUE=N이 부른다)
 ```
 
-> `apps/web`의 `npm run build`(`tsc -b && vite build`)는 Linux에서 실패한다. `package-lock.json`에 macOS용 rollup 네이티브 모듈만 들어 있어서다(#2 PR 본문 참고). 그래서 `make check`에는 `tsc -b`만 넣었다.
+- 테이블은 마이그레이션으로만 만들어진다(`synchronize: false`). `authority`·`sign_with` 시드와 메뉴 데이터는 마이그레이션에 없다(`apps/backend/AGENTS.md` "데이터·스키마 메모").
+- 접속 위치는 `LOCAL_DB_HOST`(기본 127.0.0.1)·`LOCAL_DB_PORT`(기본 3306)로 바꿀 수 있다(예: `make db-create LOCAL_DB_PORT=3307`).
+- 운영 DB에는 이 타깃들을 쓰지 않는다. 운영 DB 작업은 메인 체크아웃에서 사용자가 한다(`CLAUDE.md`).
 
 ## 병렬 작업 포트·DB
 
@@ -88,4 +114,4 @@ cd apps/mobile && npx expo start --port <METRO_PORT>
 
 ## 환경변수
 
-앱별 `.env.example`이 기준이다(`apps/web/.env.example`, `apps/mobile/.env.example`). 웹은 빌드 시 Sentry 소스맵 업로드용 `SENTRY_AUTH_TOKEN`도 읽는다. `.env` 파일은 커밋하지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 둔다.
+앱별 `.env.example`이 기준이다(`apps/backend/.env.example`, `apps/web/.env.example`, `apps/mobile/.env.example`). 웹의 `SENTRY_AUTH_TOKEN`은 빌드 때 Sentry 소스맵 업로드에만 쓰는 비밀값이다(`VITE_`가 아니라 번들에 들어가지 않는다). `.env` 파일은 커밋하지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 둔다.

@@ -1,6 +1,6 @@
 # apps/backend
 
-NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 앱 브리지를 거쳐 부른다. 예외로 카카오 웹 로그인(`/userAuth/kakao/web*`)과 그 뒤 화면(가입·구독 코드·추천 칼로리)은 브라우저가 직접 부른다. 프로젝트 전체 규칙(API 계약, 응답 형식, 운영 안전 규칙, 시크릿)은 루트 `CLAUDE.md`, 실행 방법은 루트 `README.md`의 "백엔드 로컬 실행".
+NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 앱 브리지를 거쳐 부른다. 예외로 카카오 웹 로그인(`/userAuth/kakao/web*`)과 그 뒤 화면(가입·구독 코드·추천 칼로리)은 브라우저가 직접 부른다. 프로젝트 전체 규칙(API 계약, 응답 형식, 운영 안전 규칙, 시크릿)은 루트 `CLAUDE.md`, 실행 방법은 루트 `README.md`의 "로컬 실행"·"로컬 MySQL".
 
 ## 백엔드 코드 규칙 (예외 없음)
 
@@ -12,7 +12,7 @@ NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 
 
 ## 명령
 
-전체 검사는 `make backend-test`(jest `--runInBand`, CI와 같음)·`make backend-build`(`nest build`). 아래는 make 타깃이 없어 `apps/backend`에서 직접 돈다.
+전체 검사는 `make backend-test`(jest `--runInBand`, CI와 같음)·`make backend-build`(`nest build`), 개발 서버는 `make backend-dev`(이슈별 포트), 로컬 DB는 `make db-create`·`backend-env`·`db-migrate`(로컬만, 허락 후). 아래는 make 타깃이 없어 `apps/backend`에서 직접(또는 루트에서 `-w apps/backend`) 돈다.
 
 ```sh
 npm test -- --runInBand src/chat/chat.service.spec.ts   # 테스트 하나
@@ -21,8 +21,8 @@ npm run test:e2e                                         # 실제 MySQL 필요. 
 npm run db:migration:show                                # 적용 상태 확인(run/revert는 허락 후)
 ```
 
-- `npm run lint`는 `--fix`로 파일을 고친다. 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
-- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4).
+- `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
+- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4). 이 파일과 `scripts/deploy-ec2.sh`는 `apps/backend/package-lock.json`으로 `npm ci`하는데, 그 lock은 workspaces(#3)로 루트에 합쳐져 없다. #4에서 루트 lock 기준으로 바꾸되 EC2(메모리 911MB)에 웹·앱 의존성까지 설치하지 않게 한다.
 
 ## 코드 구조
 
@@ -66,7 +66,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
-- 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `apps/backend/README.md`의 환경변수 예시를 같이 고친다(`.env.example`은 아직 없음, #10 TODO). 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
+- 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `.env.example`(값 없이 이름만), `apps/backend/README.md`의 환경변수 예시를 같이 고친다. 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
 
 ## 데이터·스키마 메모
 

@@ -61,7 +61,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 ## 구현 원칙
 
-명령은 `Makefile`에 모은다(`make help`). 하네스 타깃은 `Makefile.harness`(include). PR 전에는 `make check`, CI(`.github/workflows/ci.yml`)도 같은 타깃을 호출한다. 디렉터리·명령 설명은 `README.md`. Node는 루트 `.nvmrc`(20.20.1) 하나로 맞춘다.
+명령은 `Makefile`에 모은다(`make help`, 처음 설치는 `make setup`). 하네스 타깃은 `Makefile.harness`(include). PR 전에는 `make check`, CI(`.github/workflows/ci.yml`)도 같은 타깃을 호출한다. 디렉터리·명령 설명은 `README.md`. Node는 루트 `.nvmrc`(20.20.1) 하나로 맞춘다.
 
 - **API는 백엔드 코드가 원본.** 컨트롤러·DTO와 Swagger 데코레이터 수정 → `make generate`(앱을 띄우지 않고 `packages/api-types/openapi.json` 추출 → `*.gen.ts` 생성) → 웹·앱 수정 순서. 생성 파일은 직접 고치지 않고(훅이 막는다, `GENERATED_FILE_PATTERNS`), `make generate-check`가 생성물이 최신인지 검사한다. (API 타입 이슈가 머지되기 전까지는 계약 스냅샷 테스트만 있다.)
 - **기존 응답 형식을 유지한다.** 성공 `{message, statusCode, data}`(`ResponseTransformInterceptor` + `@ResponseMsg`), 에러 `{message, statusCode, error}`(`CustomHttpExceptionFilter`). 새 API도 같은 형식을 쓴다. 다른 오류 체계로 바꾸려면 강제 업데이트가 갖춰진 뒤 사용자와 정한다.
@@ -75,7 +75,8 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 ## X를 바꾸면 Y도 (루트 파일)
 
-- 앱을 추가·이동하면 → `Makefile`의 앱 타깃·`CHECK_TARGETS`, `.github/workflows/ci.yml`의 `cache-dependency-path`·설치 단계, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`.
+- 앱을 추가·이동하면 → 루트 `package.json`의 `workspaces`(`apps/*`·`packages/*` 밖이면), 루트에서 `npm install`로 `package-lock.json` 갱신, `Makefile`의 앱 타깃·`CHECK_TARGETS`, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`.
+- 의존성을 추가·변경하면 → 루트에서 `npm install <패키지> -w apps/<앱>`으로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다.
 - 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
 ## 설명 규칙
