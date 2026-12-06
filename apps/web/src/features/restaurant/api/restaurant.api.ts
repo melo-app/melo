@@ -4,14 +4,9 @@ import type {
   RestaurantDetailRequestDto,
   RestaurantSearchRequestDto,
 } from "@/shared/api/types/api.request.dto";
-import type {
-  RestaurantBrandsResponseDto,
-  RestaurantDetailResponseDto,
-  RestaurantSearchResponseDto,
-} from "@/shared/api/types/api.response.dto";
 
 export function searchRestaurants(body: RestaurantSearchRequestDto) {
-  return appApiData<RestaurantSearchResponseDto>({
+  return appApiData({
     endpoint: "/restaurant/search",
     method: "POST",
     body,
@@ -19,7 +14,7 @@ export function searchRestaurants(body: RestaurantSearchRequestDto) {
 }
 
 export function getRestaurantDetail(body: RestaurantDetailRequestDto) {
-  return appApiData<RestaurantDetailResponseDto>({
+  return appApiData({
     endpoint: "/restaurant/detail",
     method: "POST",
     body,
@@ -27,7 +22,7 @@ export function getRestaurantDetail(body: RestaurantDetailRequestDto) {
 }
 
 export function getRestaurantBrands(body: RestaurantBrandsRequestDto) {
-  return appApiData<RestaurantBrandsResponseDto>({
+  return appApiData({
     endpoint: "/restaurant/brands",
     method: "POST",
     body,

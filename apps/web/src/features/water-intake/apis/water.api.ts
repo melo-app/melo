@@ -1,9 +1,8 @@
 import { appApiData } from "@/shared/api/apiClient";
 import type { UpsertWaterIntakeRequestDto } from "@/shared/api/types/api.request.dto";
-import { type WaterIntakeResponseDto } from "@/shared/api/types/api.response.dto";
 
 export async function getWaterIntake(date: string) {
-  const response = await appApiData<WaterIntakeResponseDto>({
+  const response = await appApiData({
     method: "POST",
     endpoint: "/home/water",
     body: { date },
