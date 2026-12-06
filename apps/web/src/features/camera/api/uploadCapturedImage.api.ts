@@ -1,3 +1,4 @@
+import { toChatResponse } from "@/features/chat/api/chat.api";
 import { AppApiError, toAppApiError } from "@/shared/api/apiClient";
 import { requestNativeImageUpload } from "@/shared/api/bridge/nativeBridge";
 import type { ImageUploadRequestPayload } from "@/shared/api/bridge/nativeBridge.types";
@@ -6,9 +7,12 @@ import { captureScreenRequestScope } from "@/shared/api/screenRequests";
 import type {
   ChatFeedbackResponseDto,
   ChatNutritionLabelFeedbackResponseDto,
-  FoodImageRecognitionResponseDto,
-  NutritionLabelRecognitionResponseDto,
 } from "@/shared/api/types/api.response.dto";
+import type {
+  ApiUploadData,
+  ApiUploadField,
+  ApiUploadPath,
+} from "@/shared/api/types/apiEndpoint.types";
 import { type ApiResponse, isApiSuccess } from "@/shared/api/types/apiResponse.types";
 
 const END_POINT = {
@@ -17,6 +21,13 @@ const END_POINT = {
   MENU_BOARD_ANALYSIS: "/chat/menu-board",
   CHAT_FOOD_IMAGE_FEEDBACK: "/chat/food-image-feedback",
   CHAT_NUTRITION_LABEL_FEEDBACK: "/chat/nutrition-label-feedback",
+} as const;
+
+// 앱 IMAGE_UPLOAD_REQUEST payload. endpoint·fieldName을 생성 타입(multipart 문서)으로 검사한다
+type ImageUploadRequest<P extends ApiUploadPath> = ImageUploadRequestPayload & {
+  endpoint: P;
+  fieldName: ApiUploadField<P>;
+  method: "POST";
 };
 
 type CapturedImage = {
@@ -28,13 +39,13 @@ type CapturedImage = {
   mimeType: string | null;
 };
 
-async function requestNativeImageUploadData<T>(
-  payload: ImageUploadRequestPayload,
+async function requestNativeImageUploadData<P extends ApiUploadPath>(
+  payload: ImageUploadRequest<P>,
   fallbackMessage: string,
 ) {
   const screen = captureScreenRequestScope();
   try {
-    const response = await requestNativeImageUpload<ApiResponse<T>>(payload);
+    const response = await requestNativeImageUpload<ApiResponse<ApiUploadData<P>>>(payload);
     screen.assertActive();
 
     if (!isApiSuccess(response)) {
@@ -49,7 +60,7 @@ async function requestNativeImageUploadData<T>(
 }
 
 export async function uploadCapturedImageToServer(capturedImage: CapturedImage) {
-  return requestNativeImageUploadData<FoodImageRecognitionResponseDto>(
+  return requestNativeImageUploadData(
     {
       endpoint: END_POINT.FOOD_ANALYSIS,
       fileUri: capturedImage.uri,
@@ -65,7 +76,7 @@ export async function uploadCapturedImageToServer(capturedImage: CapturedImage) 
 }
 
 export async function uploadNutritionLabelImage(capturedImage: CapturedImage) {
-  return requestNativeImageUploadData<NutritionLabelRecognitionResponseDto>(
+  return requestNativeImageUploadData(
     {
       endpoint: END_POINT.NUTRIENT_RECOGNITION,
       fileUri: capturedImage.uri,
@@ -81,7 +92,7 @@ export async function uploadNutritionLabelImage(capturedImage: CapturedImage) {
 }
 
 export async function uploadChatFoodImageFeedback(image: CapturedImage) {
-  return requestNativeImageUploadData<ChatFeedbackResponseDto>(
+  const response = await requestNativeImageUploadData(
     {
       endpoint: END_POINT.CHAT_FOOD_IMAGE_FEEDBACK,
       fileUri: image.uri,
@@ -94,10 +105,11 @@ export async function uploadChatFoodImageFeedback(image: CapturedImage) {
     },
     "사진을 분석하지 못했어요",
   );
+  return toChatResponse<ChatFeedbackResponseDto>(response);
 }
 
 export async function uploadChatNutritionLabelImageFeedback(image: CapturedImage) {
-  return requestNativeImageUploadData<ChatNutritionLabelFeedbackResponseDto>(
+  const response = await requestNativeImageUploadData(
     {
       endpoint: END_POINT.CHAT_NUTRITION_LABEL_FEEDBACK,
       fileUri: image.uri,
@@ -110,4 +122,5 @@ export async function uploadChatNutritionLabelImageFeedback(image: CapturedImage
     },
     "영양성분표를 분석하지 못했어요",
   );
+  return toChatResponse<ChatNutritionLabelFeedbackResponseDto>(response);
 }
