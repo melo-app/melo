@@ -12,7 +12,7 @@ apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← 
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입               ← 예정
 .claude/             Claude Code 하네스(훅·스킬·권한)
-.github/             CI(workflows/ci.yml → make check), PR 템플릿
+.github/             CI(workflows/ci.yml → make check), 백엔드 배포(workflows/deploy.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
 docs/                에이전트 작업 흐름, 직접 이해할 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
@@ -49,6 +49,7 @@ make check           # PR 전 전체 검사(CI와 같음)
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다
+make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
 make web-typecheck   # 웹 타입 검사만
 make web-lint        # 웹 eslint
@@ -107,6 +108,23 @@ make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-
 | 웹(Vite) | 5173 | 15000+N |
 | Metro(Expo) | 8081 | 18000+N |
 | 로컬 MySQL DB | `melo_dev_0` | `melo_dev_N` |
+
+## 배포
+
+전환일까지는 기존 저장소에서 배포한다(맨 위 안내). 이 저장소의 배포 경로는 다음과 같다.
+
+| 앱 | 방식 | 상태 |
+|---|---|---|
+| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 변수가 없어 skip된다 |
+| 웹 | Vercel | 전환 때 연결 |
+| 앱 | EAS(빌드·제출·OTA 업데이트) | 전환 때 연결 |
+
+```sh
+make backend-release       # 배포와 같은 tar를 로컬에 만든다(apps/backend/release/, 서버에 보내지 않음)
+make backend-deploy-test   # 서버 배포 스크립트 테스트(make check에 포함)
+```
+
+서버 폴더 구조, Secrets, 처음 전환하는 절차, 되돌리는 방법은 `apps/backend/docs/deployment.md`에 있다.
 
 ## 작업 방식
 

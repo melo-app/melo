@@ -22,7 +22,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 ```
 
 - `npm run lint`는 `--fix`로 파일을 고친다. 검사만은 `make backend-lint`(`--fix` 없음). 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. `npm run lint`를 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
-- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4). 이 파일과 `scripts/deploy-ec2.sh`는 `apps/backend/package-lock.json`으로 `npm ci`하는데, 그 lock은 workspaces(#3)로 루트에 합쳐져 없다. #4에서 루트 lock 기준으로 바꾸되 EC2(메모리 911MB)에 웹·앱 의존성까지 설치하지 않게 한다.
+- 배포: 루트 `.github/workflows/deploy.yml` + `deploy/`(`pack-release.sh`가 tar를 만들고 `deploy-ec2.sh`가 서버에서 돈다). 로컬 확인은 `make backend-release`(tar 만들기)·`make backend-deploy-test`(서버 스크립트 테스트). 절차는 `docs/deployment.md`.
 
 ## 코드 구조
 
@@ -42,7 +42,8 @@ npm run db:migration:show                                # 적용 상태 확인(
 | `src/utils` | 메뉴명 정규화·별칭, 카카오 지점 메뉴명 키, 메뉴 분류 키, 음식 사진 후보 점수, 요청 취소, BMR(`bmr.util`, auth·home·chat 공용), TTL 캐시 |
 | `src/contract` | API 계약 스냅샷 테스트(라우트·guard·응답 메시지, 요청 DTO validation, 응답 shape·에러 형식) |
 | `src/migrations` | MySQL 마이그레이션(`src/config/typeorm.datasource.ts`로 CLI 실행) |
-| `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `deploy-ec2.sh`, `vector-db/*.sql` |
+| `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql` |
+| `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` |
 
 ## 여러 파일을 봐야 이해되는 흐름
 
@@ -66,6 +67,8 @@ npm run db:migration:show                                # 적용 상태 확인(
 - 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
+- `deploy/deploy-ec2.sh`를 바꾸면 → `deploy/test-deploy-ec2.sh`(`make backend-deploy-test`)와 `docs/deployment.md`도 고친다. 서버 경로(`/home/ubuntu/melo-backend`, pm2 앱 `main`)를 바꾸면 운영 서버도 같이 옮겨야 하므로 사용자에게 먼저 알린다.
+- tar에 넣는 내용(`deploy/pack-release.sh`)이나 런타임에 `dist` 밖 파일을 읽는 코드를 추가하면 → `make backend-release`로 만든 tar를 풀어 `node dist/main`이 뜨는지 확인한다(`.env`·인증서 같은 서버 전용 파일은 tar가 아니라 서버 `shared/`에 둔다).
 - 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `.env.example`(값 없이 이름만), `apps/backend/README.md`의 환경변수 예시를 같이 고친다. 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
 
 ## 데이터·스키마 메모
