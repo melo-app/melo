@@ -1,0 +1,88 @@
+.chartContainer {
+  --chart-current: var(--coral-600);
+  --chart-grid: var(--border-subtle);
+  --chart-target: var(--status-error);
+  --chart-tick: var(--text-secondary);
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.chartContainer :global(.recharts-surface),
+.chartContainer :global(.recharts-surface *) {
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+
+.chartContainer :global(.recharts-wrapper),
+.chartContainer :global(.recharts-surface) {
+  overflow: visible;
+}
+
+.xAxisTick {
+  fill: var(--chart-tick);
+  white-space: pre-wrap;
+}
+
+.xAxisTickToday {
+  fill: var(--coral-600);
+}
+
+.yAxisTick {
+  fill: var(--chart-tick);
+}
+
+.tooltipWrapper {
+  outline: none;
+}
+
+.tooltip {
+  background-color: var(--background-default);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  box-shadow: 3px 3px 5px 0 rgb(0 0 0 / 5%);
+  min-width: 92px;
+  padding: 8px 10px;
+}
+
+.tooltipLabel {
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.tooltipRows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.tooltipRow {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.tooltipRowLabel {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tooltipRowValue {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.tooltipRowValueCurrent {
+  color: var(--chart-current);
+}
+
+.tooltipRowValueTarget {
+  color: var(--chart-target);
+}

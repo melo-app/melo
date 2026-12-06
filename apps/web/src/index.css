@@ -1,0 +1,141 @@
+/* 전역 기본값 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --safe-area-top: var(--native-safe-area-top, env(safe-area-inset-top, 0px));
+  --safe-area-bottom: var(--native-safe-area-bottom, env(safe-area-inset-bottom, 0px));
+  --tab-bar-inset: var(--native-tab-bar-inset, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+  width: 100%;
+}
+
+html,
+body {
+  -webkit-text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+  text-size-adjust: 100%;
+  user-select: none;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  margin: 0 auto;
+
+  /* width: min(100%, 375px); */
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-family-base);
+  position: relative;
+}
+
+p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: pre-line;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+}
+
+button {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  text-align: start;
+}
+
+body,
+button,
+input,
+textarea,
+select {
+  color: var(--text-primary);
+  font-family: var(--font-family-base);
+  caret-color: var(--primary-normal);
+}
+
+input,
+textarea,
+select,
+[contenteditable=""],
+[contenteditable="true"],
+[contenteditable="plaintext-only"] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+img,
+svg {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+input,
+textarea {
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  background-color: var(--background-default);
+  color: var(--text-primary);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  outline: 1px solid var(--border-strong);
+}
+
+button,
+a,
+[role="button"],
+[role="tab"],
+[tabindex] {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:active {
+  transform: scale(0.995);
+  filter: brightness(98%);
+}
+
+/* Keep scrolling behavior, but hide visible scrollbars globally. */
+* {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  height: 0;
+  width: 0;
+}

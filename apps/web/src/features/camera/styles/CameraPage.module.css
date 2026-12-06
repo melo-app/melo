@@ -1,0 +1,97 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100dvh;
+  width: 100%;
+}
+
+.main {
+  align-items: center;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 40px;
+  justify-content: center;
+  text-align: center;
+}
+
+.mainLoading {
+  align-items: center;
+  justify-content: center;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  text-align: center;
+  gap: 15px;
+}
+
+.previewFrame {
+  border-radius: 20px;
+  isolation: isolate;
+  overflow: hidden;
+  position: relative;
+  width: min(calc(100% - 50px), 320px);
+  aspect-ratio: 3 / 4;
+  flex-shrink: 0;
+  background-color: var(--text-disabled);
+}
+
+.previewImage {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.scanOverlay {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 52%),
+    linear-gradient(
+      180deg,
+      rgba(15, 23, 42, 0.12) 0%,
+      rgba(15, 23, 42, 0.02) 40%,
+      rgba(15, 23, 42, 0.16) 100%
+    );
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 1;
+}
+
+.scanLine {
+  background: linear-gradient(
+    180deg,
+    rgba(56, 189, 248, 0) 0%,
+    rgba(56, 189, 248, 0.14) 35%,
+    rgba(56, 189, 248, 0.4) 50%,
+    rgba(56, 189, 248, 0.14) 65%,
+    rgba(56, 189, 248, 0) 100%
+  );
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.3);
+  height: 24%;
+  inset-inline: 0;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  transform: translateY(-140%);
+  z-index: 2;
+  animation: cameraScanLine 2s cubic-bezier(0.2, 0.65, 0.2, 1) infinite;
+}
+
+@keyframes cameraScanLine {
+  from {
+    transform: translateY(-140%);
+  }
+
+  to {
+    transform: translateY(560%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanLine {
+    animation: none;
+    transform: translateY(160%);
+  }
+}

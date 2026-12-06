@@ -1,0 +1,66 @@
+.root {
+  background-color: var(--background-gray-1);
+}
+
+.header {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.content {
+  padding-top: 20px;
+}
+
+.titleGroup {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.menuSection {
+  margin-top: 40px;
+}
+
+.sectionTitle {
+  color: var(--text-primary);
+}
+
+.folderNameInput {
+  background-color: var(--background-default);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  color: var(--text-primary);
+  padding: 8px 16px;
+  width: 100%;
+}
+
+.folderNameInput::placeholder {
+  color: var(--text-tertiary);
+}
+
+.folderNameInput:focus {
+  border-color: var(--primary-normal);
+  outline: none;
+}
+
+.menuList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.addButton {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  border: 1px dashed var(--gray-300);
+  color: var(--text-tertiary);
+  border-radius: 16px;
+  padding: 20px 16px;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.addButton:active {
+  background-color: var(--background-gray-2);
+}

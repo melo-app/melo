@@ -1,0 +1,102 @@
+.root {
+  display: flex;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.contents {
+  flex: 1;
+  padding: 20px 4px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nameRow {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.nameRow > p {
+  min-width: 0;
+}
+
+.meta {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: nowrap;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.meta > span + span::before {
+  content: "|";
+  margin: 0 4px;
+  color: var(--text-disabled);
+}
+
+.quickAction {
+  padding-right: 16px;
+  display: grid;
+  place-items: center;
+}
+
+.iconButton {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  flex-shrink: 0;
+  height: 32px;
+  width: 32px;
+  background-color: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-outer);
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.iconButton[data-selected="true"] {
+  background-color: var(--coral-200);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.actionIcon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.actionIcon > span {
+  grid-area: 1 / 1;
+}
+
+.actionIconVertical {
+  opacity: 1;
+  transform: rotate(-90deg);
+  transition:
+    transform 200ms ease,
+    opacity 150ms ease;
+}
+
+.actionIcon[data-icon="minus"] .actionIconVertical {
+  opacity: 0;
+  transform: rotate(0deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .iconButton,
+  .actionIconVertical {
+    transition: none;
+  }
+}

@@ -1,0 +1,30 @@
+.inputBox {
+  display: grid;
+  grid-template-columns: 1fr 38px;
+  place-items: end;
+}
+
+.input {
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  flex: 1;
+  padding: 12px 16px;
+  width: 100%;
+}
+
+.input::placeholder {
+  color: var(--text-disabled);
+}
+
+.unit {
+  flex-shrink: 0;
+  width: 100%;
+  padding-bottom: 2px;
+  text-align: center;
+}
+
+.input::-webkit-inner-spin-button,
+.input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

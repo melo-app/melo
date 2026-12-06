@@ -1,0 +1,85 @@
+:root {
+  /* =========================
+   * color - primitive
+   * ========================= */
+  --coral-50: #fff4ed;
+  --coral-100: #ffe6d4;
+  --coral-200: #ffc9a9;
+  --coral-300: #fda87b;
+  --coral-400: #ff9861;
+  --coral-500: #ed8240;
+  --coral-600: #cf5c27;
+  --coral-700: #ac4622;
+  --coral-800: #893923;
+  --coral-900: #6f311f;
+  --coral-950: #3c170e;
+
+  --navy-50: #f5f7fa;
+  --navy-100: #e9edf5;
+  --navy-200: #cedae9;
+  --navy-300: #a3bad6;
+  --navy-400: #7296be;
+  --navy-500: #5079a7;
+  --navy-600: #3d608c;
+  --navy-700: #334d71;
+  --navy-800: #2d435f;
+  --navy-900: #2a3a50;
+  --navy-950: #1f2a3c;
+
+  --gray-50: #f5f5f6;
+  --gray-100: #f0f0f1;
+  --gray-200: #e5e6e8;
+  --gray-300: #cdcfd4;
+  --gray-400: #aaaeb6;
+  --gray-500: #777d88;
+  --gray-600: #565a64;
+  --gray-700: #4a4d54;
+  --gray-800: #414349;
+  --gray-900: #3a3b3f;
+  --gray-950: #242528;
+
+  /* =========================
+   * color - semantic
+   * ========================= */
+  --background-default: #fff;
+  --background-selected: var(--coral-50);
+  --background-gray-1: var(--gray-50);
+  --background-gray-2: var(--gray-100);
+  --background-dark: var(--gray-950);
+
+  --text-primary: var(--gray-900);
+  --text-secondary: var(--gray-700);
+  --text-tertiary: var(--gray-500);
+  --text-disabled: var(--gray-400);
+  --text-accent: var(--gray-950);
+
+  --primary-normal: var(--coral-500);
+
+  --border-strong: var(--coral-500);
+  --border-default: var(--gray-200);
+  --border-subtle: var(--gray-100);
+
+  --dimmer-default: rgba(0, 0, 0, 0.6);
+
+  --btn-default: var(--coral-400);
+  --btn-disabled: var(--gray-200);
+
+  /* Status colors stay semantic so feature pages do not depend on a
+   * particular primitive palette. These values are chosen to preserve
+   * contrast and meaning within the v2 coral/navy system. */
+  --status-error: var(--coral-600);
+  --status-warning: var(--coral-400);
+  --status-link: var(--navy-500);
+  --status-success: #2f9e62;
+  --status-low: var(--gray-400);
+
+  /* =========================
+   * color - gradient
+   * ========================= */
+  --gradient-primary: linear-gradient(to right, var(--coral-400) 0%, var(--coral-200) 100%);
+  --gradient-secondary: linear-gradient(to bottom, #ff8083 0%, var(--coral-400) 100%);
+
+  --shadow-outer: 0 4px 12px 0 hsla(12, 44%, 25%, 0.059);
+  --shadow-subtle: 0 2px 4px 0 rgba(0, 0, 0, 0.08);
+  --shadow-normal: 0 2px 8px 0 rgba(0, 0, 0, 0.12);
+}

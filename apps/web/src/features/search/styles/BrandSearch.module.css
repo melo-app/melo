@@ -1,0 +1,53 @@
+.page {
+  background-color: var(--background-gray-1);
+}
+
+.searchSection {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.resultList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.brandItem {
+  background-color: var(--background-default);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 16px;
+  width: 100%;
+}
+
+.emptyResult {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.registerRow {
+  background-color: var(--background-selected);
+  border-radius: 12px;
+  color: var(--primary-normal);
+  min-height: 58px;
+  padding: 0 17px;
+  text-align: start;
+  width: 100%;
+}
+
+.placeholderArea {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+}

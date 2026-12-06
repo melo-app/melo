@@ -1,0 +1,119 @@
+.app-toast-viewport {
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  z-index: 99999;
+}
+
+.app-toast-region {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  left: 50%;
+  position: absolute;
+  width: min(calc(100vw - 32px), 520px);
+}
+
+.app-toast-region[data-position="center"] {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.app-toast-region[data-position="bottom"] {
+  bottom: max(var(--safe-area-bottom) + 64px, var(--tab-bar-inset) + 12px);
+  transform: translateX(-50%);
+}
+
+.app-toast {
+  align-items: center;
+  background: var(--gray-800);
+  border-radius: 12px;
+  color: var(--background-default);
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px;
+  pointer-events: auto;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.app-toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-toast-icon {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 20px;
+  justify-content: center;
+  width: 20px;
+  margin-right: 8px;
+}
+
+.app-toast-icon [data-system-icon] {
+  display: block;
+}
+
+.app-toast-title,
+.app-toast-description {
+  color: var(--background-default);
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  white-space: pre-line;
+}
+
+.app-toast-description {
+  margin: 4px 0 0;
+}
+
+.app-toast-action {
+  color: var(--btn-default);
+  min-height: 44px;
+}
+
+.app-toast-close {
+  align-items: center;
+  border-radius: 50%;
+  color: var(--background-default);
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 20px;
+  justify-content: center;
+  opacity: 0.95;
+  width: 20px;
+  margin-left: 15px;
+}
+
+.app-toast-close [data-system-icon] {
+  display: block;
+}
+
+.app-toast[data-has-description="true"] {
+  align-items: flex-start;
+}
+
+.app-toast[data-has-description="true"],
+.app-toast[data-has-description="true"] .app-toast-close {
+  margin-top: 1px;
+}
+
+.app-toast[data-starting-style] {
+  opacity: 0;
+  transform: translateY(12px) scale(0.98);
+}
+
+.app-toast[data-ending-style] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(6px);
+}
+
+.app-toast[data-limited] {
+  pointer-events: none;
+}

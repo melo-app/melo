@@ -1,0 +1,75 @@
+.group {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0 50px;
+}
+
+.inputWrapper {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  justify-content: center;
+}
+
+.input {
+  border: 0;
+  box-sizing: border-box;
+  font-size: 20px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.04em;
+  line-height: 1.3;
+  margin: 0;
+  padding: 0;
+  width: 4ch;
+  text-align: end;
+}
+
+.input:focus,
+.input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+/* Chrome / Safari / Edge spinner 제거 */
+.input::-webkit-inner-spin-button,
+.input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.input:focus,
+.input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+.decrement,
+.increment {
+  align-items: center;
+  background: none;
+  box-sizing: border-box;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  outline: 0;
+  padding: 0;
+  user-select: none;
+  color: var(--background-default);
+  border-radius: 100px;
+  @media (hover: hover) {
+    &:hover {
+      background-color: gray;
+    }
+  }
+}
+
+.unit {
+  color: var(--gray-950);
+  flex-shrink: 0;
+  font-size: 20px;
+  white-space: nowrap;
+}
