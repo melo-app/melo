@@ -7494,6 +7494,8 @@ ${JSON.stringify(
     );
   }
 
+  // 벡터를 끈 경로와 메뉴판 벡터 오류 대체 경로(#39)의 로컬 매칭.
+  // 가벼운 공용 메뉴 캐시로 점수를 매기고, 고른 메뉴(중복 제거 후 최대 개수)만 MenuEntity로 읽는다(#52).
   private async matchGenericMenuCandidatesToDbMenusLocally(
     userId: number,
     genericCandidates: GenericMenuCandidate[],
@@ -7504,16 +7506,22 @@ ${JSON.stringify(
       return [];
     }
 
-    const matchedMenus = genericCandidates
-      .map((candidate) =>
-        this.findMostSimilarGenericCandidateMenu(candidate, candidateMenus),
+    const matchedMenuIds = genericCandidates
+      .map(
+        (candidate) =>
+          this.findMostSimilarGenericCandidateMenu(candidate, candidateMenus)
+            ?.id ?? null,
       )
-      .filter((menu): menu is MenuEntity => !!menu);
-
-    return this.mergeMenusById(matchedMenus).slice(
-      0,
-      this.getGeminiGenericMenuMatchedMenuLimit(),
+      .filter((menuId): menuId is number => menuId !== null);
+    // Set은 처음 넣은 순서를 지키므로 예전 mergeMenusById(첫 항목 유지)와 같은 순서다.
+    // getMenusByIds는 id 순서를 지키고 캐시를 읽은 뒤 지워진 메뉴를 빼므로, 개수 제한은 읽은 뒤에 건다.
+    // 지워진 메뉴를 고른 후보는 다음 순위 메뉴로 바꾸지 않고 빠진다(캐시 TTL 안에서만 생긴다).
+    const menus = await this.getMenusByIds(
+      userId,
+      Array.from(new Set(matchedMenuIds)),
     );
+
+    return menus.slice(0, this.getGeminiGenericMenuMatchedMenuLimit());
   }
 
   private findMostSimilarGenericCandidateMenu<T extends SimilarityMenu>(
@@ -7690,22 +7698,19 @@ ${JSON.stringify(
       .getMany();
   }
 
+  // 로컬 매칭의 기본 범위 후보: 공용 메뉴 캐시(FoodImageMenuCatalog) + 내 개인 메뉴 중
+  // 이름이 `(식약처_음식)`으로 시작하는 메뉴. 예전에는 같은 조건(`name LIKE '(식약처_음식)%'`)을
+  // 요청마다 MySQL에서 MenuEntity 전체로 읽었다. 벡터 장애 때 요청이 몰리면 EC2 메모리가
+  // 버티지 못할 수 있어 이미 있는 캐시를 쓴다(#52 결정). 메서드 이름은 #39 테스트가 가로채므로 유지한다.
+  // 돌려주는 원소는 캐시와 공유하므로 수정하지 않는다.
   private async getSqlDefaultScopedCandidateMenus(
     userId: number,
-  ): Promise<MenuEntity[]> {
-    return await this.menuRepository
-      .createQueryBuilder('menu')
-      .leftJoinAndSelect('menu.user', 'user')
-      .where(
-        new Brackets((qb) => {
-          qb.where('user.id IS NULL').orWhere('user.id = :userId', { userId });
-        }),
-      )
-      .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
-      .andWhere('menu.name LIKE :defaultMenuNamePrefix', {
-        defaultMenuNamePrefix: `${DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX}%`,
-      })
-      .getMany();
+  ): Promise<FoodImageMenuCandidate[]> {
+    const menus = await this.foodImageMenuCatalog.getCandidateMenus(userId);
+
+    return menus.filter((menu) =>
+      menu.name.startsWith(DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX),
+    );
   }
 
   private shouldUseDefaultRecommendationMenuScope(
