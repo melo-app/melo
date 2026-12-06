@@ -2,5 +2,5 @@
   "editor.codeActionsOnSave": {
     "source.fixAll.eslint": "always"
   },
-  "eslint.workingDirectories": ["./apps/web", "./apps/mobile"]
+  "eslint.workingDirectories": ["./apps/backend", "./apps/web", "./apps/mobile"]
 }

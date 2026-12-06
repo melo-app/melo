@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # deploy-ec2.sh 테스트(`make backend-deploy-test`, make check·CI에 포함). 운영 서버에 접속하지 않는다.
-# 임시 폴더를 서버 폴더처럼 만들고 가짜 pm2·curl을 PATH 맨 앞에 둔다(DEPLOY_NODE_BIN_DIR).
+# 임시 폴더를 서버 폴더처럼 만들고 가짜 pm2·curl·date를 PATH 맨 앞에 둔다(DEPLOY_NODE_BIN_DIR).
 #   가짜 pm2: jlist는 FAKE_PM2_EXEC·FAKE_PM2_CWD를 돌려주고, restart·save는 기록만 한다.
 #   가짜 curl: current 릴리스에 UNHEALTHY 파일이 있으면 실패한다(health check 실패 흉내).
 #   가짜 date: FAKE_RELEASE_TIME이 있을 때만 릴리스 폴더 이름의 시각을 고정하고, 나머지는 실제 date를 부른다.
@@ -46,9 +46,14 @@ printf ok
 EOF
 # 가짜 date: FAKE_RELEASE_TIME이 있고 릴리스 폴더 이름을 만드는 호출(date -u +%Y%m%dT%H%M%SZ)이면 그 값을,
 # 아니면 실제 date를 그대로 부른다. 배포 스크립트는 고치지 않는다.
+# 인자는 deploy-ec2.sh의 릴리스 이름(new=...) 줄과 같아야 한다. 형식이 바뀌어 맞지 않으면 stderr에 남겨
+# 실패 출력에서 원인을 볼 수 있게 한다.
 cat > "$stub/date" <<'EOF'
 #!/usr/bin/env bash
-if [[ -n "${FAKE_RELEASE_TIME:-}" && "$*" == '-u +%Y%m%dT%H%M%SZ' ]]; then echo "$FAKE_RELEASE_TIME"; exit 0; fi
+if [[ -n "${FAKE_RELEASE_TIME:-}" ]]; then
+  if [[ "$*" == '-u +%Y%m%dT%H%M%SZ' ]]; then echo "$FAKE_RELEASE_TIME"; exit 0; fi
+  echo "가짜 date: FAKE_RELEASE_TIME이 있지만 인자($*)가 릴리스 이름 형식과 달라 실제 date를 부릅니다" >&2
+fi
 exec "$REAL_DATE" "$@"
 EOF
 chmod +x "$stub/pm2" "$stub/curl" "$stub/date"
