@@ -7,7 +7,7 @@ const END_POINT = {
   KAKAO_WEB_LOGIN: "/userAuth/kakao/web",
   KAKAO_WEB_CALLBACK: "/userAuth/kakao/web/callback",
   HAS_USER_INFO: "/userAuth/hasUserInfo",
-};
+} as const;
 
 export class KakaoWebAuthApiError extends Error {
   statusCode: number;
@@ -21,24 +21,10 @@ export class KakaoWebAuthApiError extends Error {
   }
 }
 
-async function kakaoWebAuthData<T>({
-  bearerToken,
-  endpoint,
-  params,
-}: {
-  bearerToken?: string | null;
-  endpoint: string;
-  params?: Record<string, string>;
-}) {
+// 카카오 웹 로그인 요청의 AppApiError를 KakaoWebAuthApiError로 바꾼다
+async function withKakaoWebAuthError<T>(request: Promise<T>): Promise<T> {
   try {
-    return await webApiData<T>(
-      {
-        endpoint,
-        method: "POST",
-        params,
-      },
-      { bearerToken },
-    );
+    return await request;
   } catch (error) {
     if (error instanceof AppApiError) {
       throw new KakaoWebAuthApiError({
@@ -56,28 +42,32 @@ export function redirectToKakaoWebLogin() {
   window.location.assign(`${API_BASE_URL}${END_POINT.KAKAO_WEB_LOGIN}`);
 }
 
-type KakaoWebTokenResponse = {
-  accessToken: string;
-  user: {
-    is_subscribed: boolean;
-  };
-};
-
 export async function exchangeKakaoWebCodeForToken(code: string) {
-  const response = await kakaoWebAuthData<KakaoWebTokenResponse>({
-    endpoint: END_POINT.KAKAO_WEB_CALLBACK,
-    params: { code },
-  });
+  const response = await withKakaoWebAuthError(
+    webApiData(
+      {
+        endpoint: END_POINT.KAKAO_WEB_CALLBACK,
+        method: "POST",
+        params: { code },
+      },
+      { bearerToken: undefined },
+    ),
+  );
 
   setWebAuthAccessToken(response.accessToken);
   return response;
 }
 
 export async function postHasUserInfo() {
-  const hasUserInfo = await kakaoWebAuthData<boolean>({
-    bearerToken: getWebAuthAccessToken(),
-    endpoint: END_POINT.HAS_USER_INFO,
-  });
+  const hasUserInfo = await withKakaoWebAuthError(
+    webApiData(
+      {
+        endpoint: END_POINT.HAS_USER_INFO,
+        method: "POST",
+      },
+      { bearerToken: getWebAuthAccessToken() },
+    ),
+  );
 
   return hasUserInfo;
 }

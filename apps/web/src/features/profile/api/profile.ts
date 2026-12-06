@@ -1,13 +1,6 @@
-import { appApiData } from "@/shared/api/apiClient";
-import type { ProfileResponseDto } from "@/shared/api/types/api.response.dto";
+import type { Schema } from "@melo/api-types";
 
-type UserGoalSnapshotResponseDto = Pick<
-  ProfileResponseDto,
-  "activity" | "goal" | "target_weight" | "target_calories" | "target_ratio"
-> & {
-  id: number;
-  createdAt: string;
-};
+import { appApiData } from "@/shared/api/apiClient";
 
 const END_POINT = {
   GET_PROFILE: "/profile/getProfile",
@@ -22,10 +15,10 @@ const END_POINT = {
   UPDATE_TARGET_RATIO: "/profile/updateTargetRatio",
   UPDATE_NICKNAME: "/profile/updateNickname",
   GET_USER_GOAL_SNAPSHOT: "/profile/getUserGoalSnapshot",
-};
+} as const;
 
 export async function getProfile() {
-  const response = appApiData<ProfileResponseDto>({
+  const response = appApiData({
     endpoint: END_POINT.GET_PROFILE,
     method: "GET",
   });
@@ -33,58 +26,79 @@ export async function getProfile() {
   return response;
 }
 
-async function updateProfileField(endpoint: string, body: Record<string, unknown>) {
-  const response = await appApiData<ProfileResponseDto>({
-    endpoint,
-    method: "POST",
-    body,
-  });
-
-  return response;
-}
-
+// 프로필 수정 API는 경로마다 요청 본문이 달라서 각 함수가 직접 부른다(응답은 모두 ProfileResponseDto)
+// gender·activity·goal: 서버 DTO는 선택지 값(0 | 1 등)만 받는다. 웹 초안 타입(GoalEditDraft)은 number이고
+// 값은 화면 선택지(goalEdit.model의 GENDER·ACTIVITY·GOAL)에서만 오므로 경계에서 타입만 맞춘다
 export function updateGender(gender: number) {
-  return updateProfileField(END_POINT.UPDATE_GENDER, { gender });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_GENDER,
+    method: "POST",
+    body: { gender: gender as Schema<"UpdateGenderRequestDto">["gender"] },
+  });
 }
 
 export function updateBirthYear(birthYear: number) {
-  return updateProfileField(END_POINT.UPDATE_BIRTH_YEAR, { birthYear });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_BIRTH_YEAR,
+    method: "POST",
+    body: { birthYear },
+  });
 }
 
 export function updateHeight(height: number) {
-  return updateProfileField(END_POINT.UPDATE_HEIGHT, { height });
+  return appApiData({ endpoint: END_POINT.UPDATE_HEIGHT, method: "POST", body: { height } });
 }
 
 export function updateWeight(weight: number) {
-  return updateProfileField(END_POINT.UPDATE_WEIGHT, { weight });
+  return appApiData({ endpoint: END_POINT.UPDATE_WEIGHT, method: "POST", body: { weight } });
 }
 
 export function updateActivity(activity: number) {
-  return updateProfileField(END_POINT.UPDATE_ACTIVITY, { activity });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_ACTIVITY,
+    method: "POST",
+    body: { activity: activity as Schema<"UpdateActivityRequestDto">["activity"] },
+  });
 }
 
 export function updateGoal(goal: number) {
-  return updateProfileField(END_POINT.UPDATE_GOAL, { goal });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_GOAL,
+    method: "POST",
+    body: { goal: goal as Schema<"UpdateGoalRequestDto">["goal"] },
+  });
 }
 
 export function updateTargetWeight(targetWeight: number) {
-  return updateProfileField(END_POINT.UPDATE_TARGET_WEIGHT, { target_weight: targetWeight });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_TARGET_WEIGHT,
+    method: "POST",
+    body: { target_weight: targetWeight },
+  });
 }
 
 export function updateTargetCalories(targetCalories: number) {
-  return updateProfileField(END_POINT.UPDATE_TARGET_CALORIES, { target_calories: targetCalories });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_TARGET_CALORIES,
+    method: "POST",
+    body: { target_calories: targetCalories },
+  });
 }
 
 export function updateTargetRatio(targetRatio: [number, number, number]) {
-  return updateProfileField(END_POINT.UPDATE_TARGET_RATIO, { target_ratio: targetRatio });
+  return appApiData({
+    endpoint: END_POINT.UPDATE_TARGET_RATIO,
+    method: "POST",
+    body: { target_ratio: targetRatio },
+  });
 }
 
 export function updateNickName(nickname: string) {
-  return updateProfileField(END_POINT.UPDATE_NICKNAME, { nickname });
+  return appApiData({ endpoint: END_POINT.UPDATE_NICKNAME, method: "POST", body: { nickname } });
 }
 
 export function getUserGoalSnapshot(date: string) {
-  return appApiData<UserGoalSnapshotResponseDto>({
+  return appApiData({
     endpoint: END_POINT.GET_USER_GOAL_SNAPSHOT,
     method: "POST",
     body: { date },

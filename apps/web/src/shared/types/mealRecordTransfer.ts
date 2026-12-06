@@ -15,7 +15,7 @@ export type MealRecordTransferMenu = {
 export type MealRecordTransferPreview = {
   id: number;
   name: string;
-  brand?: string;
+  brand?: string | null;
   unit_quantity: string;
   calories: number;
   weight?: number;

@@ -25,11 +25,11 @@ import { useIsMenstrualPhaseVisible } from "@/features/personal-analysis/stores/
 import styles from "@/features/personal-analysis/styles/LineChart.module.css";
 import { getAnalysisRange } from "@/features/personal-analysis/utils/analysisRange.util";
 import type { RecentAnalysisMode } from "@/shared/api/types/api.request.dto";
-import type { RecentAnalysisResponseDto } from "@/shared/api/types/api.response.dto";
+import type { RecentAnalysisByMode } from "@/shared/api/types/api.response.dto";
 import { formatDateKey, getTodayFormatDateKey, parseDateKey } from "@/shared/utils/dateFormat";
 
 interface chartProps<M extends RecentAnalysisMode> {
-  chartData: RecentAnalysisResponseDto[M][];
+  chartData: RecentAnalysisByMode[M][];
   valueKey: string;
 }
 

@@ -1,3 +1,5 @@
+import type { ApiRequestBody } from "@melo/api-types";
+
 import { CHAT_MEAL_RECORD_MODE_ONBOARDING_STORAGE_KEY } from "@/features/chat/constants/mealRecordModeOnboarding";
 import { MENSTRUAL_PHASE_SETTING_STORAGE_KEY } from "@/features/personal-analysis/constants/personalAnalysis.constant";
 import { appApiData } from "@/shared/api/apiClient";
@@ -8,7 +10,8 @@ export async function logout() {
     await appApiData({
       endpoint: "/commonAuth/signout",
       method: "POST",
-      body: {},
+      // 웹은 refreshToken을 갖지 않는다. 앱(requestFromWeb.ts)이 이 요청 body에 refreshToken을 넣어 보낸다
+      body: {} as ApiRequestBody<"/commonAuth/signout", "post">,
     });
   } catch (error) {
     if (isRequestAbortError(error)) throw error;

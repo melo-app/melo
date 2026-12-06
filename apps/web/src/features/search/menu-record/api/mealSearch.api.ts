@@ -1,12 +1,6 @@
 import { appApiData } from "@/shared/api/apiClient";
 import type { SearchMenuRequestDto } from "@/shared/api/types/api.dto";
 import type { RegisterMenuListRequestDto } from "@/shared/api/types/api.request.dto";
-import type {
-  FolderListResponseDto,
-  MenuListResponseDto,
-  RecentMenuResponseDto,
-  SearchResponseDto,
-} from "@/shared/api/types/api.response.dto";
 
 export async function postMealSearch({ input, limit, cursor }: SearchMenuRequestDto) {
   const body: SearchMenuRequestDto = {
@@ -15,7 +9,7 @@ export async function postMealSearch({ input, limit, cursor }: SearchMenuRequest
     ...(cursor === undefined || cursor === null ? {} : { cursor }),
   };
 
-  const response = await appApiData<SearchResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/search",
     method: "POST",
     body,
@@ -25,7 +19,7 @@ export async function postMealSearch({ input, limit, cursor }: SearchMenuRequest
 }
 
 export async function getFrequentlyRecordedMenus() {
-  const response = await appApiData<MenuListResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/frequentlyRecordedMenus",
     method: "POST",
   });
@@ -41,7 +35,7 @@ export async function getRegisteredMenus({ limit, cursor, input }: RegisterMenuL
     ...(normalizedInput ? { input: normalizedInput } : {}),
   };
 
-  const response = await appApiData<MenuListResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/registeredMenus",
     method: "POST",
     body,
@@ -52,7 +46,7 @@ export async function getRegisteredMenus({ limit, cursor, input }: RegisterMenuL
 
 export async function getFolders({ limit, cursor }: { limit: number; cursor?: number | null }) {
   const body = { limit, cursor };
-  const response = await appApiData<FolderListResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/folders",
     method: "POST",
     body,
@@ -62,7 +56,7 @@ export async function getFolders({ limit, cursor }: { limit: number; cursor?: nu
 }
 
 export async function getRecentMenus() {
-  const response = await appApiData<RecentMenuResponseDto[]>({
+  const response = await appApiData({
     method: "POST",
     endpoint: "/home/recentMenus",
   });

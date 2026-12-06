@@ -18,7 +18,7 @@ src/main.tsx            QueryClientProvider·Toast·ErrorBoundary, Sentry 초기
 src/App.tsx             카카오 웹 로그인 경로만 따로 그리고, 나머지는 StackflowRuntime(지연 로딩)
 src/router/path.ts      모든 화면 경로(PATH). pathHelpers.ts가 쿼리 문자열을 만든다
 src/features/<기능>/    api/ · hooks/{queries,mutations}/ · stores/ · components/ · pages/ · styles/ · types/ · utils/ · constants/
-src/shared/api/         apiClient(appApi·webApi·platformApi), queryClient, 오류 문구 표, 손으로 쓴 DTO 타입(types/)
+src/shared/api/         apiClient(appApi·webApi·platformApi), queryClient, 오류 문구 표, DTO 타입(types/: 생성 타입 별칭·endpoint 타입)
 src/shared/api/bridge/  앱 브리지: nativeBridge.ts(송수신), nativeBridge.types.ts(메시지 계약)
 src/shared/navigation/  Stackflow 설정(stackflowRouter.tsx), 앱 탭 구성(appTabConfig.ts), 앱 → 웹 내비게이션 명령
 src/shared/commons/     공용 UI(버튼·바텀시트·토스트·스켈레톤 등)
@@ -33,8 +33,9 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - **서버 상태**: TanStack Query. 기능마다 `hooks/queries/*.queryKey.ts`에 키를 모으고 `use*Query`·`use*Mutation` 훅으로 감싼다. 기본 오류 타입은 `AppApiError`(`shared/api/types/global.d.ts`). 앱이 백그라운드에서 돌아오면 `initQueryClientLifecycleSync`가 focus·online 상태를 다시 맞춘다.
 - **클라이언트 상태**: zustand(`shared/stores/`, `features/*/stores/`). 일부는 localStorage에 저장한다.
 - **화면 스택**: Stackflow. `stackflowRouter.tsx`의 `ACTIVITIES`(컴포넌트)와 `ACTIVITY_ROUTES`(경로)가 화면 등록부이고, `historySyncPlugin`이 URL과 스택을 맞춘다. 화면 이동은 이 파일의 `navigate`를 쓴다. 바텀시트 화면은 `BOTTOM_SHEET_ACTIVITY_NAMES`에 넣는다.
-- **API 함수**: `features/*/api/*.ts`에서 `appApiData<응답DTO>({ endpoint, method, body | params })`. 실패하면 `AppApiError`를 던지고 화면 문구는 `apiErrorMessage.ts`의 표로 정한다. 화면을 떠나면 진행 중 요청을 취소한다(`screenRequestCancellationPlugin` → 앱에 `API_CANCEL`).
-- **응답 타입**: `shared/api/types/api.*.dto.ts`에 손으로 쓴다. 백엔드에서 생성한 타입은 `@melo/api-types`(`packages/api-types`)에 있고, 화면별 전환은 #8에서 한다.
+- **API 함수**: `features/*/api/*.ts`에서 `appApiData({ endpoint, method, body | params })`. 타입 인자를 쓰지 않는다. endpoint 문자열(리터럴)과 method로 요청 body·query와 응답 data 타입이 생성 타입(`@melo/api-types`)에서 정해진다(`shared/api/types/apiEndpoint.types.ts`, #27). endpoint를 상수 객체에 두면 `as const`를 붙인다(안 붙이면 `string`이 되어 타입 오류). 실패하면 `AppApiError`를 던지고 화면 문구는 `apiErrorMessage.ts`의 표로 정한다. 화면을 떠나면 진행 중 요청을 취소한다(`screenRequestCancellationPlugin` → 앱에 `API_CANCEL`).
+- **응답 타입**: `shared/api/types/api.response.dto.ts`가 생성 타입의 별칭(`Schema<"…">`)을 화면이 쓰는 이름으로 모은다. 새 응답 타입은 손으로 쓰지 않는다. 웹 전용으로 좁힌 타입은 같은 파일 "웹 전용" 절에만 둔다: 채팅 응답 union(생성 타입은 `chat_category`가 string, 좁히는 곳은 `features/chat/api/chat.api.ts`의 `toChatResponse`·`toChatHistory`뿐이고 사진 업로드 API도 `toChatResponse`를 쓴다), 캘린더·30일 분석의 mode별 타입. 요청 DTO(`api.request.dto.ts`)는 아직 손으로 쓰지만 호출부에서 생성 타입으로 검사된다.
+- **생성 타입이 실제와 다를 때**: 생성 타입은 고치지 않고(`packages/api-types`는 백엔드 데코레이터가 원본) 호출부에서 `as ApiRequestBody<…>` 등으로 맞추되, 이유를 주석으로 남긴다(예: 요청 DTO의 `@IsOptional` 필드가 문서에는 필수, 이슈 #27 목록).
 
 ## 빌드·배포·환경변수
 
@@ -59,7 +60,7 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - `PATH`에 화면을 추가하면 → `stackflowRouter.tsx`의 `ACTIVITIES`·`ACTIVITY_ROUTES`에 등록한다(타입이 둘의 키를 맞추게 한다). 탭 첫 화면 경로를 바꾸면 → `appTabConfig.ts`의 `APP_TAB_PATHS`와 앱 `appTabNavigation.ts`의 `TAB_PATH_MAP`도.
 - 앱 탭 이름(`AppTabName`)을 추가·변경하면 → 앱 `appTabNavigation.ts`(`TAB_PATH_MAP`, `normalizeTabConfig`)와 앱 탭 레이아웃(`app/(tabs)/`)도. 모르는 탭은 옛 앱이 버린다.
 - 브라우저에서 여는 경로(`/auth/kakao/*`, `/settings/feedback` 등)를 바꾸면 → 백엔드 카카오 웹 리다이렉트 설정과 앱 `app.config.ts`의 Android `intentFilters`(`/settings/feedback`)·`public/.well-known/assetlinks.json`을 확인한다.
-- 백엔드 응답을 바꾸는 PR이면 → `shared/api/types/api.*.dto.ts`와 그 응답을 쓰는 화면을 같이 본다(웹이 `@melo/api-types`로 바뀌기 전까지 기계 검사 없음, #8).
+- 백엔드 응답을 바꾸는 PR이면 → `make generate` 후 `make web-build`(타입 검사)가 바뀐 응답을 쓰는 화면을 잡는다. 채팅 응답 union·mode별 타입(`api.response.dto.ts` "웹 전용")은 기계 검사가 없으니 직접 맞춘다.
 - `VITE_*`를 추가하면 → `.env.example`, Vercel 환경변수(사용자 단계), 이 파일의 환경변수 줄.
 
 ## 알려진 문제

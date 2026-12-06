@@ -15,7 +15,7 @@ type MealMenuCardProps = {
   name: string;
   calories?: number;
   unit_quantity?: string;
-  brand?: string;
+  brand?: string | null;
   unit?: number;
   weight?: number;
   quantity?: number;

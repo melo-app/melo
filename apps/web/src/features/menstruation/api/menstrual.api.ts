@@ -3,10 +3,9 @@ import type {
   GetMenstrualRecordsRequestDto,
   SaveMenstrualRecordsRequestDto,
 } from "@/shared/api/types/api.request.dto";
-import type { MenstrualRecordsResponseDto } from "@/shared/api/types/api.response.dto";
 
 export async function getMenstrualHistory(body: GetMenstrualRecordsRequestDto) {
-  const response = await appApiData<MenstrualRecordsResponseDto>({
+  const response = await appApiData({
     method: "POST",
     endpoint: "/menstrual/records",
     body,

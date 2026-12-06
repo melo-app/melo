@@ -22,6 +22,7 @@ import { getPathWithMeal } from "@/router/pathHelpers";
 import { isRequestAbortError } from "@/shared/api/requestCancellation";
 import type {
   MealType,
+  MenuNutrientFieldKey,
   MenuNutrientFields,
   MenuUnit,
   RegisterMenuRequestDto,
@@ -40,7 +41,11 @@ import {
 
 export type NutrientRegisterEntrySource = "camera" | "manual" | "chatNutritionLabel";
 
-export type NutrientRegisterFormState = Partial<RegisterMenuRequestDto> & {
+// 영양값은 null도 받는다(영양성분표 인식 결과가 null일 수 있다). 화면은 buildNutrientFormFields로 null을 빈 값으로 읽는다
+export type NutrientRegisterFormState = Partial<
+  Omit<RegisterMenuRequestDto, MenuNutrientFieldKey>
+> &
+  Partial<Record<MenuNutrientFieldKey, number | null>> & {
   brandName?: string;
   chatId?: number;
   dateKey?: string;

@@ -94,7 +94,18 @@ function getMealRecordSavedAtTime(meal: MealResponseDto) {
   return Number.isFinite(createdAt) ? createdAt : null;
 }
 
-export type MenuWithQuantity = MenuSimpleResponseDto & {
+// 섭취량 배수를 곱해 계산한 메뉴 한 개. 탄단지는 계산된 숫자이고, 보조 영양값은 값이 있을 때만 넣는다
+export type MenuWithQuantity = Omit<
+  MenuSimpleResponseDto,
+  "carbs" | "protein" | "fat" | "sugars" | "sat_fat" | "trans_fat" | "un_sat_fat"
+> & {
+  carbs: number;
+  protein: number;
+  fat: number;
+  sugars?: number;
+  sat_fat?: number;
+  trans_fat?: number;
+  un_sat_fat?: number;
   is_deleted?: number;
   quantity: number;
   serving_input_mode: MealServingInputMode;
@@ -535,7 +546,9 @@ export function dayMealSummary(meals: MealRecordResponseDto): DayMealSummary {
       const calories = menu.calories * scaleFactor;
       const resolvedCarbs = resolveSummaryNutrientValue(menu.carbs, [menu.sugars]);
       const carbs = resolvedCarbs.value * scaleFactor;
-      const protein = menu.protein * scaleFactor;
+      // protein이 null이면 0으로 계산한다(JS에서 null * n === 0이라 원래 동작과 같다).
+      // 생성 타입에서 protein은 필수 키(nullable)라 키가 없는 응답(이전 NaN)은 계약상 오지 않는다
+      const protein = (menu.protein ?? 0) * scaleFactor;
       const resolvedFat = resolveSummaryNutrientValue(menu.fat, [
         menu.sat_fat,
         menu.trans_fat,

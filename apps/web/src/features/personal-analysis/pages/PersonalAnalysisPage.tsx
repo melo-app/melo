@@ -14,7 +14,7 @@ import { PATH } from "@/router/path";
 import { track } from "@/shared/analytics/analytics";
 import { EVENT_NAME } from "@/shared/analytics/analytics.constants";
 import type { RecentAnalysisMode } from "@/shared/api/types/api.request.dto";
-import type { RecentAnalysisResponseDto } from "@/shared/api/types/api.response.dto";
+import type { RecentAnalysisByMode } from "@/shared/api/types/api.response.dto";
 import { Button } from "@/shared/commons/button/Button";
 import { InfoPopover } from "@/shared/commons/popover/InfoPopover";
 import { ScrollFogArea } from "@/shared/commons/scrollFog";
@@ -24,7 +24,7 @@ import { navigate } from "@/shared/navigation/stackflowNavigation";
 import { formatDotDate, getTodayFormatDateKey } from "@/shared/utils/dateFormat";
 
 type AnalysisCardProps<M extends RecentAnalysisMode> = {
-  query: UseQueryResult<RecentAnalysisResponseDto[M][]>;
+  query: UseQueryResult<RecentAnalysisByMode[M][]>;
 };
 
 // screen: ANA-01-001

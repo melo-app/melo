@@ -113,7 +113,7 @@ export function calculateWeightWorkoutDuration(sets: WorkoutSetRequestDto[]) {
   return Math.max(1, Math.round(totalTime));
 }
 
-function getCardioMet(intensity?: 0 | 1 | 2) {
+function getCardioMet(intensity?: 0 | 1 | 2 | null) {
   switch (intensity) {
     case 0:
       return 4.5;
