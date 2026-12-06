@@ -26,6 +26,9 @@ HEALTH_ATTEMPTS="${DEPLOY_HEALTH_ATTEMPTS:-30}"
 HEALTH_INTERVAL="${DEPLOY_HEALTH_INTERVAL:-2}"
 
 fail() { echo "배포 중단: $*" >&2; exit 1; }
+# pm2 CLI는 데몬이 없으면 새로 띄우는데, 그 데몬이 잠금 fd 9를 물려받으면 배포가 끝나도 잠금이 풀리지 않는다.
+# 그래서 pm2에는 fd 9를 닫고 넘긴다.
+pm2() { command pm2 "$@" 9>&-; }
 
 [[ $# -eq 2 ]] || fail '인자는 <커밋 SHA> <tar 경로> 두 개입니다'
 commit="$1"
@@ -69,14 +72,16 @@ previous=""
 if [[ -L "$current" ]]; then previous="$(readlink "$current")"; fi
 
 new="$releases/$(date -u +%Y%m%dT%H%M%SZ)-${commit:0:7}"
+created=0
 switched=0
 cleanup() {
-  # 링크를 바꾸기 전에 실패하면 반쯤 푼 릴리스를 지운다.
-  if [[ "$switched" -eq 0 && -n "${new:-}" && "$new" == "$releases/"* && -d "$new" ]]; then rm -rf "$new"; fi
+  # 이번 실행이 만든 릴리스를 링크로 바꾸기 전에 실패하면 지운다. 이미 있던 폴더(created=0)는 건드리지 않는다.
+  if [[ "$created" -eq 1 && "$switched" -eq 0 && "$new" == "$releases/"* && -d "$new" ]]; then rm -rf "$new"; fi
 }
 trap cleanup EXIT
 
-mkdir "$new" || fail "릴리스 폴더가 이미 있습니다: $new"
+mkdir "$new" 2>/dev/null || fail "릴리스 폴더가 이미 있습니다: $new"
+created=1
 tar -xzf "$artifact" -C "$new"
 test -f "$new/$entry" || fail "tar에 $entry가 없습니다"
 test -f "$new/release.json" || fail 'tar에 release.json이 없습니다'
@@ -122,13 +127,14 @@ switched=1
 echo "current -> $new"
 
 if pm2 restart "$PM2_APP" && healthy; then
-  pm2 save
-  rm -f "$artifact"
+  # 여기부터는 새 릴리스가 이미 서비스 중이다. 뒷정리가 실패해도 경고만 남기고 성공으로 끝낸다.
+  pm2 save || echo "경고: pm2 save 실패. 재부팅 전에 서버에서 pm2 save를 다시 실행하세요." >&2
+  rm -f "$artifact" || true
   # 오래된 릴리스 정리: 이름(UTC 시각) 순으로 최근 KEEP_RELEASES개만 남기고, 현재·이전 릴리스는 지우지 않는다.
   ls -1 "$releases" | sort | head -n "-$KEEP_RELEASES" | while IFS= read -r old; do
     [[ -n "$old" && "$releases/$old" != "$new" && "$releases/$old" != "$previous" ]] || continue
-    rm -rf "${releases:?}/$old"
-  done
+    rm -rf "${releases:?}/$old" || echo "경고: 오래된 릴리스를 지우지 못했습니다: $old" >&2
+  done || true
   echo "배포 성공: $commit ($new)"
   exit 0
 fi

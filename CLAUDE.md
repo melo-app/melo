@@ -77,6 +77,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 - 앱을 추가·이동하면 → 루트 `package.json`의 `workspaces`(`apps/*`·`packages/*` 밖이면), 루트에서 `npm install`로 `package-lock.json` 갱신, `Makefile`의 앱 타깃·`CHECK_TARGETS`, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`.
 - 의존성을 추가·변경하면 → 루트에서 `npm install <패키지> -w apps/<앱>`으로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다.
+- `.github/workflows/deploy.yml`의 `on.push.paths`를 바꾸면 → 같은 파일 `Refuse stale commit` 단계의 `git log` 경로와 `apps/backend/docs/deployment.md` "언제 배포되나"도.
 - 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
 ## 설명 규칙

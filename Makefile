@@ -62,6 +62,7 @@ backend-release: backend-build ## 배포 tar 만들기(apps/backend/release/, �
 	bash $(BACKEND)/deploy/pack-release.sh $(BACKEND_RELEASE)
 
 # 서버 배포 스크립트(deploy-ec2.sh)를 가짜 pm2·curl로 검사한다. 운영 서버에 접속하지 않는다.
+# flock·GNU coreutils가 없는 macOS에서는 건너뛰고 CI(Linux)에서는 반드시 돈다.
 backend-deploy-test: ## 배포 스크립트 테스트(성공·되돌림·잠금·인자 검사)
 	bash $(BACKEND)/deploy/test-deploy-ec2.sh
 

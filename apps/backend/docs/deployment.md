@@ -4,15 +4,17 @@
 
 ## 언제 배포되나
 
-- `main` push 중 `apps/backend/**`, `packages/api-types/**`, 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱만 바뀐 push는 배포하지 않습니다.
+- `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/` 제외), `packages/api-types/**`, 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
+- 옛 실행을 다시 돌려도(Re-run) 운영이 뒤로 가지 않습니다. 이 커밋이 `main`에 있고, `main`에서 위 경로를 마지막으로 바꾼 커밋을 포함할 때만 배포합니다(`Refuse stale commit` 단계).
 - Actions → Deploy backend to EC2 → Run workflow로 `main`을 수동 배포할 수 있습니다.
 - **전환 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.
 - 배포는 `production-deploy` 그룹으로 하나씩 순서대로 처리합니다. 서버에서도 잠금(`flock ~/.melo-deploy.lock`)으로 겹치는 실행을 막습니다.
 - DB 마이그레이션·데이터 변경은 배포 때 실행하지 않습니다.
+- TODO(전환 이슈에서 결정): 전환 뒤 운영 DB 마이그레이션을 어디서 실행할지 정하지 않았습니다. 릴리스에는 `src`와 devDependencies(`ts-node`)가 없습니다. `src/config/typeorm.datasource.ts`의 `dist/...` 경로는 cwd를 기준으로 풀립니다. 그리고 `~/menu-ranker`는 더 이상 갱신되지 않으므로, 그 폴더에서 돌리면 옛 마이그레이션만 보입니다.
 
 ## 흐름
 
-1. Actions(`ubuntu-24.04`, x86_64, Node는 `.nvmrc`): `make install` → `make backend-test` → `make backend-build`.
+1. Actions(`ubuntu-24.04`, x86_64, Node는 `.nvmrc`): 옛 커밋 검사 → `make install` → `make backend-test` → `make backend-build`.
 2. `apps/backend/deploy/pack-release.sh`가 tar를 만듭니다. 임시 폴더에서 `npm ci --omit=dev -w apps/backend`로 **백엔드 운영 의존성만** 설치하므로 웹·앱 의존성과 devDependencies는 들어가지 않습니다. 크기는 약 54MB(풀면 약 300MB)입니다.
    - `release.json`: 커밋, Node 버전, 플랫폼, 아키텍처
    - `apps/backend/package.json`, `apps/backend/dist/`, `apps/backend/node_modules/`
@@ -22,7 +24,7 @@
    2. pm2 앱 `main`의 실행 파일·cwd가 아래 경로인지 확인합니다. 다르면 중단합니다. pm2가 옛 경로를 가리키면 옛 코드만 재시작되는데도 health는 통과해서, 실패를 성공으로 잘못 보게 되기 때문입니다.
    3. `releases/<UTC시각>-<sha7>/`에 tar를 풉니다. `release.json`의 Node 버전·플랫폼·아키텍처가 서버 `node`와 다르면 중단합니다(네이티브 모듈 `sharp` 때문).
    4. `current` 링크를 새 릴리스로 바꾸고 `pm2 restart main`을 실행합니다. 그 뒤 `.env`의 `PORT`로 `http://127.0.0.1:<PORT>/health`를 2초 간격으로 최대 30회 조회합니다.
-   5. 성공하면 `pm2 save`를 하고 최근 3개 릴리스만 남깁니다(현재·이전 릴리스는 지우지 않음).
+   5. 성공하면 `pm2 save`를 하고 최근 3개 릴리스만 남깁니다(현재·이전 릴리스는 지우지 않음). 이 뒷정리가 실패하면 경고만 남기고 배포는 성공으로 끝납니다(새 릴리스는 이미 서비스 중).
    6. 실패하면 `current`를 이전 릴리스로 되돌리고 다시 재시작합니다. 배포는 실패로 끝나고, 실패한 릴리스 폴더는 원인 확인용으로 남습니다.
 
 재시작하는 동안 짧은 중단이 생길 수 있습니다. 같은 tar를 로컬에서 만들어 보려면 `make backend-release`(→ `apps/backend/release/`)를 실행합니다. 서버 스크립트 테스트는 `make backend-deploy-test`이고 `make check`에 포함돼 있습니다.
@@ -60,7 +62,7 @@
 1. **확인**
    - `uname -m`가 `x86_64`인지 봅니다. `aarch64`면 `deploy.yml`의 `runs-on`을 `ubuntu-24.04-arm`으로 바꾼 뒤 진행합니다.
    - `~/.nvm/versions/node/v20.20.1/bin/node -v`가 `v20.20.1`인지 봅니다.
-   - `df -h ~`로 여유 공간이 1GB 이상인지 봅니다.
+   - `df -h ~ /tmp`로 여유 공간이 1.5GB 이상인지 봅니다. 릴리스 하나가 풀면 약 300MB이고, 최근 3개와 실패한 릴리스, 새로 푸는 릴리스, tar(54MB)가 동시에 있을 수 있습니다.
    - `pm2 describe main`의 script path·exec cwd·interpreter args 등을 그대로 적어 둡니다. 되돌릴 때 씁니다.
 2. **menu-ranker 배포 끄기**: `3hyeonS/menu-ranker`의 Deploy workflow를 끕니다(Actions → workflow → Disable workflow). 켜 둔 채로 두면 옛 배포가 `~/menu-ranker`에서 `npm ci`를 돌리고, 바뀐 pm2 앱을 재시작합니다.
 3. **폴더와 서버 전용 파일**

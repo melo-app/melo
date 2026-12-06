@@ -6,6 +6,14 @@
 # 실제 flock·tar·node를 쓴다.
 set -uo pipefail
 
+# deploy-ec2.sh는 운영 서버(Ubuntu)용이라 flock(util-linux)과 GNU coreutils(mv -T, head -n -N, date -d)를 쓴다.
+# macOS처럼 없는 곳에서는 건너뛰고, CI(Linux, CI=true)에서는 반드시 돈다.
+if ! command -v flock > /dev/null 2>&1 || ! mv --version > /dev/null 2>&1; then
+  if [[ "${CI:-}" == true ]]; then echo 'CI에 flock·GNU coreutils가 없습니다' >&2; exit 1; fi
+  echo '건너뜀: flock·GNU coreutils가 없습니다(Linux·CI에서 돈다)'
+  exit 0
+fi
+
 script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/deploy-ec2.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -18,12 +26,14 @@ echo 'PORT=13999' > "$base/shared/.env"
 
 cat > "$stub/pm2" <<'EOF'
 #!/usr/bin/env bash
+# 잠금 fd 9를 물려받으면(데몬이 잠금을 쥐게 되는 상황) 실패한다.
+if [[ -e "/proc/$$/fd/9" ]]; then echo "fd9-leak $1" >> "$FAKE_LOG"; exit 3; fi
 case "$1" in
   jlist)
     echo 'pm2 경고 줄(무시돼야 함)'
     printf '[{"name":"main","pm2_env":{"pm_exec_path":"%s","pm_cwd":"%s"}}]\n' "$FAKE_PM2_EXEC" "$FAKE_PM2_CWD" ;;
   restart) echo "restart $2 $(readlink "$FAKE_CURRENT")" >> "$FAKE_LOG" ;;
-  save) echo save >> "$FAKE_LOG" ;;
+  save) echo save >> "$FAKE_LOG"; [[ -z "${FAKE_PM2_SAVE_FAIL:-}" ]] ;;
   *) exit 2 ;;
 esac
 EOF
@@ -100,6 +110,19 @@ check '첫 배포 성공' test "$rc" -eq 0
 check '  └ current가 새 릴리스' current_has "$c1"
 check '  └ pm2 restart 후 save' grep -qx 'save' "$log"
 check '  └ 성공하면 tar 삭제' test ! -e "$work/artifacts/melo-backend-$c1.tar.gz"
+check '  └ pm2에 잠금 fd를 넘기지 않음' bash -c '! grep -q fd9-leak "$0"' "$log"
+
+# ---- 같은 이름의 릴리스 폴더가 이미 있으면 중단하고, 그 폴더는 지우지 않음 ----
+make_artifact "$c2"
+for s in 0 1 2 3; do
+  d="$base/releases/$(date -u -d "+$s sec" +%Y%m%dT%H%M%SZ)-${c2:0:7}"
+  mkdir -p "$d" && touch "$d/keep"
+done
+deploy "$c2" "$work/artifacts/melo-backend-$c2.tar.gz"; rc=$?
+check '릴리스 폴더가 이미 있으면 실패' test "$rc" -ne 0
+check '  └ 이미 있던 폴더는 남김' bash -c '[ "$(ls "$0"/*-"${1:0:7}"/keep | wc -l)" -eq 4 ]' "$base/releases" "$c2"
+check '  └ current는 그대로' current_has "$c1"
+rm -rf "$base/releases/"*-"${c2:0:7}"
 
 # ---- 아키텍처가 다르면 링크를 바꾸기 전에 중단 ----
 make_artifact "$c2" '' not-this-arch
@@ -125,8 +148,9 @@ check '  └ 메시지에 되돌림 표시' grep -q '이전 릴리스로 되돌�
 sleep 1; make_artifact "$c5"
 deploy "$c5" "$work/artifacts/melo-backend-$c5.tar.gz"
 sleep 1; make_artifact "$c6"
-deploy "$c6" "$work/artifacts/melo-backend-$c6.tar.gz"; rc=$?
-check '다섯 번째 배포 성공' test "$rc" -eq 0
+FAKE_PM2_SAVE_FAIL=1 deploy "$c6" "$work/artifacts/melo-backend-$c6.tar.gz"; rc=$?
+check '다섯 번째 배포 성공(pm2 save가 실패해도 성공으로 끝남)' test "$rc" -eq 0
+check '  └ pm2 save 실패 경고' grep -q '경고: pm2 save 실패' "$work/out"
 check '  └ 릴리스는 3개만 남음' release_count 3
 check '  └ 이전 릴리스(c5)는 남음' bash -c 'ls "$0" | grep -q -- "-${1:0:7}$"' "$base/releases" "$c5"
 check '  └ 가장 오래된 c1은 지움' bash -c '! ls "$0" | grep -q -- "-${1:0:7}$"' "$base/releases" "$c1"
