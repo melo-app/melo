@@ -1,6 +1,6 @@
 # apps/web
 
-React 19 + Vite 웹. 사용자가 보는 화면 대부분이 이 웹이고, 앱(`apps/mobile`)의 WebView 안에서 돈다. 프로젝트 전체 규칙은 루트 `CLAUDE.md`, 검사·개발 서버 명령은 루트 `README.md`(`make web-typecheck`·`make web-lint`).
+React 19 + Vite 웹. 사용자가 보는 화면 대부분이 이 웹이고, 앱(`apps/mobile`)의 WebView 안에서 돈다. 프로젝트 전체 규칙은 루트 `CLAUDE.md`, 검사·개발 서버 명령은 루트 `README.md`(`make web-build`·`make web-lint`·`make web-dev`).
 
 <!-- 초안: 코드 분석으로 썼다(#6). 프론트 담당자 확인 전이다. -->
 
@@ -38,9 +38,9 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 
 ## 빌드·배포·환경변수
 
-- Vercel이 빌드·배포한다(`vercel.json`은 모든 경로를 `index.html`로 rewrite). 빌드 명령은 `npm run build`(`tsc -b && vite build`). 로컬 Linux에서는 lock 문제로 `vite build`가 실패해 `make check`에는 `tsc -b`만 있다(#2).
+- Vercel이 빌드·배포한다(`vercel.json`은 모든 경로를 `index.html`로 rewrite). 빌드 명령은 `npm run build`(`tsc -b && vite build`). `make check`의 `web-build`가 같은 명령을 돈다.
 - `VITE_*`(`.env.example` 참고)는 번들에 그대로 들어가는 공개값이다. Amplitude 키는 개발 서버면 `VITE_DEV_*`, 빌드면 `VITE_PROD_*`. Sentry는 빌드에서 `VITE_SENTRY_DSN`이 있을 때만 켜지고 `VITE_VERCEL_ENV`를 environment로 쓴다.
-- `SENTRY_AUTH_TOKEN`(비밀값, `.env.example`에 없음)이 있는 빌드만 소스맵을 올린다. 업로드가 실패해도 빌드는 계속한다(`vite.config.ts`).
+- `SENTRY_AUTH_TOKEN`(비밀값, `VITE_`가 아니라 번들에 안 들어감)이 있는 빌드만 소스맵을 올린다. 업로드가 실패해도 빌드는 계속한다(`vite.config.ts`).
 - 새 배포 뒤 옛 청크를 못 받으면 `vitePreloadError.ts`가 새로고침 토스트를 띄운다.
 
 ## 앱 ↔ 웹 연결
@@ -64,6 +64,6 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 
 ## 알려진 문제
 
-- 로컬 Linux에서 `npm run build` 실패: `package-lock.json`에 macOS용 rollup·esbuild 네이티브 모듈만 있다(#2, workspaces #3에서 다룸).
+- Vercel이 workspaces 루트 `package-lock.json`으로 설치·빌드하는지 아직 확인하지 않았다(전환 #7. 지금 배포는 기존 저장소).
 - `web-lint` 경고 1건: `stackflowRouter.tsx`의 `react-hooks/exhaustive-deps`.
 - 루트 `.vscode/settings.json`에 `eslint.workingDirectories`가 없어 저장 시 eslint 자동 수정이 앱 폴더에서 동작하지 않을 수 있다(#11 기록, 미확인).
