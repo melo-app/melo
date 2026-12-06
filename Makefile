@@ -18,7 +18,7 @@ DEV_DB_PREFIX       := melo
 # (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
 GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := generate-check api-types-typecheck backend-test backend-build backend-deploy-test web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check api-types-typecheck backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -44,7 +44,7 @@ BACKEND := apps/backend
 # 로컬에서 배포 tar를 만들어 볼 때의 출력 경로(git 제외). 배포 workflow는 $RUNNER_TEMP에 만든다.
 BACKEND_RELEASE ?= $(BACKEND)/release/melo-backend.tar.gz
 
-.PHONY: backend-test backend-build backend-lint backend-dev backend-release backend-deploy-test
+.PHONY: backend-test backend-build backend-lint backend-dev backend-release backend-deploy-test backend-migrate-test
 backend-test: install ## 백엔드 단위 테스트(jest --runInBand)
 	npm test -w $(BACKEND) -- --runInBand
 
@@ -68,6 +68,25 @@ backend-release: backend-build ## 배포 tar 만들기(apps/backend/release/, �
 # flock·GNU coreutils가 없는 macOS에서는 건너뛰고 CI(Linux)에서는 반드시 돈다.
 backend-deploy-test: ## 배포 스크립트 테스트(성공·되돌림·잠금·인자 검사)
 	bash $(BACKEND)/deploy/test-deploy-ec2.sh
+
+# 운영 마이그레이션 스크립트(migrate-ec2.sh·prod-migrate.sh)를 가짜 typeorm CLI·ssh로 검사한다. DB·서버에 접속하지 않는다.
+backend-migrate-test: install ## 운영 마이그레이션 스크립트 테스트(show·run·revert·재확인·잠금)
+	bash $(BACKEND)/deploy/test-migrate-ec2.sh
+
+# ---- 운영 DB 마이그레이션(운영 서버 current 릴리스의 컴파일된 JS로 실행, #7 결정) ----
+# 메인 체크아웃에서 사용자가 실행한다. run·revert는 show 결과를 보여 주고 터미널에서 확인을 받는다.
+# 절차·배포 순서는 apps/backend/docs/deployment.md "DB 마이그레이션". 호스트는 ~/.ssh/config 별칭(README).
+PROD_SSH_HOST ?= melo-prod
+
+.PHONY: prod-migrate-show prod-migrate-run prod-migrate-revert
+prod-migrate-show: ## 운영 DB 마이그레이션 적용 상태 보기(스키마·데이터 변경 없음, PROD_SSH_HOST)
+	PROD_SSH_HOST=$(PROD_SSH_HOST) bash $(BACKEND)/deploy/prod-migrate.sh show
+
+prod-migrate-run: ## 운영 DB 미적용 마이그레이션 적용(목록 확인 후 개수 입력, 사용자 승인 후)
+	PROD_SSH_HOST=$(PROD_SSH_HOST) bash $(BACKEND)/deploy/prod-migrate.sh run
+
+prod-migrate-revert: ## 운영 DB 마지막 마이그레이션 1개 되돌리기(확인 후 revert 입력, 사용자 승인 후)
+	PROD_SSH_HOST=$(PROD_SSH_HOST) bash $(BACKEND)/deploy/prod-migrate.sh revert
 
 # ---- API 타입(packages/api-types) ----
 # 1) 백엔드 scripts/generate-openapi.ts: 서버를 띄우지 않고(Nest preview 모드, DB·외부 연결 없음) Swagger 문서를

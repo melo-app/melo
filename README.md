@@ -53,6 +53,7 @@ make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
+make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
 make web-typecheck   # 웹 타입 검사만
 make web-lint        # 웹 eslint
@@ -90,7 +91,7 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
    GRANT ALL ON `melo\_dev\_%`.* TO 'melo'@'localhost';
    ```
 2. 같은 계정을 `~/.my.cnf`에 적는다(`[client]` 아래 `user`·`password`, `chmod 600`). `mysql` CLI가 자동으로 읽으므로 make에 비밀번호를 넘기지 않는다.
-3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다.
+3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다. `make backend-env`는 이 두 값을 그대로 복사하고 `DB_HOST`·`DB_PORT`·`DB_NAME`만 바꾼다. 메인 `.env`가 로컬이 아닌 DB를 가리켜 계정을 바꿀 수 없으면, `make backend-env` 뒤 worktree `apps/backend/.env`의 두 값을 로컬 계정으로 직접 고친다.
 
 ```sh
 make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
@@ -120,7 +121,7 @@ make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-
 
 | 앱 | 방식 | 상태 |
 |---|---|---|
-| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 변수가 없어 skip된다 |
+| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있다 |
 | 웹 | Vercel | 전환 때 연결 |
 | 앱 | EAS(빌드·제출·OTA 업데이트) | 전환 때 연결 |
 
@@ -130,6 +131,26 @@ make backend-deploy-test   # 서버 배포 스크립트 테스트(make check에 
 ```
 
 서버 폴더 구조, Secrets, 처음 전환하는 절차, 되돌리는 방법은 `apps/backend/docs/deployment.md`에 있다.
+
+### 운영 DB 마이그레이션
+
+배포와 분리해 메인 체크아웃에서 실행한다(`run`·`revert`는 사용자 승인 후). 운영 서버 `current` 릴리스의 컴파일된 JS로 돌고, `run`·`revert`는 대상 목록을 보여 준 뒤 터미널에서 확인을 받는다. 배포와의 순서, 되돌리기, RDS 스냅샷은 `apps/backend/docs/deployment.md` "DB 마이그레이션".
+
+```sh
+make prod-migrate-show     # 적용 상태 보기(스키마·데이터를 바꾸지 않음)
+make prod-migrate-run      # 미적용 마이그레이션 적용(적용 예정 개수를 입력해야 진행)
+make prod-migrate-revert   # 마지막 1개 되돌리기(revert를 입력해야 진행)
+make backend-migrate-test  # 위 스크립트 테스트(가짜 typeorm CLI·ssh, make check에 포함)
+```
+
+SSH 호스트는 `PROD_SSH_HOST`(기본 `melo-prod`)다. 각자 `~/.ssh/config`에 별칭을 만들어 둔다(키 파일은 저장소에 두지 않는다).
+
+```
+Host melo-prod
+  HostName <EC2 호스트>
+  User ubuntu
+  IdentityFile ~/.ssh/<EC2 접속 키>
+```
 
 ## 작업 방식
 
