@@ -546,7 +546,8 @@ export function dayMealSummary(meals: MealRecordResponseDto): DayMealSummary {
       const calories = menu.calories * scaleFactor;
       const resolvedCarbs = resolveSummaryNutrientValue(menu.carbs, [menu.sugars]);
       const carbs = resolvedCarbs.value * scaleFactor;
-      // protein이 null이면 0으로 계산한다(JS에서 null * n === 0이라 원래 동작과 같다)
+      // protein이 null이면 0으로 계산한다(JS에서 null * n === 0이라 원래 동작과 같다).
+      // 생성 타입에서 protein은 필수 키(nullable)라 키가 없는 응답(이전 NaN)은 계약상 오지 않는다
       const protein = (menu.protein ?? 0) * scaleFactor;
       const resolvedFat = resolveSummaryNutrientValue(menu.fat, [
         menu.sat_fat,

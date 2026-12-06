@@ -7,9 +7,11 @@ import type {
   ChatRecommendResponseDto,
 } from "@/shared/api/types/api.response.dto";
 
-// 채팅 응답을 웹 union으로 좁히는 곳(여기 한 곳).
+// 채팅 응답을 웹 union으로 좁히는 곳(toChatResponse·toChatHistory, 이 파일에만 둔다. 사진 업로드 API도 toChatResponse를 쓴다).
 // 생성 타입은 chat_category가 string이고, 채팅 기록 response_payload는 자유 형식 객체라(#24 결정)
 // 화면이 chat_category로 갈라 쓰려면 웹이 정의한 union이 필요하다. 값은 바꾸지 않고 검증도 하지 않는다.
+// toChatResponse는 `unknown`을 거치지 않고 바로 캐스트해 두 타입이 아예 겹치지 않으면 TS가 오류를 낸다(최소한의 검사).
+// toChatHistory는 생성 타입의 response_payload가 `{ [key: string]: unknown }`이라 바로 캐스트할 수 없어 `unknown`을 거친다.
 type GeneratedChatResponse =
   | Schema<"ChatRecommendResponseDto">
   | Schema<"ChatFoodImageFeedbackResponseDto">
@@ -18,7 +20,7 @@ type GeneratedChatResponse =
 export function toChatResponse<T extends ChatRecommendResponseDto = ChatRecommendResponseDto>(
   data: GeneratedChatResponse,
 ): T {
-  return data as unknown as T;
+  return data as T;
 }
 
 function toChatHistory(data: Schema<"ChatHistoryResponseDto">): ChatHistoryResponseDto {

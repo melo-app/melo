@@ -34,7 +34,7 @@ src/shared/analytics/   Amplitude 이벤트   src/shared/monitoring/  Sentry
 - **클라이언트 상태**: zustand(`shared/stores/`, `features/*/stores/`). 일부는 localStorage에 저장한다.
 - **화면 스택**: Stackflow. `stackflowRouter.tsx`의 `ACTIVITIES`(컴포넌트)와 `ACTIVITY_ROUTES`(경로)가 화면 등록부이고, `historySyncPlugin`이 URL과 스택을 맞춘다. 화면 이동은 이 파일의 `navigate`를 쓴다. 바텀시트 화면은 `BOTTOM_SHEET_ACTIVITY_NAMES`에 넣는다.
 - **API 함수**: `features/*/api/*.ts`에서 `appApiData({ endpoint, method, body | params })`. 타입 인자를 쓰지 않는다. endpoint 문자열(리터럴)과 method로 요청 body·query와 응답 data 타입이 생성 타입(`@melo/api-types`)에서 정해진다(`shared/api/types/apiEndpoint.types.ts`, #27). endpoint를 상수 객체에 두면 `as const`를 붙인다(안 붙이면 `string`이 되어 타입 오류). 실패하면 `AppApiError`를 던지고 화면 문구는 `apiErrorMessage.ts`의 표로 정한다. 화면을 떠나면 진행 중 요청을 취소한다(`screenRequestCancellationPlugin` → 앱에 `API_CANCEL`).
-- **응답 타입**: `shared/api/types/api.response.dto.ts`가 생성 타입의 별칭(`Schema<"…">`)을 화면이 쓰는 이름으로 모은다. 새 응답 타입은 손으로 쓰지 않는다. 웹 전용으로 좁힌 타입은 같은 파일 "웹 전용" 절에만 둔다: 채팅 응답 union(생성 타입은 `chat_category`가 string, 좁히는 곳은 `features/chat/api/chat.api.ts`의 `toChatResponse` 한 곳), 캘린더·30일 분석의 mode별 타입. 요청 DTO(`api.request.dto.ts`)는 아직 손으로 쓰지만 호출부에서 생성 타입으로 검사된다.
+- **응답 타입**: `shared/api/types/api.response.dto.ts`가 생성 타입의 별칭(`Schema<"…">`)을 화면이 쓰는 이름으로 모은다. 새 응답 타입은 손으로 쓰지 않는다. 웹 전용으로 좁힌 타입은 같은 파일 "웹 전용" 절에만 둔다: 채팅 응답 union(생성 타입은 `chat_category`가 string, 좁히는 곳은 `features/chat/api/chat.api.ts`의 `toChatResponse`·`toChatHistory`뿐이고 사진 업로드 API도 `toChatResponse`를 쓴다), 캘린더·30일 분석의 mode별 타입. 요청 DTO(`api.request.dto.ts`)는 아직 손으로 쓰지만 호출부에서 생성 타입으로 검사된다.
 - **생성 타입이 실제와 다를 때**: 생성 타입은 고치지 않고(`packages/api-types`는 백엔드 데코레이터가 원본) 호출부에서 `as ApiRequestBody<…>` 등으로 맞추되, 이유를 주석으로 남긴다(예: 요청 DTO의 `@IsOptional` 필드가 문서에는 필수, 이슈 #27 목록).
 
 ## 빌드·배포·환경변수

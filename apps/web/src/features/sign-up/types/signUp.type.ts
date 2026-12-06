@@ -95,11 +95,6 @@ export type UserInfoRequest = {
   lunch_location: number | null;
 };
 
-export type UserInfoResponse = {
-  nickname: string;
-  email: string;
-} & UserInfoRequest;
-
 export const MEAL_MANAGEMENT = {
   APP: 0,
   PT: 1,
