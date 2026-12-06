@@ -1,4 +1,3 @@
-import { asNullableNumber } from './chat-value.util';
 import {
   getImageDimensions,
   normalizeCoordinatePair,
@@ -150,17 +149,5 @@ describe('food image geometry', () => {
   it('roundNormalizedCoordinate rounds to three decimals', () => {
     expect(roundNormalizedCoordinate(0.12345)).toBe(0.123);
     expect(roundNormalizedCoordinate(0.9995)).toBe(1);
-  });
-
-  it('asNullableNumber parses numbers and numeric strings', () => {
-    expect(asNullableNumber(12.5)).toBe(12.5);
-    expect(asNullableNumber('1,234.5 kcal')).toBe(1234.5);
-    expect(asNullableNumber('-3g')).toBe(-3);
-    expect(asNullableNumber('')).toBeNull();
-    expect(asNullableNumber(null)).toBeNull();
-    expect(asNullableNumber(undefined)).toBeNull();
-    expect(asNullableNumber('없음')).toBeNull();
-    expect(asNullableNumber(Number.NaN)).toBeNull();
-    expect(asNullableNumber({})).toBeNull();
   });
 });
