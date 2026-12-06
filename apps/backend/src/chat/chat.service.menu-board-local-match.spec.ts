@@ -1,5 +1,7 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -109,12 +111,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     const chatMenuRepository = { createQueryBuilder: jest.fn() };
     const service = new ChatService(
       {} as never,
-      {} as never,
       chatMenuRepository as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
       {} as never,
       {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
@@ -122,7 +119,14 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       {} as never,
       {} as never,
       new ChatGeminiCaller(new HttpGeminiClient({} as never)),
-      new FakeFileStorage(),
+      new ChatUserRecordReader(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ),
+      new ChatImageUploader(new FakeFileStorage()),
       new FoodImageMenuCatalog(catalog.repository as never),
       {} as never,
       menuVectorService as never,
@@ -148,7 +152,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
 
   const stubMenuBoardFlow = (service: any): jest.SpyInstance => {
     jest
-      .spyOn(service, 'getRequiredUserInfo')
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue({ user: { id: USER_ID } });
     jest
       .spyOn(service, 'getRecentChatContext')
@@ -164,7 +168,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         candidates: CANDIDATES,
       });
     jest
-      .spyOn(service, 'uploadChatImage')
+      .spyOn(service.chatImageUploader, 'uploadChatImage')
       .mockResolvedValue('https://example.com/menu-board.jpg');
     return jest
       .spyOn(service, 'recommendWithPreparedContext')
