@@ -3,24 +3,47 @@ import { DataSource } from 'typeorm';
 import { ChatModule } from './chat.module';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { GeminiClient } from '../gemini/gemini-client';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
+import { FileStorage } from '../storage/file-storage';
+import { FakeFileStorage } from '../storage/fake-file-storage';
+import { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
+import { MealEntity } from '../home/entity/meal.entity';
+import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
+import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
+import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
-  it('injects ChatGeminiCaller backed by the GeminiClient token into ChatService', async () => {
+  const compileChatModule = async () => {
     const gemini = new FakeGeminiClient();
+    const fileStorage = new FakeFileStorage();
     const moduleRef = await Test.createTestingModule({ imports: [ChatModule] })
       .useMocker((token) =>
         token === DataSource
-          ? { getRepository: () => ({}), options: {}, entityMetadatas: [] }
+          ? {
+              // 저장소마다 어느 엔티티로 만들었는지 표식을 남긴다(forFeature 누락을 잡기 위해).
+              getRepository: (entity: unknown) => ({ entity }),
+              options: {},
+              entityMetadatas: [],
+            }
           : {},
       )
       .overrideProvider(GeminiClient)
       .useValue(gemini)
+      .overrideProvider(FileStorage)
+      .useValue(fileStorage)
       .compile();
+
+    return { moduleRef, gemini, fileStorage };
+  };
+
+  it('injects ChatGeminiCaller backed by the GeminiClient token into ChatService', async () => {
+    const { moduleRef, gemini } = await compileChatModule();
 
     const service = moduleRef.get(ChatService) as any;
     const caller = moduleRef.get(ChatGeminiCaller) as any;
@@ -28,5 +51,32 @@ describe('ChatModule', () => {
     expect(caller).toBeInstanceOf(ChatGeminiCaller);
     expect(service.chatGeminiCaller).toBe(caller);
     expect(caller.geminiClient).toBe(gemini);
+  });
+
+  it('injects ChatImageUploader backed by the FileStorage token into ChatService', async () => {
+    const { moduleRef, fileStorage } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const uploader = moduleRef.get(ChatImageUploader) as any;
+
+    expect(uploader).toBeInstanceOf(ChatImageUploader);
+    expect(service.chatImageUploader).toBe(uploader);
+    expect(uploader.fileStorage).toBe(fileStorage);
+  });
+
+  it('injects ChatUserRecordReader with its record repositories into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const reader = moduleRef.get(ChatUserRecordReader) as any;
+
+    expect(reader).toBeInstanceOf(ChatUserRecordReader);
+    expect(service.chatUserRecordReader).toBe(reader);
+    // ChatModule의 TypeOrmModule.forFeature에서 엔티티가 빠지면 그 자리는 useMocker의 {}가 되어 entity가 없다.
+    expect(reader.userInfoRepository.entity).toBe(UserInfoEntity);
+    expect(reader.mealRepository.entity).toBe(MealEntity);
+    expect(reader.workoutRecordRepository.entity).toBe(WorkoutRecordEntity);
+    expect(reader.weightStepsRepository.entity).toBe(WeightStepsEntity);
+    expect(reader.waterIntakeRepository.entity).toBe(WaterIntakeEntity);
   });
 });

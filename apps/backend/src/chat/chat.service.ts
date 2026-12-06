@@ -6,16 +6,12 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Between, IsNull, Not, Repository } from 'typeorm';
+import { Brackets, Between, IsNull, Repository } from 'typeorm';
 import { UserEntity } from '../auth/entity/user/user.entity';
 import { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
 import { MenuEntity } from '../home/entity/menu.entity';
-import { MealEntity } from '../home/entity/meal.entity';
 import { MealMenuEntity } from '../home/entity/meal-menu.entity';
 import { MenuSetEntity } from '../home/entity/menu-set.entity';
-import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
-import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
-import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import {
   roundNullableToOneDecimal,
@@ -72,7 +68,6 @@ import {
   FOOD_IMAGE_DISH_GROUPING_PROMPT_RULES,
 } from '../utils/food-image-recognition.util';
 import {
-  getRequestAbortSignal,
   isRequestCancellationError,
   throwIfRequestAborted,
 } from '../utils/request-abort.util';
@@ -83,8 +78,6 @@ import {
   FoodImageMenuCandidate,
   FoodImageMenuMatch,
 } from '../food-image/food-image.types';
-import { FileStorage } from '../storage/file-storage';
-import { buildDatedImageKey } from '../storage/image-key.util';
 import { calculateMifflinStJeorBmr } from '../utils/bmr.util';
 import {
   asNonEmptyString,
@@ -174,6 +167,8 @@ import {
   goalToLabel,
 } from './chat-text-prompt.util';
 import { ChatGeminiCaller, ChatTimingLogger } from './chat-gemini-caller';
+import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -417,11 +412,6 @@ export type RestaurantRecommendationUserContext = {
   recent_meal_records_3_days: RecentMealRecordContextItem[];
 };
 
-type DailyMealSnapshot = {
-  nutrition: DailyNutrition;
-  recentMenuNames: string[];
-};
-
 type FeedbackNutrition = DailyNutrition & {
   sugars: number;
   sodium: number;
@@ -530,7 +520,6 @@ type GenericMenuCandidateUserContext = {
 
 @Injectable()
 export class ChatService {
-  private readonly mealTimeLabelMap = ['아침', '점심', '저녁', '간식', '야식'];
   private readonly mealTimeShareMap = [0.24, 0.34, 0.28, 0.08, 0.06];
   private readonly conversationMemoryMaintenanceUsers = new Set<number>();
   private readonly conversationSessionIdleTimers = new Map<
@@ -540,22 +529,12 @@ export class ChatService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
-    @InjectRepository(UserInfoEntity)
-    private readonly userInfoRepository: Repository<UserInfoEntity>,
     @InjectRepository(MenuEntity)
     private readonly menuRepository: Repository<MenuEntity>,
     @InjectRepository(MenuSetEntity)
     private readonly menuSetRepository: Repository<MenuSetEntity>,
-    @InjectRepository(MealEntity)
-    private readonly mealRepository: Repository<MealEntity>,
     @InjectRepository(MealMenuEntity)
     private readonly mealMenuRepository: Repository<MealMenuEntity>,
-    @InjectRepository(WorkoutRecordEntity)
-    private readonly workoutRecordRepository: Repository<WorkoutRecordEntity>,
-    @InjectRepository(WeightStepsEntity)
-    private readonly weightStepsRepository: Repository<WeightStepsEntity>,
-    @InjectRepository(WaterIntakeEntity)
-    private readonly waterIntakeRepository: Repository<WaterIntakeEntity>,
     @InjectRepository(MenstrualCycleEntity)
     private readonly menstrualCycleRepository: Repository<MenstrualCycleEntity>,
     @InjectRepository(ChatHistoryEntity)
@@ -565,7 +544,8 @@ export class ChatService {
     @InjectRepository(ChatUserMemoryEntity)
     private readonly chatUserMemoryRepository: Repository<ChatUserMemoryEntity>,
     private readonly chatGeminiCaller: ChatGeminiCaller,
-    private readonly fileStorage: FileStorage,
+    private readonly chatUserRecordReader: ChatUserRecordReader,
+    private readonly chatImageUploader: ChatImageUploader,
     private readonly foodImageMenuCatalog: FoodImageMenuCatalog,
     private readonly foodImageMenuMatcher: FoodImageMenuMatcher,
     @Optional()
@@ -608,7 +588,7 @@ export class ChatService {
     }
 
     const [userInfo, chatContext, menstrualContext] = await Promise.all([
-      this.getRequiredUserInfo(user.id),
+      this.chatUserRecordReader.getRequiredUserInfo(user.id),
       this.getRecentChatContext(user.id),
       this.getMenstrualManagementContext(user.id),
     ]);
@@ -651,7 +631,7 @@ export class ChatService {
       menstrualContext,
       previousManagementFeedbacks,
     ] = await Promise.all([
-      this.getRequiredUserInfo(user.id),
+      this.chatUserRecordReader.getRequiredUserInfo(user.id),
       this.getRecentChatContext(
         user.id,
         CHAT_RECENT_TURN_LIMIT,
@@ -697,7 +677,7 @@ export class ChatService {
       water: CHAT_RECORD_CONTEXT_DAYS,
     };
     const [userInfo, chatContext] = await Promise.all([
-      this.getRequiredUserInfo(user.id),
+      this.chatUserRecordReader.getRequiredUserInfo(user.id),
       this.getRecentChatContext(
         user.id,
         CHAT_RECENT_TURN_LIMIT,
@@ -768,7 +748,7 @@ export class ChatService {
       new Set([...stepsByDate.keys(), ...workoutByDate.keys()]),
     ).sort();
     const burnedCalories = burnedDates.map((date) => {
-      const stepsBurned = this.estimateStepBurnedCalories(
+      const stepsBurned = this.chatUserRecordReader.estimateStepBurnedCalories(
         stepsByDate.get(date) ?? 0,
         userInfo.weight,
       );
@@ -851,10 +831,16 @@ ${JSON.stringify({
     const selectedDate = dto.date.trim();
     const [userInfo, chatContext, mealRecords, exerciseBurnedCalories] =
       await Promise.all([
-        this.getRequiredUserInfo(user.id),
+        this.chatUserRecordReader.getRequiredUserInfo(user.id),
         this.getRecentChatContext(user.id),
-        this.getMealRecordContextForDate(user.id, selectedDate),
-        this.getBurnedCaloriesForDate(user.id, selectedDate),
+        this.chatUserRecordReader.getMealRecordContextForDate(
+          user.id,
+          selectedDate,
+        ),
+        this.chatUserRecordReader.getBurnedCaloriesForDate(
+          user.id,
+          selectedDate,
+        ),
       ]);
 
     if (mealRecords.length === 0) {
@@ -909,7 +895,9 @@ ${JSON.stringify({
       userId: user.id,
       inputLength: input.length,
     });
-    const userInfo = await this.getRequiredUserInfo(user.id);
+    const userInfo = await this.chatUserRecordReader.getRequiredUserInfo(
+      user.id,
+    );
     timing.mark('user_info_loaded');
     const chatContext = await this.getRecentChatContext(user.id);
     timing.mark('chat_context_loaded');
@@ -1028,7 +1016,9 @@ ${JSON.stringify({
       throw new BadRequestException('image file must be an image');
     }
 
-    const userInfo = await this.getRequiredUserInfo(user.id);
+    const userInfo = await this.chatUserRecordReader.getRequiredUserInfo(
+      user.id,
+    );
     timing.mark('user_info_loaded');
     const chatContext = await this.getRecentChatContext(user.id);
     timing.mark('chat_context_loaded');
@@ -1119,7 +1109,11 @@ ${JSON.stringify({
       brand: menu.brand ?? inferredBrand ?? null,
       category: menu.category ?? null,
     }));
-    const imageUrl = await this.uploadChatImage(user, file, 'menu-board');
+    const imageUrl = await this.chatImageUploader.uploadChatImage(
+      user,
+      file,
+      'menu-board',
+    );
     timing.mark('image_uploaded');
 
     const response = (await this.recommendWithPreparedContext({
@@ -1165,7 +1159,9 @@ ${JSON.stringify({
     }
 
     try {
-      const userInfo = await this.getRequiredUserInfo(user.id);
+      const userInfo = await this.chatUserRecordReader.getRequiredUserInfo(
+        user.id,
+      );
       timing.mark('user_info_loaded');
       const chatContext = await this.getRecentChatContext(user.id);
       timing.mark('chat_context_loaded');
@@ -1290,7 +1286,7 @@ ${JSON.stringify({
         this.toFoodImageRecognizedMenuResponse(food),
       );
       response.image_summary = foodImageRecognition.imageSummary ?? undefined;
-      response.image_url = await this.uploadChatImage(
+      response.image_url = await this.chatImageUploader.uploadChatImage(
         user,
         file,
         'food-image-feedback',
@@ -1313,7 +1309,7 @@ ${JSON.stringify({
 
       return response;
     } catch (error) {
-      await this.uploadFailedChatImageIfPossible(
+      await this.chatImageUploader.uploadFailedChatImageIfPossible(
         user,
         file,
         'food-image-feedback',
@@ -1378,7 +1374,9 @@ ${JSON.stringify({
     }
 
     try {
-      const userInfo = await this.getRequiredUserInfo(user.id);
+      const userInfo = await this.chatUserRecordReader.getRequiredUserInfo(
+        user.id,
+      );
       timing.mark('user_info_loaded');
       const chatContext = await this.getRecentChatContext(user.id);
       timing.mark('chat_context_loaded');
@@ -1417,7 +1415,7 @@ ${JSON.stringify({
       response.recognized_nutrition = new NutritionLabelRecognitionResponseDto(
         recognition.nutrition,
       );
-      response.image_url = await this.uploadChatImage(
+      response.image_url = await this.chatImageUploader.uploadChatImage(
         user,
         file,
         'nutrition-label-feedback',
@@ -1436,7 +1434,7 @@ ${JSON.stringify({
 
       return response;
     } catch (error) {
-      await this.uploadFailedChatImageIfPossible(
+      await this.chatImageUploader.uploadFailedChatImageIfPossible(
         user,
         file,
         'nutrition-label-feedback',
@@ -1632,7 +1630,10 @@ ${JSON.stringify({
     } = params;
 
     const targetDate = this.resolveTargetDate();
-    const dailyNutrition = await this.getDailyNutrition(user.id, targetDate);
+    const dailyNutrition = await this.chatUserRecordReader.getDailyNutrition(
+      user.id,
+      targetDate,
+    );
     timing?.mark('daily_nutrition_loaded');
     const mealTime =
       intent.meal_time ?? this.inferMealTimeFromClock(new Date());
@@ -1990,7 +1991,10 @@ ${JSON.stringify({
       timing,
     } = params;
     const targetDate = this.resolveTargetDate();
-    const dailyNutrition = await this.getDailyNutrition(user.id, targetDate);
+    const dailyNutrition = await this.chatUserRecordReader.getDailyNutrition(
+      user.id,
+      targetDate,
+    );
     timing?.mark('feedback_daily_nutrition_loaded');
     const mealTime = this.inferMealTimeFromClock(new Date());
     const rankingBasis = this.buildRecommendationBasis(
@@ -2138,7 +2142,10 @@ ${JSON.stringify({
     }
 
     const targetDate = this.resolveTargetDate();
-    const dailyNutrition = await this.getDailyNutrition(user.id, targetDate);
+    const dailyNutrition = await this.chatUserRecordReader.getDailyNutrition(
+      user.id,
+      targetDate,
+    );
     const mealTime = this.inferMealTimeFromClock(new Date());
     const basis = this.buildRecommendationBasis(
       userInfo,
@@ -2294,29 +2301,17 @@ ${JSON.stringify({
     );
   }
 
-  private async getRequiredUserInfo(userId: number): Promise<UserInfoEntity> {
-    const userInfo = await this.userInfoRepository.findOne({
-      where: { user: { id: userId } },
-      relations: { user: true },
-    });
-
-    if (!userInfo) {
-      throw new BadRequestException(
-        'User profile is required for recommendation',
-      );
-    }
-
-    return userInfo;
-  }
-
   // 식당 메뉴 추천 입력. 채팅 메시지·세션 요약처럼 대화마다 바뀌는 값은 넣지 않아
   // 식단 기록과 프로필이 같으면 입력도 같다(호출부가 이 값으로 결과 캐시 키를 만든다).
   async getRestaurantRecommendationUserContext(
     userId: number,
   ): Promise<RestaurantRecommendationUserContext> {
     const [userInfo, recentMealRecords, memory] = await Promise.all([
-      this.getRequiredUserInfo(userId),
-      this.getRecentMealRecordContext(userId, CHAT_RECORD_CONTEXT_DAYS),
+      this.chatUserRecordReader.getRequiredUserInfo(userId),
+      this.chatUserRecordReader.getRecentMealRecordContext(
+        userId,
+        CHAT_RECORD_CONTEXT_DAYS,
+      ),
       this.chatUserMemoryRepository.findOneBy({ userId }),
     ]);
 
@@ -2560,11 +2555,26 @@ ${JSON.stringify(params.menus)}
       recentStepRecords,
       recentWaterIntakeRecords,
     ] = await Promise.all([
-      this.getRecentMealRecordContext(userId, recordContextDays.meals),
-      this.getRecentWorkoutRecordContext(userId, recordContextDays.workouts),
-      this.getRecentWeightRecordContext(userId, recordContextDays.weights),
-      this.getRecentStepRecordContext(userId, recordContextDays.steps),
-      this.getRecentWaterIntakeContext(userId, recordContextDays.water),
+      this.chatUserRecordReader.getRecentMealRecordContext(
+        userId,
+        recordContextDays.meals,
+      ),
+      this.chatUserRecordReader.getRecentWorkoutRecordContext(
+        userId,
+        recordContextDays.workouts,
+      ),
+      this.chatUserRecordReader.getRecentWeightRecordContext(
+        userId,
+        recordContextDays.weights,
+      ),
+      this.chatUserRecordReader.getRecentStepRecordContext(
+        userId,
+        recordContextDays.steps,
+      ),
+      this.chatUserRecordReader.getRecentWaterIntakeContext(
+        userId,
+        recordContextDays.water,
+      ),
     ]);
 
     this.queueConversationMemoryMaintenance(userId);
@@ -4081,98 +4091,6 @@ ${JSON.stringify(
     return startOfDay;
   }
 
-  private async getDailyNutrition(
-    userId: number,
-    date: Date,
-  ): Promise<DailyNutrition> {
-    return (await this.getDailyMealSnapshot(userId, date)).nutrition;
-  }
-
-  private async getDailyMealSnapshot(
-    userId: number,
-    date: Date,
-  ): Promise<DailyMealSnapshot> {
-    // 오늘 먹은 식사 기록을 전부 가져와 누적 칼로리/탄단지를 계산합니다.
-    const startOfDay = new Date(date);
-    const endOfDay = new Date(date);
-
-    startOfDay.setHours(0, 0, 0, 0);
-    endOfDay.setHours(23, 59, 59, 999);
-
-    const meals = await this.mealRepository.find({
-      where: {
-        date: Between(startOfDay, endOfDay),
-        user: { id: userId },
-      },
-      relations: {
-        mealMenus: {
-          menu: true,
-        },
-      },
-      order: {
-        date: 'DESC',
-        id: 'DESC',
-      },
-    });
-
-    const nutrition = meals.reduce(
-      (acc, meal) => {
-        meal.mealMenus.forEach((mealMenu) => {
-          const quantity = mealMenu.quantity ?? 0;
-          const multiplier = getRecordedWeightMultiplier(
-            quantity,
-            mealMenu.menu.weight,
-          );
-          acc.calories += (mealMenu.menu.calories ?? 0) * multiplier;
-          acc.carbs += this.getEffectiveCarbs(mealMenu.menu) * multiplier;
-          acc.protein += (mealMenu.menu.protein ?? 0) * multiplier;
-          acc.fat += this.getEffectiveFat(mealMenu.menu) * multiplier;
-        });
-        return acc;
-      },
-      { calories: 0, carbs: 0, protein: 0, fat: 0 },
-    );
-    const recentMenuNames = Array.from(
-      new Set(
-        meals
-          .flatMap((meal) =>
-            meal.mealMenus.map((mealMenu) => mealMenu.menu?.name?.trim()),
-          )
-          .filter((name): name is string => !!name),
-      ),
-    ).slice(0, 5);
-
-    return {
-      nutrition,
-      recentMenuNames,
-    };
-  }
-
-  private getRecentRecordDateRange(
-    referenceDate = new Date(),
-    days = CHAT_RECORD_CONTEXT_DAYS,
-  ): {
-    start: Date;
-    end: Date;
-  } {
-    const end = new Date(referenceDate);
-    end.setHours(23, 59, 59, 999);
-
-    const start = new Date(referenceDate);
-    start.setDate(start.getDate() - (days - 1));
-    start.setHours(0, 0, 0, 0);
-
-    return { start, end };
-  }
-
-  private formatLocalDate(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    return `${year}-${month}-${day}`;
-  }
-
   private formatKoreaDate(date = new Date()): string {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Seoul',
@@ -4224,315 +4142,6 @@ ${JSON.stringify(
     const parsed = new Date(`${date}T00:00:00.000Z`);
 
     return weekdayNames[parsed.getUTCDay()];
-  }
-
-  private getDateOnlyRange(date: string): { start: Date; end: Date } {
-    const [year, month, day] = date.split('-').map(Number);
-    const start = new Date(year, month - 1, day, 0, 0, 0, 0);
-
-    if (
-      !Number.isInteger(year) ||
-      !Number.isInteger(month) ||
-      !Number.isInteger(day) ||
-      start.getFullYear() !== year ||
-      start.getMonth() !== month - 1 ||
-      start.getDate() !== day
-    ) {
-      throw new BadRequestException('date must be a valid YYYY-MM-DD date');
-    }
-
-    const end = new Date(year, month - 1, day, 23, 59, 59, 999);
-
-    return { start, end };
-  }
-
-  private async getMealRecordContextForDate(
-    userId: number,
-    date: string,
-  ): Promise<RecentMealRecordContextItem[]> {
-    const { start, end } = this.getDateOnlyRange(date);
-    const meals = await this.mealRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(start, end),
-      },
-      relations: {
-        mealMenus: {
-          menu: true,
-        },
-      },
-      order: {
-        time: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return meals
-      .filter((meal) => meal.mealMenus.length > 0)
-      .map((meal) => {
-        const menus = meal.mealMenus.map((mealMenu) => ({
-          name: stripPublicMenuSourcePrefix(mealMenu.menu.name),
-          quantity: roundToOneDecimal(mealMenu.quantity ?? 0),
-          quantity_unit: mealMenu.menu.unit === 1 ? 'ml' : 'g',
-          input_mode: mealMenu.menu_input_mode,
-          input_mode_label:
-            mealMenu.menu_input_mode === 1 ? '중량 탭' : '단위 탭',
-          consumed_nutrition: this.calculateRecordedMenuNutrition(
-            mealMenu.menu,
-            mealMenu.quantity ?? 0,
-          ),
-        }));
-
-        return {
-          date,
-          meal_time: meal.time,
-          meal_time_label: this.mealTimeLabelMap[meal.time] ?? '기타',
-          menus,
-          nutrition_totals: this.sumRecentMealNutrition(
-            menus.map((menu) => menu.consumed_nutrition),
-          ),
-        };
-      });
-  }
-
-  private async getRecentMealRecordContext(
-    userId: number,
-    days = CHAT_RECORD_CONTEXT_DAYS,
-  ): Promise<RecentMealRecordContextItem[]> {
-    const { start, end } = this.getRecentRecordDateRange(new Date(), days);
-    const meals = await this.mealRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(start, end),
-      },
-      relations: {
-        mealMenus: {
-          menu: true,
-        },
-      },
-      order: {
-        date: 'ASC',
-        time: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return meals.map((meal) => {
-      const menus = meal.mealMenus.map((mealMenu) => ({
-        name: stripPublicMenuSourcePrefix(mealMenu.menu.name),
-        quantity: roundToOneDecimal(mealMenu.quantity ?? 0),
-        quantity_unit: mealMenu.menu.unit === 1 ? 'ml' : 'g',
-        input_mode: mealMenu.menu_input_mode,
-        input_mode_label:
-          mealMenu.menu_input_mode === 1 ? '중량 탭' : '단위 탭',
-        consumed_nutrition: this.calculateRecordedMenuNutrition(
-          mealMenu.menu,
-          mealMenu.quantity ?? 0,
-        ),
-      }));
-
-      return {
-        date: this.formatLocalDate(new Date(meal.date)),
-        meal_time: meal.time,
-        meal_time_label: this.mealTimeLabelMap[meal.time] ?? '기타',
-        menus,
-        nutrition_totals: this.sumRecentMealNutrition(
-          menus.map((menu) => menu.consumed_nutrition),
-        ),
-      };
-    });
-  }
-
-  private calculateRecordedMenuNutrition(
-    menu: MenuEntity,
-    quantity: number,
-  ): RecentMealNutritionContext {
-    const multiplier = getRecordedWeightMultiplier(quantity, menu.weight);
-
-    return {
-      calories: roundToOneDecimal(Number(menu.calories ?? 0) * multiplier),
-      carbs: roundToOneDecimal(this.getEffectiveCarbs(menu) * multiplier),
-      protein: roundToOneDecimal(Number(menu.protein ?? 0) * multiplier),
-      fat: roundToOneDecimal(this.getEffectiveFat(menu) * multiplier),
-      sugars: roundToOneDecimal(Number(menu.sugars ?? 0) * multiplier),
-      dietary_fiber: roundToOneDecimal(
-        Number(menu.dietary_fiber ?? 0) * multiplier,
-      ),
-      sodium: roundToOneDecimal(Number(menu.sodium ?? 0) * multiplier),
-    };
-  }
-
-  private sumRecentMealNutrition(
-    items: RecentMealNutritionContext[],
-  ): RecentMealNutritionContext {
-    const totals = items.reduce(
-      (sum, item) => ({
-        calories: sum.calories + item.calories,
-        carbs: sum.carbs + item.carbs,
-        protein: sum.protein + item.protein,
-        fat: sum.fat + item.fat,
-        sugars: sum.sugars + item.sugars,
-        dietary_fiber: sum.dietary_fiber + item.dietary_fiber,
-        sodium: sum.sodium + item.sodium,
-      }),
-      {
-        calories: 0,
-        carbs: 0,
-        protein: 0,
-        fat: 0,
-        sugars: 0,
-        dietary_fiber: 0,
-        sodium: 0,
-      },
-    );
-
-    return Object.fromEntries(
-      Object.entries(totals).map(([key, value]) => [
-        key,
-        roundToOneDecimal(value),
-      ]),
-    ) as RecentMealNutritionContext;
-  }
-
-  private async getRecentWorkoutRecordContext(
-    userId: number,
-    days = CHAT_RECORD_CONTEXT_DAYS,
-  ): Promise<RecentWorkoutRecordContextItem[]> {
-    const { start, end } = this.getRecentRecordDateRange(new Date(), days);
-    const records = await this.workoutRecordRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(this.formatLocalDate(start), this.formatLocalDate(end)),
-      },
-      relations: {
-        workout: true,
-        setList: true,
-      },
-      order: {
-        date: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return records.map((record) => ({
-      date: record.date,
-      workout_name: record.workout.name,
-      workout_type: record.workout_type,
-      duration_minutes: roundToOneDecimal(record.workout_duration),
-      burned_calories: roundToOneDecimal(record.burned_calories),
-      intensity: record.intensity,
-      sets: [...(record.setList ?? [])]
-        .sort((left, right) => left.set_order - right.set_order)
-        .map((set) => ({
-          order: set.set_order,
-          weight: roundToOneDecimal(set.weight),
-          reps: set.reps,
-        })),
-    }));
-  }
-
-  private async getBurnedCaloriesForDate(
-    userId: number,
-    date: string,
-  ): Promise<number> {
-    this.getDateOnlyRange(date);
-    const records = await this.workoutRecordRepository.find({
-      where: {
-        user: { id: userId },
-        date,
-      },
-    });
-
-    return roundToOneDecimal(
-      records.reduce(
-        (total, record) => total + Number(record.burned_calories ?? 0),
-        0,
-      ),
-    );
-  }
-
-  private async getRecentWeightRecordContext(
-    userId: number,
-    days = CHAT_WEIGHT_CONTEXT_DAYS,
-  ): Promise<RecentWeightRecordContextItem[]> {
-    const { start, end } = this.getRecentRecordDateRange(new Date(), days);
-    const records = await this.weightStepsRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(start, end),
-        weight: Not(IsNull()),
-      },
-      order: {
-        date: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return records.map((record) => ({
-      date: this.formatLocalDate(new Date(record.date)),
-      weight_kg: roundToOneDecimal(record.weight),
-    }));
-  }
-
-  private async getRecentStepRecordContext(
-    userId: number,
-    days = CHAT_STEPS_CONTEXT_DAYS,
-  ): Promise<RecentStepRecordContextItem[]> {
-    const { start, end } = this.getRecentRecordDateRange(new Date(), days);
-    const records = await this.weightStepsRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(start, end),
-        steps: Not(IsNull()),
-      },
-      order: {
-        date: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return records.map((record) => ({
-      date: this.formatLocalDate(new Date(record.date)),
-      steps: roundToOneDecimal(record.steps),
-    }));
-  }
-
-  private async getRecentWaterIntakeContext(
-    userId: number,
-    days = CHAT_RECORD_CONTEXT_DAYS,
-  ): Promise<RecentWaterIntakeContextItem[]> {
-    const { start, end } = this.getRecentRecordDateRange(new Date(), days);
-    const records = await this.waterIntakeRepository.find({
-      where: {
-        user: { id: userId },
-        date: Between(this.formatLocalDate(start), this.formatLocalDate(end)),
-      },
-      order: {
-        date: 'ASC',
-        id: 'ASC',
-      },
-    });
-
-    return records.map((record) => ({
-      date: record.date,
-      amount_ml: Number(record.amountMl),
-    }));
-  }
-
-  private estimateStepBurnedCalories(steps: number, weightKg: number): number {
-    const normalizedSteps = Number(steps);
-    const normalizedWeightKg = Number(weightKg);
-
-    if (
-      !Number.isFinite(normalizedSteps) ||
-      normalizedSteps <= 0 ||
-      !Number.isFinite(normalizedWeightKg) ||
-      normalizedWeightKg <= 0
-    ) {
-      return 0;
-    }
-
-    return roundToOneDecimal(normalizedSteps * normalizedWeightKg * 0.0005);
   }
 
   private async getRecentPersonalizedManagementFeedback(
@@ -4889,7 +4498,7 @@ ${JSON.stringify(menstrualContext)}
     exerciseBurnedCalories: number,
   ): MealFeedbackScoreContext {
     const targetRatio = this.normalizeTargetRatio(userInfo.target_ratio);
-    const consumedNutrition = this.sumRecentMealNutrition(
+    const consumedNutrition = this.chatUserRecordReader.sumRecentMealNutrition(
       mealRecords.map((record) => record.nutrition_totals),
     );
     const baseTargetCalories = Number(userInfo.target_calories);
@@ -5888,7 +5497,10 @@ ${JSON.stringify(candidates)}
     intent: ParsedChatIntent,
   ): Promise<GenericMenuCandidateUserContext> {
     const targetDate = this.resolveTargetDate();
-    const snapshot = await this.getDailyMealSnapshot(userId, targetDate);
+    const snapshot = await this.chatUserRecordReader.getDailyMealSnapshot(
+      userId,
+      targetDate,
+    );
     const mealTime =
       intent.meal_time ?? this.inferMealTimeFromClock(new Date());
     const basis = this.buildRecommendationBasis(
@@ -9664,83 +9276,13 @@ ${JSON.stringify(candidates)}
         tomorrowDate: this.addDateOnlyDays(referenceDate, 1),
       },
       getKoreanWeekday: (date) => this.getKoreanWeekday(date),
-      sumRecentMealNutrition: (items) => this.sumRecentMealNutrition(items),
+      sumRecentMealNutrition: (items) =>
+        this.chatUserRecordReader.sumRecentMealNutrition(items),
       estimateStepBurnedCalories: (steps, weightKg) =>
-        this.estimateStepBurnedCalories(steps, weightKg),
+        this.chatUserRecordReader.estimateStepBurnedCalories(steps, weightKg),
     });
 
     return await this.chatGeminiCaller.callGeminiText(prompt);
-  }
-  private async uploadChatImage(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType:
-      | 'menu-board'
-      | 'food-image-feedback'
-      | 'nutrition-label-feedback',
-  ): Promise<string> {
-    throwIfRequestAborted();
-    const imageUrl = await this.fileStorage.upload({
-      key: buildDatedImageKey(
-        `chat-images/${imageType}/${user.id}`,
-        file.mimetype,
-      ),
-      body: file.buffer,
-      contentType: file.mimetype,
-      abortSignal: getRequestAbortSignal(),
-    });
-
-    throwIfRequestAborted();
-
-    return imageUrl;
-  }
-
-  private async uploadFailedChatImageIfPossible(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType: 'food-image-feedback' | 'nutrition-label-feedback',
-    error: unknown,
-  ): Promise<void> {
-    if (isRequestCancellationError(error)) {
-      return;
-    }
-
-    try {
-      const imageUrl = await this.uploadFailedChatImage(user, file, imageType);
-
-      console.warn('[CHAT] failed chat image uploaded', {
-        userId: user.id,
-        imageType,
-        imageUrl,
-        errorMessage: error instanceof Error ? error.message : String(error),
-      });
-    } catch (uploadError) {
-      console.warn('[CHAT] failed chat image upload failed', {
-        userId: user.id,
-        imageType,
-        originalErrorMessage:
-          error instanceof Error ? error.message : String(error),
-        uploadErrorMessage:
-          uploadError instanceof Error
-            ? uploadError.message
-            : String(uploadError),
-      });
-    }
-  }
-
-  private async uploadFailedChatImage(
-    user: UserEntity,
-    file: Express.Multer.File,
-    imageType: 'food-image-feedback' | 'nutrition-label-feedback',
-  ): Promise<string> {
-    return await this.fileStorage.upload({
-      key: buildDatedImageKey(
-        `chat-images/failed/${imageType}/${user.id}`,
-        file.mimetype,
-      ),
-      body: file.buffer,
-      contentType: file.mimetype,
-    });
   }
 
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.

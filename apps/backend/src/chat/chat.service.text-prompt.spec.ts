@@ -1,5 +1,6 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { GeminiGenerateRequest } from '../gemini/gemini-client';
 
@@ -189,6 +190,14 @@ function createService() {
   const gemini = new FakeGeminiClient();
   const service = Object.create(ChatService.prototype) as any;
   service.chatGeminiCaller = new ChatGeminiCaller(gemini);
+  // 합계·걸음 칼로리 계산(sumRecentMealNutrition·estimateStepBurnedCalories)은 실제 provider 코드가 돈다(#48).
+  service.chatUserRecordReader = new ChatUserRecordReader(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
   return { service, gemini };
 }
 
