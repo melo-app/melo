@@ -1000,7 +1000,7 @@ function StackActivityFrame({
       setIsResetting(true);
       setDragX(0);
     },
-    [clearSwipe],
+    [clearSwipe, snapBackSwipe],
   );
 
   const handlePointerCancel = useCallback(
