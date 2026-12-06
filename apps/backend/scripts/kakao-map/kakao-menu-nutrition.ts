@@ -1,4 +1,4 @@
-// 카카오 지점 메뉴 영양 추정(#41)의 순수 로직: 대상 메뉴명 집계, 식약처 정확 일치, RAG 근거 검색,
+// 카카오 지점 메뉴 영양 추정(3hyeonS/menu-ranker#41)의 순수 로직: 대상 메뉴명 집계, 식약처 정확 일치, RAG 근거 검색,
 // 프롬프트, 응답 검증, 토큰·비용 추정, 평가 지표. DB·파일·네트워크 접근은 없다(CLI가 맡는다).
 import { normalizeBranchMenuName } from '../../src/utils/branch-menu-name.util';
 import type { MenuNutritionEstimatePath } from '../../src/restaurant/entity/restaurant-menu-nutrition-estimate.entity';
@@ -55,7 +55,7 @@ export interface MenuNameTarget {
   rowCount: number;
   /** 이 이름을 가진 매장에서 가장 많은 카카오 카테고리('음식점 > ' 제외). */
   restaurantCategory: string | null;
-  /** 원문에 크기·수량 표기((대)·2인분·L 등)가 있던 행 수. 크기별 추정 필요성 측정용(#41 결정 6). */
+  /** 원문에 크기·수량 표기((대)·2인분·L 등)가 있던 행 수. 크기별 추정 필요성 측정용(3hyeonS/menu-ranker#41 결정 6). */
   sizeMarkedRowCount: number;
 }
 

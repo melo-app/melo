@@ -1,4 +1,4 @@
-// 행정동 경계(GeoJSON)로 수집 지역 목록(폴더·검색 사각형들·주소 필터)을 만든다. 이슈 #47(수도권)·#49(광역시·세종).
+// 행정동 경계(GeoJSON)로 수집 지역 목록(폴더·검색 사각형들·주소 필터)을 만든다. 이슈 3hyeonS/menu-ranker#47(수도권)·3hyeonS/menu-ranker#49(광역시·세종).
 // 지역 하나를 bbox 하나로 검색하면 모양이 불규칙한 시·군에서 이웃 지역(특히 서울)을 다시 훑는다.
 // 그래서 경계를 작은 격자로 래스터화하고, 지역에 걸친 칸만 사각형 몇 개로 합쳐 검색한다.
 // 파일 접근 없음. CLI는 build-region-list.ts, 실행 방법은 docs/kakao-map-menu-crawler.md.
@@ -60,14 +60,14 @@ export interface SidoRule {
   foldCityDistricts?: boolean;
 }
 
-/** 수도권(#47): 인천 군·구, 경기 시·군. */
+/** 수도권(3hyeonS/menu-ranker#47): 인천 군·구, 경기 시·군. */
 export const CAPITAL_AREA: readonly SidoRule[] = [
   { code: '28', folder: '인천', address: '인천' },
   { code: '41', folder: '경기', address: '경기', foldCityDistricts: true },
 ];
 
 /**
- * 광역시·세종(#49). 카카오 주소 표기는 2026-11-28 공식 로컬 API 표본으로 확인했다.
+ * 광역시·세종(3hyeonS/menu-ranker#49). 카카오 주소 표기는 2026-11-28 공식 로컬 API 표본으로 확인했다.
  * 광주는 2026-07 전남과 합쳐 `전남광주통합특별시`(sido 12)가 됐고, 범위는 옛 광주광역시 5개 구다.
  */
 export const METRO_AREA: readonly SidoRule[] = [

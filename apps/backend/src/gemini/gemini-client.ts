@@ -52,7 +52,7 @@ export abstract class GeminiClient {
   // generateText 결과에서 코드 펜스를 지우고 JSON.parse한 값. 파싱 실패도 해당 모델의 실패로 처리한다.
   abstract generateJson<T = any>(request: GeminiGenerateRequest): Promise<T>;
 
-  // generateJson과 같고, 응답한 모델과 토큰 사용량을 함께 돌려준다(대량 추정 비용 기록용, #41).
+  // generateJson과 같고, 응답한 모델과 토큰 사용량을 함께 돌려준다(대량 추정 비용 기록용, 3hyeonS/menu-ranker#41).
   abstract generateJsonWithUsage<T = any>(
     request: GeminiGenerateRequest,
   ): Promise<GeminiJsonResult<T>>;

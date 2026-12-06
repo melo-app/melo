@@ -31,7 +31,7 @@ import {
   readReferenceMenus,
 } from './kakao-map/kakao-menu-nutrition-input';
 
-// 카카오 개인 식당 메뉴명을 정규화 이름 단위로 영양 추정해 JSONL로 쓴다(#41). DB에는 쓰지 않는다.
+// 카카오 개인 식당 메뉴명을 정규화 이름 단위로 영양 추정해 JSONL로 쓴다(3hyeonS/menu-ranker#41). DB에는 쓰지 않는다.
 // 적재는 restaurant:menu-nutrition:import가 따로 한다.
 //   1. 구 폴더에서 개인 식당(브랜드 미연결) 메뉴를 읽어 정규화 이름별 매장 수 순으로 정렬, --limit개 선택
 //   2. 식약처 음식명과 정확히 같으면 LLM 없이 식약처 값
@@ -174,7 +174,7 @@ async function main(): Promise<void> {
     alreadyDoneCount: selected.length - pending.length,
     pendingMfdsCount: mfdsTargets.length,
     pendingLlmCount: llmTargets.length,
-    // 크기 표기를 지워 같은 이름으로 합친 행(#41 결정 6 측정용)
+    // 크기 표기를 지워 같은 이름으로 합친 행(3hyeonS/menu-ranker#41 결정 6 측정용)
     sizeMarks: sizeMarkSummary(selected),
   });
 

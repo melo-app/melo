@@ -1,5 +1,5 @@
 // 크롤러 공용 HTTP 요청기: 요청마다 지연(+지터), 재시도, 지수 백오프, 연속 차단 시 중단.
-// 네이버(#26)·카카오(#28) 수집 스크립트가 함께 쓴다.
+// 네이버(3hyeonS/menu-ranker#26)·카카오(3hyeonS/menu-ranker#28) 수집 스크립트가 함께 쓴다.
 
 export interface HttpResponse {
   status: number;

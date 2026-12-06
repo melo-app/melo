@@ -32,7 +32,7 @@ export const RESTAURANT_CSV_HEADERS = ['장소id', '식당명', '주소'] as con
 export const MENU_CSV_HEADERS = ['메뉴명', '사진URL', '식당id'] as const;
 
 /**
- * 카카오 로컬 API `category_group_code`. FD6: 음식점(식당·메뉴 수집), CE7: 카페(장소 목록만, #32).
+ * 카카오 로컬 API `category_group_code`. FD6: 음식점(식당·메뉴 수집), CE7: 카페(장소 목록만, 3hyeonS/menu-ranker#32).
  * CE7은 카페가 대상이라 카페·디저트 제외 필터와 메뉴 수집을 쓰지 않는다.
  */
 export const KAKAO_CATEGORY_GROUPS = ['FD6', 'CE7'] as const;
@@ -47,7 +47,7 @@ const SEARCH_PAGE_SIZE = 15;
 /**
  * 4등분한 사각형의 가로·세로가 이보다 작아지면 더 나누지 않는다(약 1m).
  * 좌표를 소수 6자리로 보내므로 더 작으면 반올림으로 사각형이 겹치거나 폭이 0이 된다.
- * 루트 사각형이 작으면(#47 지역 목록은 0.01도) --max-depth보다 먼저 이 조건에 걸린다.
+ * 루트 사각형이 작으면(3hyeonS/menu-ranker#47 지역 목록은 0.01도) --max-depth보다 먼저 이 조건에 걸린다.
  */
 export const MIN_SPLIT_DEG = 1e-5;
 /** 다시 요청해도 같은 "없는 장소" 응답. */
@@ -67,7 +67,7 @@ export interface KakaoCrawlOptions {
   categoryGroup: KakaoCategoryGroup;
   /**
    * 검색 사각형들. 순서대로 하나씩 재귀 검색한다. 한 지역을 bbox 하나 대신 경계를 덮는 작은 사각형 여러 개로
-   * 주면 이웃 지역(서울 등)을 덜 훑는다(#47). 사각형끼리 겹치면 겹친 곳은 두 번 검색한다.
+   * 주면 이웃 지역(서울 등)을 덜 훑는다(3hyeonS/menu-ranker#47). 사각형끼리 겹치면 겹친 곳은 두 번 검색한다.
    */
   rects: Rect[];
   /** 주소에 이 문자열이 있는 식당만 남긴다. 빈 문자열이면 거르지 않는다. */
@@ -115,7 +115,7 @@ const SEARCH_URL = 'https://dapi.kakao.com/v2/local/search/category.json';
 /**
  * 카카오 rect 검색은 경계 판정 오차가 사각형 크기에 비례한다(2026-11-27 측정: 폭 0.035도 리프에서
  * 경계 4m 안쪽 장소가 빠지고 경계를 1e-4도 넓히면 나옴, 폭 0.016도 이하에서는 1e-5도까지 정확).
- * 그래서 리프 경계 근처 장소가 양쪽 리프에서 모두 빠진다(#47 시험 수집에서 약 1%).
+ * 그래서 리프 경계 근처 장소가 양쪽 리프에서 모두 빠진다(3hyeonS/menu-ranker#47 시험 수집에서 약 1%).
  * 요청할 때만 긴 변의 이 비율(최소 SEARCH_RECT_MIN_MARGIN_DEG)만큼 사방으로 넓혀 이웃과 겹치게 한다.
  * 진행 기록(search-rects.txt)은 원래 사각형 키로 남겨 기존 폴더의 재시작과 호환된다. 겹쳐 나온 장소는 ID로 거른다.
  */
@@ -157,7 +157,7 @@ export function rectKey(rect: Rect): string {
   return rect.map((value) => value.toFixed(6)).join(',');
 }
 
-/** `x1,y1,x2,y2` 하나. 여러 개면 `;`로 잇는다(지역 목록 파일의 사각형 칸, #47). */
+/** `x1,y1,x2,y2` 하나. 여러 개면 `;`로 잇는다(지역 목록 파일의 사각형 칸, 3hyeonS/menu-ranker#47). */
 export function parseRects(raw: string): Rect[] {
   const rects = raw
     .split(';')
@@ -184,7 +184,7 @@ export function parseRects(raw: string): Rect[] {
 export const SPLIT_ASPECT_LIMIT = 2;
 
 /**
- * 45곳을 넘는 사각형을 나눈다. 보통은 4등분이고, 가늘고 긴 사각형(#47 지역 목록은 최대 57:1)은
+ * 45곳을 넘는 사각형을 나눈다. 보통은 4등분이고, 가늘고 긴 사각형(3hyeonS/menu-ranker#47 지역 목록은 최대 57:1)은
  * 긴 축으로만 2등분해 정사각형에 가깝게 만든다. 4등분은 비율을 유지하므로, 그대로 두면 짧은 변이
  * MIN_SPLIT_DEG에 먼저 닿아 긴 변이 100m 넘게 남은 채로 더 나누지 못하고, 긴 변 기준 여백이
  * 짧은 변 쪽 검색 범위를 몇 배로 키운다. 서울 지역 사각형은 비가 2 미만이라 4등분만 쓴다(기존 진행 기록과 같음).
@@ -272,7 +272,7 @@ export class KakaoCrawlStore {
    * 출력 폴더의 카테고리 그룹을 확인하고 기록한다.
    * 끝난 사각형 기록(`search-rects.txt`)은 그룹을 구분하지 않으므로, 음식점 폴더에서 카페를 검색하면
    * 모든 사각형을 건너뛰고 음식점 목록에 카페가 섞인다. 그래서 진행·결과 파일이 있는 폴더의 그룹이 다르면 거부한다.
-   * - 기록이 없거나 깨졌는데(빈 파일 등) 진행·결과 파일이 있으면 #32 이전에 만든 음식점(FD6) 폴더로 본다.
+   * - 기록이 없거나 깨졌는데(빈 파일 등) 진행·결과 파일이 있으면 3hyeonS/menu-ranker#32 이전에 만든 음식점(FD6) 폴더로 본다.
    * - 기록만 있고 다른 파일이 없으면(키 오류로 첫 요청에서 멈춘 경우 등) 이번 그룹으로 다시 기록한다.
    */
   claimCategoryGroup(group: KakaoCategoryGroup): void {
@@ -383,7 +383,7 @@ export class KakaoPlaceCrawler {
     private readonly store: KakaoCrawlStore,
     private readonly deps: KakaoCrawlDeps,
   ) {
-    // 카페(CE7)는 장소 목록만 모은다(#32 결정). 카페 제외 필터가 걸리면 전부 빠지므로 막는다.
+    // 카페(CE7)는 장소 목록만 모은다(3hyeonS/menu-ranker#32 결정). 카페 제외 필터가 걸리면 전부 빠지므로 막는다.
     if (options.categoryGroup === 'CE7') {
       if (!options.discoverOnly)
         throw new Error('CE7(카페)은 장소 목록만 수집합니다(--discover-only).');

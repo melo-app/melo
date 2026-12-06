@@ -12,7 +12,7 @@ import {
   parseEstimateRecord,
 } from './kakao-map/kakao-menu-nutrition';
 
-// restaurant:menu-nutrition:estimate가 쓴 JSONL을 restaurant_menu_nutrition_estimate에 적재한다(#41).
+// restaurant:menu-nutrition:estimate가 쓴 JSONL을 restaurant_menu_nutrition_estimate에 적재한다(3hyeonS/menu-ranker#41).
 // 같은 정규화 이름은 파일 뒤쪽(나중에 쓴) 성공 레코드가 이긴다. 실패 레코드는 넣지 않는다.
 // normalized_name 기준 upsert라 같은 입력으로 다시 실행해도 결과가 같다. 입력에 없는 이름은 건드리지 않는다.
 
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
   try {
     let writtenCount = 0;
     for (const rows of chunks(records.map(toRow), ROW_CHUNK_SIZE)) {
-      // manager.upsert()는 갱신만 일어나면 "entity id is not set" 오류가 나므로 QueryBuilder로 쓴다(#30 참고).
+      // manager.upsert()는 갱신만 일어나면 "entity id is not set" 오류가 나므로 QueryBuilder로 쓴다(3hyeonS/menu-ranker#30 참고).
       await dataSource
         .createQueryBuilder()
         .insert()

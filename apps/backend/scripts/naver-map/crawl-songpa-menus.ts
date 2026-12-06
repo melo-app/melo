@@ -1,5 +1,5 @@
 // 네이버 지도(플레이스)에서 서울 송파구 식당의 메뉴명·가격·사진 URL을 수집해 CSV로 저장한다.
-// 내부 분석 전용(이슈 #26). 실행 방법은 docs/naver-map-menu-crawler.md.
+// 내부 분석 전용(이슈 3hyeonS/menu-ranker#26). 실행 방법은 docs/naver-map-menu-crawler.md.
 import { dirname, resolve } from 'path';
 import { mkdirSync } from 'fs';
 import { DEFAULT_EXCLUDED_CATEGORIES } from '../crawl-common/excluded-categories';

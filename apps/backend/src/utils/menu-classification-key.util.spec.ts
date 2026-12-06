@@ -70,7 +70,7 @@ describe('restaurant side', () => {
 });
 
 describe('classification keys', () => {
-  it('keeps #41 normalized name and separates portion and side', () => {
+  it('keeps 3hyeonS/menu-ranker#41 normalized name and separates portion and side', () => {
     const plain = kakaoMenuClassificationKeyParts('보쌈', '음식점 > 한식');
     const multi = kakaoMenuClassificationKeyParts(
       '보쌈 (2인분)',

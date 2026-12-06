@@ -1,8 +1,8 @@
 # 카카오 지점 메뉴 영양 추정 (`restaurant_menu_nutrition_estimate`)
 
 카카오로 수집한 지점 메뉴(`restaurant_branch_menu`)에는 메뉴명·사진만 있다. 개인 식당 메뉴를
-`/restaurant/detail`의 칼로리·추천 탭에 쓰려고 **정규화 메뉴명 단위**로 영양값을 한 번씩 추정해 저장한다(#41).
-결정 근거는 이슈 #41의 `## 결정` 댓글 두 개다.
+`/restaurant/detail`의 칼로리·추천 탭에 쓰려고 **정규화 메뉴명 단위**로 영양값을 한 번씩 추정해 저장한다(3hyeonS/menu-ranker#41).
+결정 근거는 이슈 3hyeonS/menu-ranker#41의 `## 결정` 댓글 두 개다.
 
 ## 흐름
 
@@ -17,11 +17,11 @@
 
 `normalizeBranchMenuName`: 출처 접두어·괄호 안 내용·수량 표기(`2인분`, `500ml`, `8개` 등)·단독 크기 표기(`소`·`중`·`대`·`특`·`S`·`M`·`L`·`R`·`HOT`·`ICE`)를
 지우고 한글·영문·숫자만 남겨 소문자로 만든다. 한글도 단어 문자로 보므로 `소고기`·`중국냉면`·`2인세트`는 그대로다.
-#41 분석(서울 25개 구 113만 행 → 182,224종)과 같은 결과가 나온다(원문 메뉴명 300,087종 전부 일치 확인).
+3hyeonS/menu-ranker#41 분석(서울 25개 구 113만 행 → 182,224종)과 같은 결과가 나온다(원문 메뉴명 300,087종 전부 일치 확인).
 
 - 지점 메뉴와 추정값은 FK 없이 **조회할 때 이 함수로 계산한 이름**으로 잇는다. `restaurant_branch_menu`에 컬럼을 두지 않아 113만 행 백필이 필요 없고, 재수집·재적재해도 이름이 같으면 그대로 이어진다.
 - **규칙을 바꾸면 이미 적재한 추정값과 연결이 달라진다.** 바꿀 때는 추정·적재를 다시 한다.
-- 크기 표기를 지우므로 `물냉면(대)`도 `물냉면` 값을 쓴다(#41 결정 6, 미결). 추정 CLI의 `sizeMarks`(크기·수량 표기가 있던 행 수·비율)로 영향을 잰다. 2026-11-24 상위 2만 종 기준 16.6%(122,307행, 8,073종).
+- 크기 표기를 지우므로 `물냉면(대)`도 `물냉면` 값을 쓴다(3hyeonS/menu-ranker#41 결정 6, 미결). 추정 CLI의 `sizeMarks`(크기·수량 표기가 있던 행 수·비율)로 영향을 잰다. 2026-11-24 상위 2만 종 기준 16.6%(122,307행, 8,073종).
 
 ## 테이블
 
@@ -32,7 +32,7 @@
 | `source` | `mfds`(식약처 정확 일치) / `llm` |
 | `calories`, `carbs`, `protein`, `fat`, `sugars`, `sat_fat` | `weight` 기준 영양값 |
 | `unit`, `weight`, `unit_quantity` | 기준 중량. llm은 g·1인분 추정 총중량·`인분`, mfds는 식약처 값 |
-| `confidence` | 0~1. mfds는 1. **0.6 미만은 저장하되 앱에 내보내지 않는다**(#41 결정 5) |
+| `confidence` | 0~1. mfds는 1. **0.6 미만은 저장하되 앱에 내보내지 않는다**(3hyeonS/menu-ranker#41 결정 5) |
 | `estimate_path`, `rag_confidence` | 채택 경로 `rag` / `llm_only`와 RAG 1차 confidence |
 | `model`, `prompt_version` | 응답 모델, `kakao-menu-nutrition-v1` |
 | `reference_menus` | 근거. llm: `[{name, brand, score}]`, mfds: `[{menu_id, name}]` |
@@ -108,7 +108,7 @@ $ npm run restaurant:menu-nutrition:import -- kakao-map/nutrition-estimate/estim
 
 - 개인 식당 74,385곳·메뉴 952,177행 기준이다(브랜드 매칭은 근거 CSV 브랜드 59개라 운영과 약간 다르다).
 - 비용 범위의 하한은 재추정 없음, 상한은 벤치마크 비율(RAG confidence 0.7 미만 56%)로 재추정한 경우다. 입력 토큰은 글자 수 × 0.39(벤치마크 보정), 출력은 메뉴당 100토큰으로 잡은 **추정치**라, 시범 평가의 실제 메뉴당 토큰으로 다시 계산한다.
-- #41 본문 추정(10개 묶음 메뉴당 입력 332/출력 69토큰)보다 비싸다. 근거 메뉴에 당류·포화지방·단위량을, 출력에 당류·포화지방·중량을 더했기 때문이다. 줄이려면 `--reference-limit`을 낮추거나 `--fallback-threshold=0`으로 재추정을 끈다(정확도 영향은 평가로 확인).
+- 3hyeonS/menu-ranker#41 본문 추정(10개 묶음 메뉴당 입력 332/출력 69토큰)보다 비싸다. 근거 메뉴에 당류·포화지방·단위량을, 출력에 당류·포화지방·중량을 더했기 때문이다. 줄이려면 `--reference-limit`을 낮추거나 `--fallback-threshold=0`으로 재추정을 끈다(정확도 영향은 평가로 확인).
 
 ## 평가 (`restaurant:menu-nutrition:evaluate`)
 
@@ -123,12 +123,12 @@ $ npm run restaurant:menu-nutrition:import -- kakao-map/nutrition-estimate/estim
 | API | 동작 |
 |---|---|
 | `POST /restaurant/brands` | 개인 식당 중 표시할 추정 메뉴(칼로리 있음, confidence 0.6 이상)가 1개 이상인 곳은 `restaurant_id = 100000000 + restaurant_branch.id`, 나머지는 지금처럼 `null`. 추정값 조회가 실패하면(마이그레이션 전 등) 로그만 남기고 `null` |
-| `POST /restaurant/detail` | `restaurant_id >= 100000000`이면 개인 식당 지점(`restaurant_id`·`match_source`가 모두 NULL)을 연다. 지점 메뉴를 카카오 순서로 읽어 표시할 추정값이 있는 메뉴만 기존 응답 형식으로 준다. `menu_id = 100000000 + restaurant_branch_menu.id`, `menu_category: null`, `menu_name`은 카카오 원문. 지점이 없으면 404 `Restaurant not found`. 메뉴마다 `nutrition_source: "estimated"`(#45) |
+| `POST /restaurant/detail` | `restaurant_id >= 100000000`이면 개인 식당 지점(`restaurant_id`·`match_source`가 모두 NULL)을 연다. 지점 메뉴를 카카오 순서로 읽어 표시할 추정값이 있는 메뉴만 기존 응답 형식으로 준다. `menu_id = 100000000 + restaurant_branch_menu.id`, `menu_category: null`, `menu_name`은 카카오 원문. 지점이 없으면 404 `Restaurant not found`. 메뉴마다 `nutrition_source: "estimated"`(3hyeonS/menu-ranker#45) |
 
 - 추천(filter 있음)은 브랜드 식당과 같은 `rankRestaurantMenusByFilter` → 규칙 기반 대체 → 24시간 캐시를 쓴다. 식당 카테고리는 카카오 카테고리(`음식점 > ` 제외)다. 메뉴 카테고리가 없으므로 이름 끝이 음료·주류·공기밥·사리·추가 옵션 등인 메뉴는 후보에서 뺀다.
-- 가상 `menu_id`는 표시·추천용이고 식사 기록(`meal_menu`)과 잇지 않는다(#41 결정 2, 기존 브랜드 메뉴 id와 같음).
+- 가상 `menu_id`는 표시·추천용이고 식사 기록(`meal_menu`)과 잇지 않는다(3hyeonS/menu-ranker#41 결정 2, 기존 브랜드 메뉴 id와 같음).
 - 가상 `menu_id`는 `restaurant:branch-import`가 지점 메뉴를 지우고 다시 넣을 때마다 바뀐다(브랜드 메뉴 id도 `restaurant:import` 때 바뀌는 것과 같다). 앱이 오래 저장할 키로 쓰면 안 된다.
-- 앱의 "추정" 뱃지(#41 결정 5)는 `menu_list` 항목의 `nutrition_source`로 구분한다(#45). 가상 ID 범위로 판단하면 프론트가 ID 규칙에 묶이고, 브랜드 메뉴에 추정값을 채우거나 추정 메뉴를 식사 기록에 넣게 되면 구분할 수 없다.
+- 앱의 "추정" 뱃지(3hyeonS/menu-ranker#41 결정 5)는 `menu_list` 항목의 `nutrition_source`로 구분한다(3hyeonS/menu-ranker#45). 가상 ID 범위로 판단하면 프론트가 ID 규칙에 묶이고, 브랜드 메뉴에 추정값을 채우거나 추정 메뉴를 식사 기록에 넣게 되면 구분할 수 없다.
   - `official`: 브랜드 식당 `restaurant_menu`(공식 영양정보)
   - `estimated`: 개인 식당 추정값. `source`가 `mfds`(식약처 값 그대로)여도 그 식당이 낸 값이 아니므로 `estimated`다.
   - 항상 값이 있다. filter가 null인 전체 메뉴와 균형·저칼로리·단백질 추천 응답 모두에 들어간다. 값은 문자열 enum이라 출처 종류가 늘어도 계약을 다시 바꾸지 않는다.
@@ -138,5 +138,5 @@ $ npm run restaurant:menu-nutrition:import -- kakao-map/nutrition-estimate/estim
 - 메뉴명과 식당 카테고리만으로 추정한다. 미관측 브랜드 벤치마크 칼로리 MAE는 약 104~126kcal(프로토콜 문서)이고, 카카오 개인 식당 실제 오차는 평가 스크립트로 잰다.
 - 크기 표기가 다른 메뉴가 같은 값을 쓴다(결정 6 미결).
 - 정규화 이름이 같은데 식당마다 구성이 다른 메뉴(`정식`, `세트`, `오늘의 메뉴`)도 값을 공유한다. confidence가 낮으면 보류된다.
-- 사진은 쓰지 않는다(#41 결정 3).
+- 사진은 쓰지 않는다(3hyeonS/menu-ranker#41 결정 3).
 - 토큰·비용 기록은 성공한 응답의 `usageMetadata`만 더한다. 모든 재시도가 실패한 호출이나 응답이 JSON이 아니어서 버린 응답의 토큰은 빠지므로, 실제 청구액은 Google AI Studio 사용량에서 확인한다.

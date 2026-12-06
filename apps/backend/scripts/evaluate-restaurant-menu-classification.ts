@@ -30,7 +30,7 @@ import {
 } from './kakao-map/menu-classification-input';
 import { MenuClassifier } from './kakao-map/menu-classifier';
 
-// 시범 평가(#52 할 일 3). Gemini를 부르므로 허락 후 메인 체크아웃에서 실행한다.
+// 시범 평가(3hyeonS/menu-ranker#52 할 일 3). Gemini를 부르므로 허락 후 메인 체크아웃에서 실행한다.
 //   cases:  제안서 9장 점수표 예시 + 3장 분류 예(CLASSIFICATION_EVALUATION_CASES)를 기대 점수와 비교한다.
 //   sample: 구 폴더를 넘기면 매장 수 상위 실제 개인 식당 키 --sample개를 매겨 사람이 볼 표로 남긴다(정답 없음).
 // 예측은 JSONL로 남기고 다시 실행하면 이미 매긴 것은 건너뛴다(같은 출력 파일일 때).

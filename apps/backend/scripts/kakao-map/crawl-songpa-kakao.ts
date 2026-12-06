@@ -1,5 +1,5 @@
 // 카카오 기준 서울 송파구 식당 목록(공식 로컬 API)과 메뉴명·사진 URL(카카오맵 비공식 panel3)을 수집해
-// 식당 CSV·메뉴 CSV로 저장한다. 이슈 #28. `--category-group=CE7`이면 카페 장소 목록만 모은다(#32).
+// 식당 CSV·메뉴 CSV로 저장한다. 이슈 3hyeonS/menu-ranker#28. `--category-group=CE7`이면 카페 장소 목록만 모은다(3hyeonS/menu-ranker#32).
 // 실행 방법은 docs/kakao-map-menu-crawler.md.
 import * as dotenv from 'dotenv';
 import { mkdirSync } from 'fs';
@@ -77,7 +77,7 @@ export function parseOptions(): {
   const backoffBaseMs = intArg('backoff-ms', 10000, 0);
   const maxConsecutiveBlocks = intArg('max-consecutive-blocks', 3, 1);
   const categoryGroup = categoryGroupArg();
-  // 카페(CE7)는 장소 목록만 모으고 카페·디저트 제외 필터를 쓰지 않는다(#32).
+  // 카페(CE7)는 장소 목록만 모으고 카페·디저트 제외 필터를 쓰지 않는다(3hyeonS/menu-ranker#32).
   const isCafe = categoryGroup === 'CE7';
   const excludedCategories = listArg(
     'exclude-categories',

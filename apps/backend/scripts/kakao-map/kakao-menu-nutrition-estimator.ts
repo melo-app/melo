@@ -1,4 +1,4 @@
-// 카카오 지점 메뉴 영양 추정(#41)의 Gemini 호출부. 묶음 → RAG 추정 → (confidence 미만이면) 순수 LLM 재추정.
+// 카카오 지점 메뉴 영양 추정(3hyeonS/menu-ranker#41)의 Gemini 호출부. 묶음 → RAG 추정 → (confidence 미만이면) 순수 LLM 재추정.
 // GeminiClient 뒤에 있으므로 테스트는 FakeGeminiClient로 응답·오류를 주입한다.
 import { MIN_DISPLAY_ESTIMATE_CONFIDENCE } from '../../src/restaurant/branch-menu-estimate.constants';
 import type {

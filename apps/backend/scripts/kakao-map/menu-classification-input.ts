@@ -1,5 +1,5 @@
-// 식당 메뉴 분류·AI 태그(#52) CLI 공용 입력: 브랜드 메뉴(CSV 또는 DB), JSONL 줄 단위 읽기.
-// 카카오 개인 식당 메뉴는 #41의 readKakaoMenus(restaurant:branch-import와 같은 장소 선택)를 그대로 쓴다.
+// 식당 메뉴 분류·AI 태그(3hyeonS/menu-ranker#52) CLI 공용 입력: 브랜드 메뉴(CSV 또는 DB), JSONL 줄 단위 읽기.
+// 카카오 개인 식당 메뉴는 3hyeonS/menu-ranker#41의 readKakaoMenus(restaurant:branch-import와 같은 장소 선택)를 그대로 쓴다.
 import { createReadStream, existsSync } from 'fs';
 import { createInterface } from 'readline';
 import { BrandRestaurant } from './kakao-brand-matcher';
@@ -43,7 +43,7 @@ export function parseBrandMenuRows(rows: string[][]): BrandMenuInput[] {
   });
 }
 
-/** 브랜드 메뉴 CSV의 브랜드명(가짜 id). --brands-file이 없을 때 카카오 지점의 브랜드 매칭에 쓴다(#41과 같은 방식). */
+/** 브랜드 메뉴 CSV의 브랜드명(가짜 id). --brands-file이 없을 때 카카오 지점의 브랜드 매칭에 쓴다(3hyeonS/menu-ranker#41과 같은 방식). */
 export function brandsOfMenus(
   menus: readonly BrandMenuInput[],
 ): BrandRestaurant[] {

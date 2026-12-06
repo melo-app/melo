@@ -12,8 +12,8 @@ import {
 } from './kakao-map/menu-classification';
 import { forEachJsonLine } from './kakao-map/menu-classification-input';
 
-// restaurant:menu-class:classify가 쓴 JSONL을 restaurant_menu_classification에 적재한다(#52).
-// 파일을 줄 단위로 읽어 1,000줄씩 넣는다(#41 적재가 EC2 heap 256MB에서 OOM 난 것을 피한다).
+// restaurant:menu-class:classify가 쓴 JSONL을 restaurant_menu_classification에 적재한다(3hyeonS/menu-ranker#52).
+// 파일을 줄 단위로 읽어 1,000줄씩 넣는다(3hyeonS/menu-ranker#41 적재가 EC2 heap 256MB에서 OOM 난 것을 피한다).
 //   - ok 줄: menu_key 기준 upsert. 파일 뒤쪽(나중에 쓴) ok가 이긴다.
 //   - failed 줄: 그 키가 아직 없을 때만 넣는다(INSERT IGNORE). 이미 있는 ok 값은 덮지 않는다.
 //     실패한 키는 "태그 없음"(순위에서 맨 뒤)으로 저장되고, 다음 분류 실행이 다시 시도해 ok로 덮는다.
@@ -28,7 +28,7 @@ async function writeChunk(
 ): Promise<void> {
   // ok를 먼저 넣고 failed를 IGNORE로 넣으므로, 한 덩어리 안에서 순서가 섞여도 ok가 남는다.
   if (okRecords.length > 0) {
-    // manager.upsert()는 갱신만 일어나면 "entity id is not set" 오류가 나므로 QueryBuilder로 쓴다(#30 참고).
+    // manager.upsert()는 갱신만 일어나면 "entity id is not set" 오류가 나므로 QueryBuilder로 쓴다(3hyeonS/menu-ranker#30 참고).
     await dataSource
       .createQueryBuilder()
       .insert()

@@ -52,8 +52,8 @@ export type MenuClassificationStatus = 'ok' | 'failed';
 export type MenuTagRule = 'cafe_drink' | 'unknown_type';
 
 /**
- * 식당 메뉴 분류·AI 태그(#52). 메뉴마다 AI로 한 번 매겨 저장하고, 순위는 요청마다 계산한다(#53).
- * - 개인 식당: 카카오 지점 메뉴를 #41 정규화 메뉴명 + 양 표기 등급 + 식당 쪽으로 묶은 단위(FK 없음)
+ * 식당 메뉴 분류·AI 태그(3hyeonS/menu-ranker#52). 메뉴마다 AI로 한 번 매겨 저장하고, 순위는 요청마다 계산한다(3hyeonS/menu-ranker#53).
+ * - 개인 식당: 카카오 지점 메뉴를 3hyeonS/menu-ranker#41 정규화 메뉴명 + 양 표기 등급 + 식당 쪽으로 묶은 단위(FK 없음)
  * - 브랜드: restaurant.normalized_name + restaurant_menu 메뉴명 + 메뉴 카테고리 단위(FK 없음, restaurant:import로 id가 바뀌어도 이어짐)
  * 조회 키 `menu_key`는 `src/utils/menu-classification-key.util.ts`로 만든다.
  * `restaurant:menu-class:import`가 menu_key 기준으로 upsert한다. 태그는 영양성분 숫자를 보지 않고 매긴다.
@@ -71,7 +71,7 @@ export class RestaurantMenuClassificationEntity {
   @Column({ type: 'varchar', length: 10 })
   scope: MenuClassificationScope;
 
-  // kakao: #41 정규화 메뉴명(restaurant_menu_nutrition_estimate.normalized_name과 같은 규칙).
+  // kakao: 3hyeonS/menu-ranker#41 정규화 메뉴명(restaurant_menu_nutrition_estimate.normalized_name과 같은 규칙).
   // brand: restaurant_menu.name 원문.
   @Column({ type: 'varchar', length: 255, name: 'menu_name' })
   menuName: string;
@@ -114,7 +114,7 @@ export class RestaurantMenuClassificationEntity {
   @Column({ type: 'varchar', length: 20, name: 'menu_class', nullable: true })
   menuClass: MenuClass | null;
 
-  // 메뉴 종류 라벨(짧은 자유 텍스트, 예: 포케·비빔밥). 앱 노출은 별도 결정(#52 결정 3).
+  // 메뉴 종류 라벨(짧은 자유 텍스트, 예: 포케·비빔밥). 앱 노출은 별도 결정(3hyeonS/menu-ranker#52 결정 3).
   @Column({ type: 'varchar', length: 50, name: 'menu_type', nullable: true })
   menuType: string | null;
 

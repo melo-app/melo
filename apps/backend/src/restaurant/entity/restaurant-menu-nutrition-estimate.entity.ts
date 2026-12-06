@@ -13,7 +13,7 @@ export type MenuNutritionEstimateSource = 'mfds' | 'llm';
 export type MenuNutritionEstimatePath = 'rag' | 'llm_only';
 
 /**
- * 카카오 지점 메뉴명을 정규화한 이름 단위의 영양 추정값(#41). 같은 이름의 지점 메뉴는 이 값을 공유한다.
+ * 카카오 지점 메뉴명을 정규화한 이름 단위의 영양 추정값(3hyeonS/menu-ranker#41). 같은 이름의 지점 메뉴는 이 값을 공유한다.
  * 지점 메뉴(`restaurant_branch_menu.name`)와는 `normalizeBranchMenuName` 결과로 조회 시점에 잇는다(FK 없음).
  * `restaurant:menu-nutrition:import`가 normalized_name 기준으로 upsert한다.
  * 영양값은 weight(unit 0=g, 1=ml) 전체 기준이다. confidence 0.6 미만은 저장하되 앱에는 내보내지 않는다.
