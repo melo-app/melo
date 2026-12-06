@@ -105,6 +105,48 @@ import {
   normalizeMenuMatchText,
 } from './menu-text-similarity.util';
 import {
+  ChatCategory,
+  ChatClassification,
+  ChatIntentContext,
+  IntentConditionGroup,
+  NutritionConstraints,
+  ParsedChatIntent,
+  applyChatContextToClassification,
+  applyChatContextToIntent,
+  buildFallbackIntent,
+  emptyIntentConditionGroup,
+  emptyNutritionConstraints,
+  extractBrandKeyword,
+  extractCategoryKeyword,
+  extractFeedbackMenuNamesFallback,
+  extractMenuNamesFromPreviousUserInput,
+  getContextMenuNames,
+  hasFoodOrMealCardSignal,
+  hasPreviousFoodContext,
+  inferContextAction,
+  isContextDependentInput,
+  isContextualFoodFollowUp,
+  isContextualNutritionQuestion,
+  isExerciseOnlyGeneralQuestion,
+  normalizeCategoryKeyword,
+  normalizeContextAction,
+  normalizeFreeTextArray,
+  normalizeLightweightIntentConditionGroup,
+  normalizeMultiBrandSelectionIntent,
+  shouldForceGeneralWithoutMenuCards,
+} from './chat-intent.util';
+import {
+  DailyNutrition,
+  MacroAmounts,
+  ScoreBreakdown,
+  buildRecommendationBasis,
+  formatAmount,
+  getEffectiveCarbs,
+  getEffectiveFat,
+  normalizeTargetRatio,
+  scoreMenu,
+} from './chat-recommendation-score.util';
+import {
   FoodImageDimensions,
   FoodImagePosition,
   getImageDimensions,
@@ -194,7 +236,6 @@ const CHAT_RESPONSE_SYSTEM_INSTRUCTION = `
 - 문장 전체를 볼드 처리하지 마세요.
 `.trim();
 
-type ChatCategory = 'feedback' | 'recommendation' | 'general' | 'inquiry';
 type ChatIntroMessageSource =
   | 'text_recommendation'
   | 'text_feedback'
@@ -223,17 +264,6 @@ type NutritionLabelRecognitionValue = {
 type FoodImageRecognitionFailureReason =
   keyof typeof FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES;
 
-type ChatClassification = {
-  chat_category: ChatCategory;
-  menu_names: string[];
-  context_dependent: boolean;
-  context_action:
-    | 'exclude_previous_recommendations'
-    | 'reuse_previous_conditions'
-    | 'evaluate_previous_menus'
-    | null;
-};
-
 type ChatAnalysis = {
   classification: ChatClassification;
   intent: ParsedChatIntent;
@@ -252,7 +282,9 @@ type ChatContextSummaryItem = {
   meal_time: number | null;
 };
 
-type ChatContextSummary = {
+// previous_user_input·previous_recommended_menu_names·previous_feedback_menu_names·
+// previous_brand·previous_category_name·previous_meal_time은 ChatIntentContext(chat-intent.util)에서 정의한다.
+type ChatContextSummary = ChatIntentContext & {
   messages: ChatContextSummaryItem[];
   session_summaries: ChatSessionSummaryItem[];
   long_term_profile_traits: string | null;
@@ -262,13 +294,7 @@ type ChatContextSummary = {
   recent_step_records_7_days: RecentStepRecordContextItem[];
   recent_water_intake_records_3_days: RecentWaterIntakeContextItem[];
   record_context_days?: ChatRecordContextDays;
-  previous_user_input: string | null;
   previous_category: ChatCategory | null;
-  previous_recommended_menu_names: string[];
-  previous_feedback_menu_names: string[];
-  previous_brand: string | null;
-  previous_category_name: string | null;
-  previous_meal_time: number | null;
 };
 
 type ChatSessionSummaryItem = {
@@ -504,53 +530,9 @@ export type RestaurantRecommendationUserContext = {
   recent_meal_records_3_days: RecentMealRecordContextItem[];
 };
 
-type ParsedChatIntent = {
-  normalized_request: string;
-  meal_time: number | null;
-  desired_brand: string | null;
-  desired_category: string | null;
-  nutrition_focus: string[];
-  amount_preference: 'light' | 'regular' | 'hearty' | null;
-  keywords: string[];
-  include: IntentConditionGroup;
-  exclude: IntentConditionGroup;
-  nutrition_constraints: NutritionConstraints;
-};
-
-type IntentConditionGroup = {
-  brands: string[];
-  categories: string[];
-  menu_names: string[];
-  keywords: string[];
-};
-
-type NutritionConstraints = {
-  max_calories: number | null;
-  min_calories: number | null;
-  min_protein: number | null;
-  max_carbs: number | null;
-  max_sugars: number | null;
-  max_fat: number | null;
-  max_sodium: number | null;
-  caffeine_allowed: boolean | null;
-};
-
-type DailyNutrition = {
-  calories: number;
-  carbs: number;
-  protein: number;
-  fat: number;
-};
-
 type DailyMealSnapshot = {
   nutrition: DailyNutrition;
   recentMenuNames: string[];
-};
-
-type MacroAmounts = {
-  carbs: number;
-  protein: number;
-  fat: number;
 };
 
 type FeedbackNutrition = DailyNutrition & {
@@ -558,17 +540,6 @@ type FeedbackNutrition = DailyNutrition & {
   sodium: number;
   caffeine: number;
   weight: number;
-};
-
-type ScoreBreakdown = {
-  finalScore: number;
-  calorieScore: number;
-  macroScore: number;
-  goalScore: number;
-  satietyScore: number;
-  sugarScore: number;
-  intentScore: number;
-  localReason: string;
 };
 
 type GeminiFeedbackScoreResult = {
@@ -8582,111 +8553,33 @@ ${JSON.stringify(
     return text.toLowerCase().includes(term.toLowerCase());
   }
 
+  // 추천 규칙 점수 묶음(#41) 위임. 본문은 chat-recommendation-score.util에 있다.
+  // 끼니별 칼로리 몫은 이 클래스 필드(mealTimeShareMap)를 인자로 넘긴다.
   private buildRecommendationBasis(
     userInfo: UserInfoEntity,
     dailyNutrition: DailyNutrition,
     mealTime: number,
     amountPreference: ParsedChatIntent['amount_preference'],
   ) {
-    // 사용자 목표 비율을 100% 기준으로 정규화하고, 하루 목표를 gram 단위로 환산합니다.
-    const targetRatio = this.normalizeTargetRatio(userInfo.target_ratio);
-    const targetMacroGrams = {
-      carbs: (userInfo.target_calories * targetRatio[0]) / 100 / 4,
-      protein: (userInfo.target_calories * targetRatio[1]) / 100 / 4,
-      fat: (userInfo.target_calories * targetRatio[2]) / 100 / 9,
-    };
-
-    // 남은 예산을 기준으로 현재 끼니에서 어느 정도 칼로리를 쓰는 게 적절한지 계산합니다.
-    const remainingCalories = Math.max(
-      userInfo.target_calories - dailyNutrition.calories,
-      0,
-    );
-    const macroOverages = {
-      carbs: Math.max(dailyNutrition.carbs - targetMacroGrams.carbs, 0),
-      protein: Math.max(dailyNutrition.protein - targetMacroGrams.protein, 0),
-      fat: Math.max(dailyNutrition.fat - targetMacroGrams.fat, 0),
-    };
-    const remainingMacros = {
-      carbs: Math.max(targetMacroGrams.carbs - dailyNutrition.carbs, 0),
-      protein: Math.max(targetMacroGrams.protein - dailyNutrition.protein, 0),
-      fat: Math.max(targetMacroGrams.fat - dailyNutrition.fat, 0),
-    };
-
-    const remainingMealCount = Math.max(5 - mealTime, 1);
-    const slotCalories =
-      userInfo.target_calories * this.mealTimeShareMap[mealTime];
-    const dynamicCalories =
-      remainingCalories > 0
-        ? remainingCalories / remainingMealCount
-        : slotCalories * 0.6;
-    let targetMealCalories = slotCalories * 0.45 + dynamicCalories * 0.55;
-
-    // 가볍게/든든하게 같은 채팅 의도를 끼니 목표 칼로리에 반영합니다.
-    if (amountPreference === 'light') {
-      targetMealCalories *= 0.7;
-    }
-    if (amountPreference === 'hearty') {
-      targetMealCalories *= 1.18;
-    }
-
-    targetMealCalories = Math.max(
-      120,
-      Math.min(targetMealCalories, userInfo.target_calories),
-    );
-
-    return {
-      targetRatio,
+    return buildRecommendationBasis(
+      userInfo,
       dailyNutrition,
-      remainingCalories,
-      remainingMacros,
-      macroOverages,
-      targetMacroGrams,
-      targetMealCalories,
-    };
+      mealTime,
+      amountPreference,
+      this.mealTimeShareMap,
+    );
   }
 
   private normalizeTargetRatio(targetRatio: number[]): number[] {
-    // DB 값이 비정상이더라도 기본 비율로 안전하게 fallback 합니다.
-    if (!Array.isArray(targetRatio) || targetRatio.length !== 3) {
-      return [50, 25, 25];
-    }
-
-    const safeRatio = targetRatio.map((value) =>
-      Math.max(Number(value) || 0, 0),
-    );
-    const sum = safeRatio.reduce((acc, value) => acc + value, 0);
-
-    if (sum <= 0) {
-      return [50, 25, 25];
-    }
-
-    return safeRatio.map((value) => roundToOneDecimal((value / sum) * 100));
+    return normalizeTargetRatio(targetRatio);
   }
 
   private getEffectiveCarbs(menu: MenuEntity): number {
-    const carbs = menu.carbs ?? 0;
-
-    if (carbs !== 0) {
-      return carbs;
-    }
-
-    return menu.sugars ?? carbs;
+    return getEffectiveCarbs(menu);
   }
 
   private getEffectiveFat(menu: MenuEntity): number {
-    const fat = menu.fat ?? 0;
-
-    if (fat !== 0) {
-      return fat;
-    }
-
-    const detailedFats = [menu.sat_fat, menu.trans_fat, menu.un_sat_fat].filter(
-      (value): value is number => value !== null && value !== undefined,
-    );
-
-    return detailedFats.length > 0
-      ? detailedFats.reduce((sum, value) => sum + value, 0)
-      : fat;
+    return getEffectiveFat(menu);
   }
 
   private scoreMenu(
@@ -8695,266 +8588,11 @@ ${JSON.stringify(
     userInfo: UserInfoEntity,
     basis: ReturnType<ChatService['buildRecommendationBasis']>,
   ): ScoreBreakdown {
-    // 메뉴별 점수는 칼로리 적합도, 탄단지 적합도, 목표 적합도, 포만감, 당 밀도, 의도 매칭으로 구성합니다.
-    const calories = menu.calories ?? 0;
-    const carbs = this.getEffectiveCarbs(menu);
-    const protein = menu.protein ?? 0;
-    const fat = this.getEffectiveFat(menu);
-    const sugars = menu.sugars ?? 0;
-    const weight = menu.weight ?? 0;
-
-    // 남은 탄단지 비율과 메뉴의 실제 탄단지 비율이 가까울수록 높은 점수를 줍니다.
-    const menuMacroRatio = this.getMacroRatioFromMenu(menu, basis.targetRatio);
-    const remainingRatio = this.getRemainingMacroRatio(
-      basis.remainingMacros,
-      basis.targetRatio,
-    );
-    const macroDistance =
-      Math.abs(menuMacroRatio[0] - remainingRatio[0]) +
-      Math.abs(menuMacroRatio[1] - remainingRatio[1]) +
-      Math.abs(menuMacroRatio[2] - remainingRatio[2]);
-
-    const calorieGap = Math.abs(calories - basis.targetMealCalories);
-    const calorieScore = this.clampScore(
-      100 - (calorieGap / Math.max(basis.targetMealCalories, 1)) * 100,
-    );
-    const macroOveragePenalty = this.calculateMacroOveragePenalty(
-      { carbs, protein, fat },
-      basis.macroOverages,
-      basis.targetMacroGrams,
-    );
-    const macroScore = this.clampScore(
-      100 - macroDistance / 1.8 - macroOveragePenalty,
-    );
-
-    // 포만감 효율은 "단백질 칼로리 비율"과 "중량 대비 칼로리"를 함께 반영합니다.
-    const proteinCalorieRatio = calories > 0 ? (protein * 4) / calories : 0;
-    const calorieDensity =
-      weight > 0 ? calories / weight : calories > 0 ? calories / 100 : 0;
-    const sugarDensity = calories > 0 ? sugars / calories : 0;
-
-    // 사용자 목표(감량/유지/증량)에 따라 서로 다른 가중치로 보정합니다.
-    let goalScore = 55;
-    switch (userInfo.goal) {
-      case 0:
-        goalScore += proteinCalorieRatio * 120;
-        goalScore -= calorieDensity * 18;
-        goalScore -= sugarDensity * 900;
-        break;
-      case 1:
-        goalScore += proteinCalorieRatio * 70;
-        goalScore -= Math.abs(calories - basis.targetMealCalories) / 12;
-        goalScore -= sugarDensity * 450;
-        break;
-      case 2:
-        goalScore +=
-          Math.min(calories / Math.max(basis.targetMealCalories, 1), 1.4) * 28;
-        goalScore += proteinCalorieRatio * 80;
-        goalScore -= sugarDensity * 280;
-        break;
-    }
-    goalScore = this.clampScore(goalScore);
-
-    const satietyScore = this.clampScore(
-      proteinCalorieRatio * 220 +
-        (weight > 0 ? (weight / Math.max(calories, 1)) * 160 : 0),
-    );
-    const sugarScore = this.clampScore(100 - sugarDensity * 1200);
-    const intentScore = this.calculateIntentScore(menu, intent);
-
-    // 최종 점수는 각 세부 점수를 가중합으로 합칩니다.
-    const finalScore =
-      calorieScore * 0.24 +
-      macroScore * 0.24 +
-      goalScore * 0.16 +
-      satietyScore * 0.16 +
-      sugarScore * 0.1 +
-      intentScore * 0.1;
-
-    return {
-      finalScore: roundToOneDecimal(finalScore),
-      calorieScore: roundToOneDecimal(calorieScore),
-      macroScore: roundToOneDecimal(macroScore),
-      goalScore: roundToOneDecimal(goalScore),
-      satietyScore: roundToOneDecimal(satietyScore),
-      sugarScore: roundToOneDecimal(sugarScore),
-      intentScore: roundToOneDecimal(intentScore),
-      localReason: this.buildLocalReason(menu, {
-        calorieScore,
-        macroScore,
-        goalScore,
-        satietyScore,
-        sugarScore,
-        intentScore,
-      }),
-    };
-  }
-
-  private clampScore(value: number): number {
-    return Math.max(0, Math.min(value, 100));
-  }
-
-  private getMacroRatioFromMenu(
-    menu: MenuEntity,
-    fallbackRatio: number[],
-  ): number[] {
-    // 메뉴 영양성분을 kcal 기준 탄단지 비율로 환산합니다.
-    const carbsCalories = this.getEffectiveCarbs(menu) * 4;
-    const proteinCalories = (menu.protein ?? 0) * 4;
-    const fatCalories = this.getEffectiveFat(menu) * 9;
-    const totalMacroCalories = carbsCalories + proteinCalories + fatCalories;
-
-    if (totalMacroCalories <= 0) {
-      return fallbackRatio;
-    }
-
-    return [
-      (carbsCalories / totalMacroCalories) * 100,
-      (proteinCalories / totalMacroCalories) * 100,
-      (fatCalories / totalMacroCalories) * 100,
-    ];
-  }
-
-  private getRemainingMacroRatio(
-    remainingMacros: MacroAmounts,
-    fallbackRatio: number[],
-  ): number[] {
-    // 오늘 남은 탄단지 목표도 같은 기준으로 kcal 비율화해서 비교에 사용합니다.
-    const carbsCalories = remainingMacros.carbs * 4;
-    const proteinCalories = remainingMacros.protein * 4;
-    const fatCalories = remainingMacros.fat * 9;
-    const total = carbsCalories + proteinCalories + fatCalories;
-
-    if (total <= 0) {
-      return fallbackRatio;
-    }
-
-    return [
-      (carbsCalories / total) * 100,
-      (proteinCalories / total) * 100,
-      (fatCalories / total) * 100,
-    ];
-  }
-
-  private calculateMacroOveragePenalty(
-    menuMacros: MacroAmounts,
-    macroOverages: MacroAmounts,
-    targetMacroGrams: MacroAmounts,
-  ): number {
-    const macroPenaltyWeights: MacroAmounts = {
-      carbs: 1,
-      protein: 0.45,
-      fat: 1.25,
-    };
-
-    return (Object.keys(menuMacros) as Array<keyof MacroAmounts>).reduce(
-      (penalty, macro) => {
-        const target = Math.max(targetMacroGrams[macro], 1);
-        const overageRatio = macroOverages[macro] / target;
-
-        if (overageRatio <= 0) {
-          return penalty;
-        }
-
-        const menuRatio = menuMacros[macro] / target;
-
-        return (
-          penalty + overageRatio * menuRatio * macroPenaltyWeights[macro] * 100
-        );
-      },
-      0,
-    );
-  }
-
-  private calculateIntentScore(
-    menu: MenuEntity,
-    intent: ParsedChatIntent,
-  ): number {
-    // 사용자가 말한 브랜드/카테고리/영양 키워드를 얼마나 잘 만족하는지 별도로 점수화합니다.
-    let score = 50;
-    const searchable =
-      `${menu.name} ${menu.brand ?? ''} ${menu.category ?? ''}`.toLowerCase();
-
-    if (intent.desired_brand) {
-      score += (menu.brand ?? '')
-        .toLowerCase()
-        .includes(intent.desired_brand.toLowerCase())
-        ? 30
-        : -35;
-    }
-
-    if (intent.desired_category) {
-      score += searchable.includes(intent.desired_category.toLowerCase())
-        ? 16
-        : -10;
-    }
-
-    intent.keywords.forEach((keyword) => {
-      if (searchable.includes(keyword.toLowerCase())) {
-        score += 6;
-      }
-    });
-
-    intent.nutrition_focus.forEach((focus) => {
-      switch (focus) {
-        case 'high_protein':
-          score += (menu.protein ?? 0) >= 20 ? 14 : 0;
-          break;
-        case 'high_fat':
-          score += this.getEffectiveFat(menu) >= 18 ? 12 : 0;
-          break;
-        case 'low_carb':
-          score += this.getEffectiveCarbs(menu) <= 20 ? 12 : 0;
-          break;
-        case 'low_sugar':
-          score += (menu.sugars ?? 0) <= 8 ? 10 : 0;
-          break;
-        case 'light_meal':
-          score += (menu.calories ?? 0) <= 450 ? 10 : -8;
-          break;
-        case 'hearty_meal':
-          score += (menu.calories ?? 0) >= 500 ? 10 : -6;
-          break;
-      }
-    });
-
-    return this.clampScore(score);
-  }
-
-  private buildLocalReason(
-    menu: MenuEntity,
-    scores: Omit<ScoreBreakdown, 'finalScore' | 'localReason'>,
-  ): string {
-    // Gemini 설명 생성이 실패할 때를 대비해 내부용 추천 사유도 함께 만들어 둡니다.
-    const reasons: string[] = [];
-
-    if (scores.calorieScore >= 75) {
-      reasons.push('현재 끼니 기준에 잘 맞아');
-    }
-    if (scores.macroScore >= 75) {
-      reasons.push('남은 탄단지 흐름에 맞아');
-    }
-    if (scores.satietyScore >= 75) {
-      reasons.push('포만감 효율이 좋아');
-    }
-    if (scores.sugarScore >= 75) {
-      reasons.push('당 부담이 덜해');
-    }
-    if (scores.intentScore >= 75) {
-      reasons.push('브랜드/카테고리/영양 의도와 맞아');
-    }
-
-    if (reasons.length === 0) {
-      reasons.push('여러 기준에서 무난한 균형형 선택이야');
-    }
-
-    return `${menu.name}: ${reasons.join(', ')}.`;
+    return scoreMenu(menu, intent, userInfo, basis);
   }
 
   private formatAmount(menu: MenuEntity): string {
-    // 응답에서 바로 보여주기 좋은 "1인분 (230g)" 형태로 양을 정리합니다.
-    const unitLabel = menu.unit === 1 ? 'ml' : 'g';
-    return `${menu.unit_quantity ?? '인분'} (${roundNullableToOneDecimal(menu.weight) ?? 0}${unitLabel})`;
+    return formatAmount(menu);
   }
 
   private buildFeedbackIntent(input: string): ParsedChatIntent {
@@ -9330,14 +8968,12 @@ ${input}
     };
   }
 
+  // 의도 분석 순수 부분(#41) 위임. 본문은 chat-intent.util에 있다.
+  // analyzeChatWithGemini와 다른 묶음의 this.X 호출부를 그대로 두려고 남겼다.
   private normalizeContextAction(
     value: unknown,
   ): ChatClassification['context_action'] {
-    return value === 'exclude_previous_recommendations' ||
-      value === 'reuse_previous_conditions' ||
-      value === 'evaluate_previous_menus'
-      ? value
-      : null;
+    return normalizeContextAction(value);
   }
 
   private shouldForceGeneralWithoutMenuCards(
@@ -9345,130 +8981,45 @@ ${input}
     classification: ChatClassification,
     chatContext: ChatContextSummary,
   ): boolean {
-    if (this.isExerciseOnlyGeneralQuestion(input)) {
-      return true;
-    }
-
-    if (classification.chat_category === 'general') {
-      return false;
-    }
-
-    if (
-      (this.isContextualNutritionQuestion(input) ||
-        this.isContextualFoodFollowUp(input)) &&
-      this.hasPreviousFoodContext(chatContext)
-    ) {
-      return false;
-    }
-
-    return !this.hasFoodOrMealCardSignal(input);
+    return shouldForceGeneralWithoutMenuCards(
+      input,
+      classification,
+      chatContext,
+    );
   }
 
   private hasFoodOrMealCardSignal(input: string): boolean {
-    const normalized = input.replace(/\s+/g, '').toLowerCase();
-
-    return (
-      /(먹|마시|마셔|식사|끼니|메뉴|음식|요리|배달|식당|맛집|카페|아침|점심|저녁|간식|야식|칼로리|열량|kcal|영양성분|탄수화물|탄수|당류|나트륨|지방|당알코올|대체당|식단|보충제)/.test(
-        normalized,
-      ) ||
-      /(밥|국|탕|찌개|면|라면|국수|김밥|볶음밥|덮밥|비빔밥|죽|빵|버거|햄버거|피자|치킨|닭|고기|삼겹살|소고기|돼지|샤브샤브|샐러드|계란|달걀|두부|과일|귤|사과|수박|참외|포도|우유|음료|콜라|커피|라떼|케이크|과자|만두|떡볶이|김치|참치|소스|케첩|컵누들|프로틴|단백질쉐이크|단백질음료|더단백)/.test(
-        normalized,
-      )
-    );
+    return hasFoodOrMealCardSignal(input);
   }
 
   private isExerciseOnlyGeneralQuestion(input: string): boolean {
-    const normalized = input.replace(/\s+/g, '').toLowerCase();
-    const hasWorkoutSignal =
-      /(운동|근력|유산소|웨이트|헬스|근육|근손실|근성장|스트렝스|스쿼트|벤치프레스|데드리프트|오버헤드프레스|사레레|런닝|러닝|달리기|걷기|조깅|스트레칭|휴식|회복|어깨운동|가슴운동|등운동|하체운동|상체운동|복근운동)/.test(
-        normalized,
-      );
-    const hasWorkoutContextTerm =
-      /(세트|반복|횟수|중량|무게|강도|루틴)/.test(normalized) &&
-      /(운동|웨이트|헬스|근력|근육|근성장|근손실)/.test(normalized);
-
-    return (
-      (hasWorkoutSignal || hasWorkoutContextTerm) &&
-      !this.hasFoodOrMealCardSignal(input)
-    );
+    return isExerciseOnlyGeneralQuestion(input);
   }
 
   private isContextDependentInput(input: string): boolean {
-    const normalized = input.replace(/\s+/g, '');
-    return /(그거|그것|이거|이것|저거|저것|아까|방금|전에|이전|다른거|다른것|다른메뉴|비슷한|말고|빼고|제외)/.test(
-      normalized,
-    );
+    return isContextDependentInput(input);
   }
 
   private isContextualNutritionQuestion(input: string): boolean {
-    const normalized = input.replace(/\s+/g, '');
-    return /(칼로리|열량|단백질|탄수화물|탄수|지방|당류|나트륨|영양성분|몇kcal|몇칼로리|얼마나|몇이야|얼마야)/.test(
-      normalized,
-    );
+    return isContextualNutritionQuestion(input);
   }
 
   private isContextualFoodFollowUp(input: string): boolean {
-    const normalized = input.replace(/\s+/g, '');
-    const explicitFoodAction =
-      /(먹어도돼|먹어도될까|먹어도괜찮|마셔도돼|마셔도될까|마셔도괜찮|먹었어|먹었다|먹음|마셨어|마셨다|식사했|기록해|먹어|마셔)/.test(
-        normalized,
-      );
-    const hasFoodContextWord =
-      /(식사|끼니|밥|반찬|국물|메뉴|음식|요리|칼로리|열량|영양성분|탄수|단백질|지방|당류|나트륨|포만감|간식|야식|아침|점심|저녁)/.test(
-        normalized,
-      );
-    const hasContextPointer =
-      /(그거|그것|이거|이것|저거|저것|거기에|여기에|같이|함께|곁들|아까|방금|전에|이전|위에|앞에|반찬없이|밥이랑만|밥이랑|밥만|밥추가|국물이랑)/.test(
-        normalized,
-      );
-    const hasDecisionPhrase = /(괜찮아|어때|될까|나아|좋아)/.test(normalized);
-
-    return (
-      explicitFoodAction ||
-      (hasFoodContextWord && hasContextPointer) ||
-      (hasContextPointer && hasDecisionPhrase)
-    );
+    return isContextualFoodFollowUp(input);
   }
 
   private hasPreviousFoodContext(chatContext: ChatContextSummary): boolean {
-    return this.getContextMenuNames(chatContext).length > 0;
+    return hasPreviousFoodContext(chatContext);
   }
 
   private getContextMenuNames(chatContext: ChatContextSummary): string[] {
-    return this.mergeTextValues(
-      chatContext.previous_feedback_menu_names,
-      chatContext.previous_recommended_menu_names,
-      this.extractMenuNamesFromPreviousUserInput(
-        chatContext.previous_user_input,
-      ),
-    ).slice(0, 5);
+    return getContextMenuNames(chatContext);
   }
 
   private extractMenuNamesFromPreviousUserInput(
     input: string | null,
   ): string[] {
-    if (!input) {
-      return [];
-    }
-
-    const normalized = input
-      .replace(
-        /(?:오늘|어제|방금|아까|지금|이번에|나는|나|내가|저는|제가|먹었어|먹었는데|먹음|먹었다|먹었어요|먹은|먹고|먹어도|돼|괜찮아|어때|칼로리|열량|단백질|탄수화물|지방|몇이야|얼마야|알려줘)/g,
-        ' ',
-      )
-      .replace(/[^\w가-힣\s,]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!normalized) {
-      return [];
-    }
-
-    return normalized
-      .split(/\s*(?:랑|하고|과|와|,)\s*|\s+/)
-      .map((value) => value.trim())
-      .filter((value) => value.length >= 2 && !this.isContextPointerText(value))
-      .slice(0, 5);
+    return extractMenuNamesFromPreviousUserInput(input);
   }
 
   private inferContextAction(
@@ -9476,28 +9027,7 @@ ${input}
     chatCategory: ChatCategory,
     contextDependent: boolean,
   ): ChatClassification['context_action'] {
-    if (!contextDependent) {
-      return null;
-    }
-
-    const normalized = input.replace(/\s+/g, '');
-
-    if (/(말고|빼고|제외|다른거|다른것|다른메뉴)/.test(normalized)) {
-      return 'exclude_previous_recommendations';
-    }
-
-    if (
-      chatCategory === 'feedback' &&
-      /(먹어도돼|괜찮|어때|피드백|평가|판단)/.test(normalized)
-    ) {
-      return 'evaluate_previous_menus';
-    }
-
-    if (/(비슷한|그조건|그대로|아까처럼|전에처럼)/.test(normalized)) {
-      return 'reuse_previous_conditions';
-    }
-
-    return null;
+    return inferContextAction(input, chatCategory, contextDependent);
   }
 
   private applyChatContextToIntent(
@@ -9505,92 +9035,14 @@ ${input}
     chatContext: ChatContextSummary,
     classification: ChatClassification,
   ): ParsedChatIntent {
-    const nextIntent: ParsedChatIntent = {
-      ...intent,
-      include: {
-        brands: [...intent.include.brands],
-        categories: [...intent.include.categories],
-        menu_names: [...intent.include.menu_names],
-        keywords: [...intent.include.keywords],
-      },
-      exclude: {
-        brands: [...intent.exclude.brands],
-        categories: [...intent.exclude.categories],
-        menu_names: [...intent.exclude.menu_names],
-        keywords: [...intent.exclude.keywords],
-      },
-      keywords: [...intent.keywords],
-      nutrition_focus: [...intent.nutrition_focus],
-    };
-
-    if (!classification.context_dependent) {
-      return nextIntent;
-    }
-
-    if (classification.context_action === 'exclude_previous_recommendations') {
-      nextIntent.exclude.menu_names = this.mergeTextValues(
-        nextIntent.exclude.menu_names,
-        chatContext.previous_recommended_menu_names,
-        chatContext.previous_feedback_menu_names,
-      );
-    }
-
-    if (classification.context_action === 'reuse_previous_conditions') {
-      if (!nextIntent.desired_brand && chatContext.previous_brand) {
-        nextIntent.desired_brand = chatContext.previous_brand;
-      }
-      if (!nextIntent.desired_category && chatContext.previous_category_name) {
-        nextIntent.desired_category = chatContext.previous_category_name;
-      }
-      if (
-        nextIntent.meal_time === null &&
-        chatContext.previous_meal_time !== null
-      ) {
-        nextIntent.meal_time = chatContext.previous_meal_time;
-      }
-    }
-
-    return nextIntent;
+    return applyChatContextToIntent(intent, chatContext, classification);
   }
 
   private applyChatContextToClassification(
     classification: ChatClassification,
     chatContext: ChatContextSummary,
   ): ChatClassification {
-    if (
-      classification.chat_category !== 'feedback' ||
-      classification.context_action !== 'evaluate_previous_menus'
-    ) {
-      return classification;
-    }
-
-    const contextMenuNames = this.mergeTextValues(
-      chatContext.previous_feedback_menu_names,
-      chatContext.previous_recommended_menu_names,
-      this.extractMenuNamesFromPreviousUserInput(
-        chatContext.previous_user_input,
-      ),
-    ).slice(0, 5);
-
-    if (contextMenuNames.length === 0) {
-      return classification;
-    }
-
-    const menuNames = classification.menu_names.filter(
-      (menuName) => !this.isContextPointerText(menuName),
-    );
-
-    return {
-      ...classification,
-      menu_names: this.mergeTextValues(contextMenuNames, menuNames).slice(0, 5),
-    };
-  }
-
-  private isContextPointerText(value: string): boolean {
-    const normalized = value.replace(/\s+/g, '');
-    return /^(그거|그것|이거|이것|저거|저것|아까|방금|전에|이전|아까거|방금거|이전거)$/.test(
-      normalized,
-    );
+    return applyChatContextToClassification(classification, chatContext);
   }
 
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
@@ -9601,187 +9053,30 @@ ${input}
   private normalizeMultiBrandSelectionIntent(
     intent: ParsedChatIntent,
   ): ParsedChatIntent {
-    if (!intent.desired_brand || intent.include.brands.length < 2) {
-      return intent;
-    }
-
-    const desiredBrandKey = this.normalizeCompactText(intent.desired_brand);
-    const includeBrandKeys = intent.include.brands.map((brand) =>
-      this.normalizeCompactText(brand),
-    );
-
-    if (!includeBrandKeys.includes(desiredBrandKey)) {
-      return intent;
-    }
-
-    return {
-      ...intent,
-      desired_brand: null,
-      include: {
-        ...intent.include,
-        brands: this.mergeTextValues(intent.include.brands, [
-          intent.desired_brand,
-        ]),
-      },
-    };
+    return normalizeMultiBrandSelectionIntent(intent);
   }
 
   private extractFeedbackMenuNamesFallback(
     input: string,
     chatContext?: ChatContextSummary,
   ): string[] {
-    const normalized = input
-      .replace(/먹어도\s*돼|괜찮아|어때|피드백|평가|판단|먹었는데/g, ' ')
-      .replace(/[^\w가-힣\s]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!normalized) {
-      if (chatContext && this.isContextDependentInput(input)) {
-        return [
-          ...chatContext.previous_feedback_menu_names,
-          ...chatContext.previous_recommended_menu_names,
-        ].slice(0, 5);
-      }
-      return [];
-    }
-
-    return normalized
-      .split(/\s*(?:랑|하고|과|와|,)\s*/)
-      .map((value) => value.trim())
-      .filter((value) => value.length >= 2)
-      .slice(0, 5);
+    return extractFeedbackMenuNamesFallback(input, chatContext);
   }
 
   private buildFallbackIntent(input: string): ParsedChatIntent {
-    const normalizedInput = input.trim();
-    const meal_time = normalizedInput.includes('아침')
-      ? 0
-      : normalizedInput.includes('점심')
-        ? 1
-        : normalizedInput.includes('저녁')
-          ? 2
-          : normalizedInput.includes('간식')
-            ? 3
-            : normalizedInput.includes('야식')
-              ? 4
-              : null;
-
-    const include = this.extractFallbackIncludeConditions(normalizedInput);
-    const exclude = this.extractFallbackExcludeConditions(normalizedInput);
-
-    return {
-      normalized_request: normalizedInput,
-      meal_time,
-      desired_brand: this.extractBrandKeyword(normalizedInput),
-      desired_category: this.extractCategoryKeyword(normalizedInput),
-      nutrition_focus: [],
-      amount_preference: null,
-      keywords: [],
-      include,
-      exclude,
-      nutrition_constraints: this.emptyNutritionConstraints(),
-    };
-  }
-
-  private extractFallbackIncludeConditions(
-    input: string,
-  ): IntentConditionGroup {
-    const include = this.emptyIntentConditionGroup();
-    const includedTerms = Array.from(
-      input.matchAll(/([가-힣A-Za-z0-9]+)\s*(?:만|중에서|위주|로)/g),
-    )
-      .map((match) => match[1]?.trim())
-      .filter((term): term is string => !!term && term.length >= 2);
-
-    includedTerms.forEach((term) => {
-      const brand = this.extractBrandKeyword(term);
-      const category = this.extractCategoryKeyword(term);
-
-      if (brand) {
-        include.brands.push(brand);
-        return;
-      }
-
-      if (category) {
-        include.categories.push(category);
-        return;
-      }
-
-      include.keywords.push(term);
-    });
-
-    return include;
-  }
-
-  private extractFallbackExcludeConditions(
-    input: string,
-  ): IntentConditionGroup {
-    const exclude = this.emptyIntentConditionGroup();
-    const excludedTerms = Array.from(
-      input.matchAll(/([가-힣A-Za-z0-9]+)\s*(?:제외|빼고|말고)/g),
-    )
-      .map((match) => match[1]?.trim())
-      .filter((term): term is string => !!term && term.length >= 2);
-
-    excludedTerms.forEach((term) => {
-      const brand = this.extractBrandKeyword(term);
-      const category = this.extractCategoryKeyword(term);
-
-      if (brand) {
-        exclude.brands.push(brand);
-        return;
-      }
-
-      if (category) {
-        exclude.categories.push(category);
-        return;
-      }
-
-      exclude.menu_names.push(term);
-    });
-
-    if (
-      input.includes('카페인') &&
-      (input.includes('제외') ||
-        input.includes('빼고') ||
-        input.includes('없는') ||
-        input.includes('디카페인'))
-    ) {
-      exclude.keywords.push('카페인');
-    }
-
-    return exclude;
+    return buildFallbackIntent(input);
   }
 
   private extractBrandKeyword(input: string): string | null {
-    return null;
+    return extractBrandKeyword(input);
   }
 
   private extractCategoryKeyword(input: string): string | null {
-    return this.normalizeCategoryKeyword(input);
+    return extractCategoryKeyword(input);
   }
 
   private normalizeCategoryKeyword(input: string | null): string | null {
-    if (!input) {
-      return null;
-    }
-
-    const compact = input.replace(/\s+/g, '').toLowerCase();
-    const categoryAliases: Array<{ category: string; aliases: string[] }> = [
-      { category: '버거', aliases: ['햄버거', '버거', '버거류', '버거종류'] },
-      { category: '샌드위치', aliases: ['샌드위치', '샌드위치류'] },
-      { category: '도시락', aliases: ['도시락', '도시락류'] },
-      { category: '샐러드', aliases: ['샐러드', '샐러드류'] },
-      { category: '치킨', aliases: ['치킨', '치킨류'] },
-      { category: '라면', aliases: ['라면', '라멘', '면류'] },
-    ];
-
-    return (
-      categoryAliases.find(({ aliases }) =>
-        aliases.some((alias) => compact.includes(alias)),
-      )?.category ?? null
-    );
+    return normalizeCategoryKeyword(input);
   }
 
   private inferMealTimeFromClock(now: Date): number {
@@ -11278,77 +10573,23 @@ ${storedContext}`
     return firstDefined(...values);
   }
 
+  // 의도 분석 순수 부분(#41) 위임. 본문은 chat-intent.util에 있다.
   private emptyIntentConditionGroup(): IntentConditionGroup {
-    return {
-      brands: [],
-      categories: [],
-      menu_names: [],
-      keywords: [],
-    };
+    return emptyIntentConditionGroup();
   }
 
   private emptyNutritionConstraints(): NutritionConstraints {
-    return {
-      max_calories: null,
-      min_calories: null,
-      min_protein: null,
-      max_carbs: null,
-      max_sugars: null,
-      max_fat: null,
-      max_sodium: null,
-      caffeine_allowed: null,
-    };
+    return emptyNutritionConstraints();
   }
 
   private normalizeLightweightIntentConditionGroup(
     value: unknown,
     fallback: IntentConditionGroup,
   ): IntentConditionGroup {
-    if (!value || typeof value !== 'object') {
-      return {
-        brands: fallback.brands,
-        categories: fallback.categories,
-        menu_names: fallback.menu_names,
-        keywords: [],
-      };
-    }
-
-    const source = value as Partial<
-      Record<keyof IntentConditionGroup, unknown>
-    >;
-    const brands = this.normalizeFreeTextArray(source.brands, fallback.brands);
-    const categories = Array.from(
-      new Set(
-        this.normalizeFreeTextArray(source.categories, fallback.categories)
-          .map(
-            (category) => this.normalizeCategoryKeyword(category) ?? category,
-          )
-          .filter((category) => category.length >= 2),
-      ),
-    );
-    const menuNames = this.normalizeFreeTextArray(
-      source.menu_names,
-      fallback.menu_names,
-    );
-
-    return {
-      brands,
-      categories,
-      menu_names: menuNames,
-      keywords: [],
-    };
+    return normalizeLightweightIntentConditionGroup(value, fallback);
   }
 
   private normalizeFreeTextArray(value: unknown, fallback: string[]): string[] {
-    if (!Array.isArray(value)) {
-      return fallback;
-    }
-
-    const normalized = value
-      .map((item) => this.asNonEmptyString(item))
-      .filter((item): item is string => !!item && item.length >= 2)
-      .slice(0, 10);
-
-    return normalized.length > 0 ? Array.from(new Set(normalized)) : fallback;
+    return normalizeFreeTextArray(value, fallback);
   }
 }

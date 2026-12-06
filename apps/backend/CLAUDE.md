@@ -31,7 +31,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 
 | 모듈 | 역할 |
 |---|---|
-| `src/chat` | Gemini 코칭: 대화, 개인화 관리, 30일 패턴 분석, 식단 점수 피드백, 메뉴판·음식 사진·영양성분표 이미지 분석, 자연어 식사 기록, 대화 세션 요약·장기 기억. `chat.service.ts` 한 파일이 약 11,300줄이고 단계별로 나누는 중이다(순서는 #23 분리 지도). 떼어 낸 순수 함수는 같은 폴더 `*.util.ts`(`chat-value`·`menu-text-similarity`·`food-image-geometry`)에 있고, `ChatService`에는 기존 `this.X` 호출부를 위한 한 줄 위임 메서드가 남아 있다 |
+| `src/chat` | Gemini 코칭: 대화, 개인화 관리, 30일 패턴 분석, 식단 점수 피드백, 메뉴판·음식 사진·영양성분표 이미지 분석, 자연어 식사 기록, 대화 세션 요약·장기 기억. `chat.service.ts` 한 파일이 약 10,600줄이고 단계별로 나누는 중이다(순서는 #23 분리 지도). 떼어 낸 순수 함수는 같은 폴더 `*.util.ts`(`chat-value`·`menu-text-similarity`·`food-image-geometry`·`chat-intent`·`chat-recommendation-score`)에 있고, `ChatService`에는 기존 `this.X` 호출부를 위한 한 줄 위임 메서드가 남아 있다 |
 | `src/home` | 메뉴 검색, 식사 기록, 폴더·세트, 개인 메뉴, 사진·영양성분표 인식, 운동·체중·걸음·물 기록, 캘린더·30일 분석, CSV import |
 | `src/auth` | Kakao·Apple·관리자 로그인, JWT access/refresh, 구독 코드, 온보딩, 기본 칼로리·탄단지 계산 |
 | `src/restaurant` | 프랜차이즈 식당 검색, 필터별 메뉴 추천, 카카오 장소 ID → 수집 식당·지점 메뉴, 개인 식당 `/detail`(아래 흐름) |
