@@ -26,7 +26,7 @@ type HasBody<P extends ApiPostPath> = [PostBody<P>] extends [never] ? false : tr
 // query가 없으면 none, 모든 키가 선택이면 optional, 필수 키가 있으면 required
 type QueryMode<P extends ApiPostPath> = [PostQuery<P>] extends [never]
   ? "none"
-  : {} extends PostQuery<P>
+  : Partial<PostQuery<P>> extends PostQuery<P>
     ? "optional"
     : "required";
 
