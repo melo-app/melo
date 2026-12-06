@@ -53,6 +53,10 @@ import { ChatMealRecordParseResponseDto } from './dto/response-dto/chat-meal-rec
 import { ChatUserMenuSearchResponseDto } from './dto/response-dto/chat-user-menu-search-response-dto';
 import { MenuVectorService } from '../vector/menu-vector.service';
 import {
+  searchMenusByTextOrThrowVectorFailure,
+  VectorSearchFailedError,
+} from '../vector/vector-search-failure';
+import {
   canonicalizeMenuSearchName,
   isGenericPlainSaltName,
   normalizeMenuSearchName,
@@ -628,6 +632,8 @@ type GenericMenuCandidateMatchOptions = {
   useIntentCategoryFilters?: boolean;
   exactOnly?: boolean;
   forceBestVectorMatch?: boolean;
+  // 벡터 검색이 실패해 벡터를 끈 경로로 다시 돌 때만 true(matchGenericMenuCandidatesToFeedbackMenus).
+  skipVectorSearch?: boolean;
 };
 
 type GenericMenuCandidatePlan = {
@@ -1306,7 +1312,24 @@ ${JSON.stringify({
               disableDefaultNamePrefix: true,
               useIntentCategoryFilters: false,
             },
-          )
+          ).catch(async (error: unknown) => {
+            // 벡터 검색 실패만 잡아 벡터를 끈 경로(로컬 문자열 유사도)로 다시 매칭한다(#39).
+            // 같은 함수를 쓰는 채팅 텍스트 추천(A1)은 자기 호출부가 따로 잡으므로 여기서만 처리한다.
+            if (!(error instanceof VectorSearchFailedError)) {
+              throw error;
+            }
+
+            console.warn(
+              '[CHAT] menu board vector match failed, fallback to local match',
+              { message: error.message },
+            );
+            timing.mark('menu_board_vector_match_failed');
+
+            return await this.matchGenericMenuCandidatesToDbMenusLocally(
+              user.id,
+              menuBoardPlan.candidates,
+            );
+          })
         : [];
     timing.mark('menu_board_candidates_matched', {
       matchedCount: orderedCandidateMenus.length,
@@ -6595,7 +6618,8 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
           useDefaultPrefix: boolean,
           vectorBrandFilters: string[] | null = brandFilters,
         ) => {
-          const vectorResults = await menuVectorService.searchMenusByText(
+          const vectorResults = await searchMenusByTextOrThrowVectorFailure(
+            menuVectorService,
             this.buildSingleGenericCandidateVectorQuery(candidate, intent),
             {
               userId,
@@ -6781,7 +6805,11 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
         )[0] ?? null)
       : null;
 
-    if (!this.isVectorSearchEnabled() || !this.menuVectorService) {
+    if (
+      options.skipVectorSearch ||
+      !this.isVectorSearchEnabled() ||
+      !this.menuVectorService
+    ) {
       // 가벼운 공용 메뉴 캐시(+ 내 메뉴)로 점수를 매기고, 고른 메뉴만 MenuEntity로 읽는다.
       const candidateMenus =
         await this.foodImageMenuCatalog.getCandidateMenus(userId);
@@ -6928,7 +6956,8 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
           useDefaultPrefix: boolean,
           vectorBrandFilters: string[] | null = brandFilters,
         ) => {
-          const vectorResults = await menuVectorService.searchMenusByText(
+          const vectorResults = await searchMenusByTextOrThrowVectorFailure(
+            menuVectorService,
             this.buildSingleGenericCandidateVectorQuery(candidate, intent),
             {
               userId,
@@ -7125,7 +7154,31 @@ ${JSON.stringify(this.toLightweightChatContext(chatContext))}
 
         return null;
       },
-    );
+    ).catch((error: unknown) => {
+      // 벡터 검색 실패만 잡는다. 그 밖의 오류는 지금처럼 그대로 던진다(#39).
+      if (!(error instanceof VectorSearchFailedError)) {
+        throw error;
+      }
+
+      console.warn(
+        '[CHAT] feedback menu vector match failed, fallback to local match',
+        { message: error.message },
+      );
+      timing?.mark('gemini_feedback_candidate_vector_match_failed');
+
+      return null;
+    });
+
+    if (!matchedPairs) {
+      // 후보 하나라도 벡터 검색이 실패하면 전체를 벡터를 끈 경로로 다시 매칭한다(음식 사진 D와 같은 방식).
+      return await this.matchGenericMenuCandidatesToFeedbackMenus(
+        userId,
+        genericCandidates,
+        intent,
+        timing,
+        { ...options, skipVectorSearch: true },
+      );
+    }
 
     matchLogs.sort((a, b) => a.candidateIndex - b.candidateIndex);
     console.log('[CHAT] Gemini feedback candidate DB matches', {
