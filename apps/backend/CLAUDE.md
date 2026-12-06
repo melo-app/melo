@@ -1,6 +1,6 @@
 # apps/backend
 
-NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 앱 브리지를 거쳐 부른다. 프로젝트 전체 규칙(API 계약, 응답 형식, 운영 안전 규칙, 시크릿)은 루트 `CLAUDE.md`, 실행 방법은 루트 `README.md`의 "백엔드 로컬 실행".
+NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 앱 브리지를 거쳐 부른다. 예외로 카카오 웹 로그인(`/userAuth/kakao/web*`)과 그 뒤 화면(가입·구독 코드·추천 칼로리)은 브라우저가 직접 부른다. 프로젝트 전체 규칙(API 계약, 응답 형식, 운영 안전 규칙, 시크릿)은 루트 `CLAUDE.md`, 실행 방법은 루트 `README.md`의 "백엔드 로컬 실행".
 
 ## 백엔드 코드 규칙 (예외 없음)
 
@@ -22,7 +22,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 ```
 
 - `npm run lint`는 `--fix`로 파일을 고친다. 기존 코드가 lint 194건을 실패해서(#10) CI에 넣지 않았다. 돌리면 diff를 확인한다. Prettier: 작은따옴표, trailing comma.
-- 옮겨 온 `.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4).
+- 옮겨 온 `apps/backend/.github/workflows/deploy.yml`은 하위 폴더라 GitHub가 실행하지 않는다(루트 이동은 #4).
 
 ## 코드 구조
 
@@ -62,14 +62,14 @@ npm run db:migration:show                                # 적용 상태 확인(
 
 - 컨트롤러 경로·DTO·응답 형태를 바꾸면 → 계약 스냅샷이 깨진다(`src/contract`). 의도한 변경일 때만 `npm test -- --runInBand src/contract -u`로 갱신하고 PR 본문에 바뀐 스냅샷과 이유를 적는다. 웹의 손으로 쓴 응답 타입(`apps/web/src/shared/api/types/`)도 같이 본다(API 타입 생성 #5 전까지).
 - `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
-- 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → 앱 `features/auth/api/authTokenApi.ts`, `src/shared/api/apiClient.ts`(401 → refresh 재시도), `src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
+- 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
 - 공용 메뉴를 바꾸는 코드를 추가하면 → `FoodImageMenuCatalog.invalidatePublicMenus()`를 부른다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
-- 환경변수를 추가·변경하면 → `src/config/`의 로딩 코드와 `README.md`의 변수 목록을 같이 고친다(`.env.example`은 아직 없음, #10 TODO). 운영 값은 루트 `CLAUDE.md` "설정"대로 GitHub Secrets 쪽에 둔다.
+- 환경변수를 추가·변경하면 → 읽는 코드(대부분 `process.env.*`를 직접 읽는다. DB는 `src/config/typeorm.config.ts`)와 `apps/backend/README.md`의 환경변수 예시를 같이 고친다(`.env.example`은 아직 없음, #10 TODO). 비밀값은 루트 `CLAUDE.md` "구현 원칙 > 설정은 환경변수로"를 따른다.
 
 ## 데이터·스키마 메모
 
 - `authority`(USER/ADMIN/TESTER), `sign_with`(KAKAO/APPLE/LOCAL) 시드는 마이그레이션에 없다. 새 DB에는 수동으로 넣는다.
-- 메뉴 import CSV는 23열 표준(`총중량` 포함, 수집 규칙 문서 2절). 수집 데이터는 `brand-nutrition/`(git 제외, 저장소에 없으므로 담당자에게 받는다)에 두고, import·벤치마크 스크립트는 CSV 경로를 인자로 받는다.
+- 메뉴 import CSV는 23열 표준(`총중량` 포함, 수집 규칙 문서 2절). 수집 데이터는 `apps/backend/brand-nutrition/`(git 제외)에 둔다. 저장소에 없어 worktree에는 생기지 않으므로 메인 체크아웃 쪽 절대 경로를 스크립트 인자로 넘긴다(import·벤치마크 스크립트는 CSV 경로를 인자로 받는다). 아직 옛 menu-ranker 체크아웃에만 있으면 사용자에게 위치를 묻는다.
 - `dist/`, 커버리지, `benchmark-results/`, 로컬 캐시는 사용자가 요청하고 이미 추적 중인 종류일 때만 커밋한다.

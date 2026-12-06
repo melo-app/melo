@@ -8,6 +8,7 @@ Expo SDK 54(React Native 0.81, expo-router) 앱. 로그인·토큰, 건강 데�
 
 - **스토어에 깔린 옛 앱이 계속 돈다.** 네이티브 코드는 스토어 빌드나 OTA 업데이트로만 바뀌고, 웹은 Vercel 배포 즉시 바뀐다. 브리지는 "새 웹 + 옛 앱", "옛 웹 캐시 + 새 앱" 조합 모두에서 동작해야 한다.
 - **토큰은 앱만 갖는다.** `expo-secure-store`(`features/auth/store/tokenStore.ts`)에 access·refresh를 저장하고, 웹의 API 요청(`API_REQUEST`)도 앱의 `apiClient`가 토큰을 붙여 대신 보낸다. 웹에 토큰을 넘기지 않는다.
+- 서버로 보내는 날짜(걸음 수 기록 등)의 형식·기준 시간대는 요청 없이 바꾸지 않는다. 백엔드는 서버 로컬 시간과 KST 계산이 섞여 있고 웹·앱이 지금 동작에 맞춰져 있다(`apps/backend/CLAUDE.md`).
 - `runtimeVersion`이 `appVersion` 정책이라 `app.config.ts`의 `version`이 같은 빌드끼리만 OTA 업데이트를 받는다. 네이티브 모듈·권한·플러그인을 바꾸면 새 스토어 빌드가 필요하다.
 
 ## 폴더 구조
