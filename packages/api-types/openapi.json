@@ -329,12 +329,9 @@
             "nullable": true
           },
           "response_payload": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/ChatRecommendResponseDto"
-              }
-            ],
-            "description": "당시 저장된 추천 응답 전체 JSON"
+            "additionalProperties": true,
+            "description": "당시 저장된 채팅 응답 전체 JSON(자유 형식). 대부분 `chat_category`로 구분된다:  \n- recommendation·general·inquiry: 추천·일반·문의 응답(ChatRecommendResponseDto, 메뉴판은 ChatMenuBoardRecommendResponseDto)  \n- feedback: 식단·사진 피드백(ChatFoodImageFeedbackResponseDto), 영양성분표(ChatNutritionLabelFeedbackResponseDto, 메뉴 등록 뒤 `registered_menu`가 붙고 `action: nutrition_label_menu_registered`인 기록도 있다)  \n- meal_record_parse: 자연어 식사 기록 후보(`meal_record_parse`)  \n옛 기록은 `chat_category`가 없을 수 있다.",
+            "type": "object"
           }
         },
         "required": [
@@ -1568,6 +1565,7 @@
           "image": {
             "description": "이미지 파일 url",
             "example": "imageUrl",
+            "nullable": true,
             "type": "string"
           },
           "meal_time": {
@@ -1791,16 +1789,19 @@
           "alcohol": {
             "description": "알코올(g)",
             "example": 0,
+            "nullable": true,
             "type": "number"
           },
           "brand": {
             "description": "브랜드",
             "example": "맘스터치",
+            "nullable": true,
             "type": "string"
           },
           "caffeine": {
             "description": "카페인(mg)",
             "example": 0,
+            "nullable": true,
             "type": "number"
           },
           "calories": {
@@ -1811,16 +1812,19 @@
           "carbs": {
             "description": "탄수화물(g)",
             "example": 48,
+            "nullable": true,
             "type": "number"
           },
           "category": {
             "description": "카테고리",
             "example": "버거류",
+            "nullable": true,
             "type": "string"
           },
           "cholesterol": {
             "description": "콜레스테롤(mg)",
             "example": 55,
+            "nullable": true,
             "type": "number"
           },
           "data_source": {
@@ -1831,11 +1835,13 @@
           "dietary_fiber": {
             "description": "식이섬유(g)",
             "example": 3,
+            "nullable": true,
             "type": "number"
           },
           "fat": {
             "description": "지방(g)",
             "example": 28,
+            "nullable": true,
             "type": "number"
           },
           "id": {
@@ -1856,41 +1862,49 @@
           "potassium": {
             "description": "칼륨(mg)",
             "example": 320,
+            "nullable": true,
             "type": "number"
           },
           "protein": {
             "description": "단백질(g)",
             "example": 28,
+            "nullable": true,
             "type": "number"
           },
           "sat_fat": {
             "description": "포화지방(g)",
             "example": 8,
+            "nullable": true,
             "type": "number"
           },
           "sodium": {
             "description": "나트륨(mg)",
             "example": 950,
+            "nullable": true,
             "type": "number"
           },
           "sugar_alchol": {
             "description": "당알코올(g)",
             "example": 0,
+            "nullable": true,
             "type": "number"
           },
           "sugars": {
             "description": "당류(g)",
             "example": 7,
+            "nullable": true,
             "type": "number"
           },
           "trans_fat": {
             "description": "트랜스지방(g)",
             "example": 0.5,
+            "nullable": true,
             "type": "number"
           },
           "un_sat_fat": {
             "description": "불포화지방(g)",
             "example": 19.5,
+            "nullable": true,
             "type": "number"
           },
           "unit": {
@@ -2109,6 +2123,7 @@
           "brand": {
             "description": "브랜드",
             "example": "맘스터치",
+            "nullable": true,
             "type": "string"
           },
           "calories": {
@@ -2119,11 +2134,13 @@
           "carbs": {
             "description": "탄수화물(g)",
             "example": 48,
+            "nullable": true,
             "type": "number"
           },
           "category": {
             "description": "카테고리",
             "example": "버거류",
+            "nullable": true,
             "type": "string"
           },
           "data_source": {
@@ -2134,6 +2151,7 @@
           "fat": {
             "description": "지방(g)",
             "example": 28,
+            "nullable": true,
             "type": "number"
           },
           "id": {
@@ -2149,28 +2167,29 @@
           "protein": {
             "description": "단백질(g)",
             "example": 28,
+            "nullable": true,
             "type": "number"
           },
           "sat_fat": {
-            "description": "지방이 0 또는 null인 경우 함께 반환되는 포화지방(g)",
+            "description": "지방이 0 또는 null인 경우 채워지는 포화지방(g). 그 밖에는 null(키는 항상 있다)",
             "example": 8,
             "nullable": true,
             "type": "number"
           },
           "sugars": {
-            "description": "탄수화물이 0 또는 null인 경우 함께 반환되는 당류(g)",
+            "description": "탄수화물이 0 또는 null인 경우 채워지는 당류(g). 그 밖에는 null(키는 항상 있다)",
             "example": 7,
             "nullable": true,
             "type": "number"
           },
           "trans_fat": {
-            "description": "지방이 0 또는 null인 경우 함께 반환되는 트랜스지방(g)",
+            "description": "지방이 0 또는 null인 경우 채워지는 트랜스지방(g). 그 밖에는 null(키는 항상 있다)",
             "example": 0.5,
             "nullable": true,
             "type": "number"
           },
           "un_sat_fat": {
-            "description": "지방이 0 또는 null인 경우 함께 반환되는 불포화지방(g)",
+            "description": "지방이 0 또는 null인 경우 채워지는 불포화지방(g). 그 밖에는 null(키는 항상 있다)",
             "example": 19.5,
             "nullable": true,
             "type": "number"
@@ -2202,8 +2221,12 @@
           "unit_quantity",
           "calories",
           "carbs",
+          "sugars",
           "protein",
-          "fat"
+          "fat",
+          "sat_fat",
+          "trans_fat",
+          "un_sat_fat"
         ],
         "type": "object"
       },
@@ -2784,6 +2807,36 @@
         },
         "required": [
           "refreshToken"
+        ],
+        "type": "object"
+      },
+      "RefreshTokenResponseDto": {
+        "properties": {
+          "accessToken": {
+            "example": "accessTokenExample",
+            "type": "string"
+          },
+          "member": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UserResponseDto"
+              }
+            ],
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UserResponseDto"
+              }
+            ]
+          },
+          "refreshToken": {
+            "example": "refreshTokenExample",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "member"
         ],
         "type": "object"
       },
@@ -4405,7 +4458,7 @@
       },
       "UserTokenResponseDto": {
         "properties": {
-          "acccessToken": {
+          "accessToken": {
             "example": "accessTokenExample",
             "type": "string"
           },
@@ -4427,7 +4480,7 @@
           }
         },
         "required": [
-          "acccessToken",
+          "accessToken",
           "refreshToken",
           "user"
         ],
@@ -4468,13 +4521,15 @@
       "WeightStepsResponseDto": {
         "properties": {
           "steps": {
-            "description": "걸음 수",
+            "description": "걸음 수(기록이 없으면 null)",
             "example": 1600,
+            "nullable": true,
             "type": "number"
           },
           "weight": {
-            "description": "체중 값",
+            "description": "체중 값(기록이 없으면 null)",
             "example": 57.6,
+            "nullable": true,
             "type": "number"
           }
         },
@@ -4880,7 +4935,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "text/html": {
+                "schema": {
+                  "example": "Hello World!",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "서버 응답 확인용 문자열(래퍼 없음)"
           }
         }
       }
@@ -4957,7 +5020,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5082,7 +5150,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5251,7 +5324,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5429,7 +5507,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5619,7 +5702,12 @@
                           "example": 200,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5689,7 +5777,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5815,7 +5908,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -5954,6 +6052,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -5965,7 +6066,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6070,7 +6176,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -6081,6 +6187,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -6089,10 +6198,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6218,7 +6332,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6354,7 +6473,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6480,7 +6604,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6594,7 +6723,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6738,7 +6872,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6831,7 +6970,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -6934,7 +7078,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7040,6 +7189,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7051,7 +7203,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7121,7 +7278,7 @@
                     {
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/UserTokenResponseDto"
+                          "$ref": "#/components/schemas/RefreshTokenResponseDto"
                         },
                         "message": {
                           "example": "Token refreshed successfully",
@@ -7131,7 +7288,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7219,6 +7381,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7230,7 +7395,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7302,7 +7472,23 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ok": {
+                      "example": true,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "헬스 체크(래퍼 없음). 배포 스크립트·모니터링이 부른다"
           }
         }
       }
@@ -7333,6 +7519,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7344,7 +7533,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7459,6 +7653,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7470,7 +7667,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7585,6 +7787,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7596,7 +7801,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7712,6 +7922,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7723,7 +7936,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7848,7 +8066,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -7963,6 +8186,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -7974,7 +8200,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8099,7 +8330,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8224,7 +8460,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8317,7 +8558,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8396,7 +8642,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8498,7 +8749,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8600,7 +8856,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8713,7 +8974,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8849,7 +9115,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -8974,7 +9245,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9043,6 +9319,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -9054,7 +9333,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9183,7 +9467,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9266,7 +9555,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9339,7 +9633,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9406,7 +9705,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9616,7 +9920,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9731,6 +10040,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -9742,7 +10054,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9844,7 +10161,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -9936,6 +10258,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -9947,7 +10272,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10039,6 +10369,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -10050,7 +10383,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10153,7 +10491,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10279,7 +10622,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10381,7 +10729,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10483,7 +10836,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10589,7 +10947,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10691,7 +11054,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10793,7 +11161,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -10908,6 +11281,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -10919,7 +11295,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11044,7 +11425,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11169,7 +11555,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11244,12 +11635,27 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "date": {
+                    "description": "날짜",
+                    "example": "2026-03-17",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "image": {
                     "description": "이미지 파일",
                     "format": "binary",
                     "type": "string"
+                  },
+                  "time": {
+                    "description": "끼니  \n0:아침  \n1: 점심  \n2:저녁  \n3: 간식  \n4:야식",
+                    "example": 1,
+                    "type": "number"
                   }
                 },
+                "required": [
+                  "date",
+                  "time"
+                ],
                 "type": "object"
               }
             }
@@ -11269,11 +11675,8 @@
                     {
                       "properties": {
                         "data": {
-                          "items": {
-                            "example": "urlexample",
-                            "type": "string"
-                          },
-                          "type": "array"
+                          "example": "urlexample",
+                          "type": "string"
                         },
                         "message": {
                           "example": "Meal image uploaded successfully",
@@ -11283,7 +11686,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11386,7 +11794,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11478,6 +11891,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -11489,7 +11905,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11559,6 +11980,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -11570,7 +11994,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11649,7 +12078,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11751,7 +12185,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11853,7 +12292,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11899,6 +12343,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -11910,7 +12357,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -11956,7 +12408,12 @@
                           "example": 200,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12038,7 +12495,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12056,10 +12513,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12174,6 +12636,9 @@
                     {
                       "properties": {
                         "data": {
+                          "enum": [
+                            null
+                          ],
                           "example": null,
                           "nullable": true
                         },
@@ -12185,7 +12650,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12266,7 +12736,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12284,10 +12754,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12468,7 +12943,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12486,10 +12961,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12593,7 +13073,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12611,10 +13091,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12718,7 +13203,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12736,10 +13221,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12843,7 +13333,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12861,10 +13351,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -12968,7 +13463,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -12986,10 +13481,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13093,7 +13593,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -13111,10 +13611,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13241,7 +13746,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -13259,10 +13764,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13366,7 +13876,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -13384,10 +13894,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13491,7 +14006,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -13509,10 +14024,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13616,7 +14136,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -13634,10 +14154,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13763,7 +14288,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13843,7 +14373,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -13923,7 +14458,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14025,7 +14565,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14074,8 +14619,16 @@
         "operationId": "UserAuthController_appleLogin",
         "parameters": [],
         "responses": {
-          "200": {
-            "description": ""
+          "302": {
+            "description": "애플 로그인 페이지로 redirect",
+            "headers": {
+              "Location": {
+                "description": "이동할 로그인 페이지 URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "애플 로그인/회원가입 페이지",
@@ -14111,7 +14664,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14187,7 +14745,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14348,7 +14911,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14423,7 +14991,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14489,7 +15062,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14561,8 +15139,16 @@
         "operationId": "UserAuthController_kakaoLogin",
         "parameters": [],
         "responses": {
-          "200": {
-            "description": ""
+          "302": {
+            "description": "카카오 로그인 페이지로 redirect",
+            "headers": {
+              "Location": {
+                "description": "이동할 로그인 페이지 URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "summary": "카카오 로그인/회원가입 페이지",
@@ -14607,7 +15193,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14651,8 +15242,39 @@
         "operationId": "UserAuthController_kakaoWebLogin",
         "parameters": [],
         "responses": {
-          "200": {
-            "description": ""
+          "302": {
+            "description": "웹 전용 redirect_uri로 카카오 로그인 페이지로 redirect",
+            "headers": {
+              "Location": {
+                "description": "이동할 로그인 페이지 URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "example": "BadRequestException",
+                      "type": "string"
+                    },
+                    "message": {
+                      "example": "KAKAO_CLIENT_ID is required",
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "example": 400,
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "서버에 KAKAO_CLIENT_ID 또는 KAKAO_WEB_REDIRECT_URI가 설정되지 않음"
           }
         },
         "summary": "웹 카카오 로그인 페이지",
@@ -14676,7 +15298,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -14694,10 +15316,15 @@
                           "type": "string"
                         },
                         "statusCode": {
-                          "example": 200,
+                          "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }
@@ -14748,7 +15375,12 @@
                           "example": 201,
                           "type": "number"
                         }
-                      }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
                     }
                   ]
                 }

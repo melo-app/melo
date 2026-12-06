@@ -51,35 +51,40 @@ type JsonBody<R> = R extends { content: { 'application/json': infer B } }
 type SuccessStatus = 200 | 201 | 202 | 204;
 
 // 성공 응답 래퍼: ResponseTransformInterceptor가 만든다. data는 핸들러 반환값이고 없으면 null이다.
-// 백엔드 Swagger 데코레이터(src/decorators/*-api-response-decorator.ts)에 required가 없어
-// 생성 타입은 message?·statusCode?·data?처럼 선택 속성이지만, 실제 응답에는 세 키가 항상 있다.
+// 백엔드 데코레이터(src/decorators/*-api-response-decorator.ts)가 세 키를 required로 적어
+// 생성 타입도 `ResponseDto & { message: string; statusCode: number; data: X }`처럼 세 키가 필수다.
 type SuccessBody<P extends ApiPath, M extends ApiMethod<P>> = JsonBody<
   Responses<P, M>[Extract<keyof Responses<P, M>, SuccessStatus>]
 >;
 
 /**
- * 성공 응답 data. 생성 타입의 선택 속성(`data?`)에서 undefined를 뺀다.
- * - 문서에 성공 응답 스키마가 없는 엔드포인트(리다이렉트, /health 등)는 never.
- * - `NullApiResponse` 데코레이터(data가 항상 null)는 문서에 타입 없이 `{nullable: true}`로 적혀
- *   생성 타입이 unknown이 된다. 이 경우만 null로 바꾼다.
- * - 한계: 데코레이터가 nullable을 적지 않은 DTO는 핸들러가 null을 돌려줘도(`data ?? null`) 타입에 null이 없다.
- *   데코레이터 보강은 #8.
+ * 성공 응답 data.
+ * - 문서에 JSON 성공 응답이 없는 엔드포인트(로그인 리다이렉트 302, `GET /`의 text/html,
+ *   항상 403인 `POST /adminAuth/signin`)는 never. 래퍼 없는 `/health`도 data가 없어 never다.
+ * - data가 항상 null인 엔드포인트(`NullApiResponse`)는 문서에 `nullable + enum: [null]`로 적혀 null이다.
  */
 export type ApiData<P extends ApiPath, M extends ApiMethod<P>> = [
   SuccessBody<P, M>,
 ] extends [never]
   ? never // never extends {...}는 참이라 먼저 걸러야 unknown이 되지 않는다
-  : SuccessBody<P, M> extends { data?: infer D }
-    ? unknown extends D
-      ? null
-      : Exclude<D, undefined>
+  : SuccessBody<P, M> extends { data: infer D }
+    ? D
     : never;
+
+/**
+ * 래퍼 없이 JSON을 돌려주는 엔드포인트의 응답 body(지금은 `GET /health`의 `{ ok: boolean }`뿐).
+ * 래퍼가 있는 엔드포인트에는 `ApiSuccess`를 쓴다.
+ */
+export type ApiResponseBody<
+  P extends ApiPath,
+  M extends ApiMethod<P>,
+> = SuccessBody<P, M>;
 
 /** 성공 응답 전체 `{ message, statusCode, data }`(세 키 모두 필수). */
 export type ApiSuccess<P extends ApiPath, M extends ApiMethod<P>> = [
-  SuccessBody<P, M>,
+  ApiData<P, M>,
 ] extends [never]
-  ? never
+  ? never // 래퍼가 없는 엔드포인트(/health 등)도 never
   : {
       message: string;
       statusCode: number;
@@ -89,8 +94,8 @@ export type ApiSuccess<P extends ApiPath, M extends ApiMethod<P>> = [
 /**
  * 요청 본문. 문서에 적힌 content 타입(application/json 또는 multipart/form-data)별 본문의 union.
  * 본문이 없으면 never.
- * multipart 파일 필드(`format: binary`)는 openapi-typescript 기본값대로 string으로 나온다.
- * 업로드 본문(FormData)에는 이 타입을 그대로 쓰지 않는다(파일 타입 변환은 #8에서 정한다).
+ * multipart 파일 필드(`format: binary`)는 `Blob`이다(scripts/generate.mjs의 transform).
+ * 웹의 `File`은 그대로 넣을 수 있고, RN은 `{ uri, name, type }`을 Blob으로 캐스팅해 넣는다.
  */
 export type ApiRequestBody<P extends ApiPath, M extends ApiMethod<P>> =
   NonNullable<ApiOperation<P, M>['requestBody']> extends {
@@ -98,6 +103,33 @@ export type ApiRequestBody<P extends ApiPath, M extends ApiMethod<P>> =
   }
     ? C[keyof C]
     : never;
+
+type MultipartBody<P extends ApiPath, M extends ApiMethod<P>> =
+  NonNullable<ApiOperation<P, M>['requestBody']> extends {
+    content: { 'multipart/form-data': infer B };
+  }
+    ? B
+    : never;
+
+type FileKeys<B> = {
+  [K in keyof B]-?: NonNullable<B[K]> extends Blob ? K : never;
+}[keyof B];
+
+/** multipart 업로드의 파일 필드 이름(FormData 키). 예: `'image'`. multipart가 아니면 never. */
+export type ApiUploadFileField<
+  P extends ApiPath,
+  M extends ApiMethod<P>,
+> = FileKeys<MultipartBody<P, M>>;
+
+/**
+ * multipart 업로드에서 파일을 뺀 나머지 필드. 없으면 `{}`. multipart가 아니면 never.
+ * 문서 타입 그대로라 숫자 필드는 number다. FormData에는 문자열로 바꿔 넣는다.
+ */
+export type ApiUploadFields<P extends ApiPath, M extends ApiMethod<P>> = [
+  MultipartBody<P, M>,
+] extends [never]
+  ? never
+  : Omit<MultipartBody<P, M>, FileKeys<MultipartBody<P, M>>>;
 
 /** query 파라미터. 없으면 never. */
 export type ApiQuery<P extends ApiPath, M extends ApiMethod<P>> = NonNullable<

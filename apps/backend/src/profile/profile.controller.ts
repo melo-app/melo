@@ -84,7 +84,7 @@ export class ProfileController {
       '요청 날짜 이전 또는 당일에 생성된 스냅샷 중 가장 최근 값을 반환합니다. 그런 스냅샷이 없으면 전체 이력 중 가장 최근 스냅샷을 반환합니다.',
   })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '목표 스냅샷 조회 성공',
     message: 'User goal snapshot returned successfully',
     model: UserGoalSnapshotResponseDto,
@@ -125,7 +125,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '닉네임 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '닉네임 수정 성공',
     message: 'Nickname updated successfully',
     model: ProfileResponseDto,
@@ -172,7 +172,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '성별 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '성별 수정 성공',
     message: 'Gender updated successfully',
     model: ProfileResponseDto,
@@ -213,7 +213,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '출생 연도 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '출생 연도 수정 성공',
     message: 'Birth year updated successfully',
     model: ProfileResponseDto,
@@ -254,7 +254,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '신장 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '신장 수정 성공',
     message: 'Height updated successfully',
     model: ProfileResponseDto,
@@ -295,7 +295,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '현재 체중 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '현재 체중 수정 성공',
     message: 'Weight updated successfully',
     model: ProfileResponseDto,
@@ -336,7 +336,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '활동량 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '활동량 수정 성공',
     message: 'Activity updated successfully',
     model: ProfileResponseDto,
@@ -377,7 +377,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '목표 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '목표 수정 성공',
     message: 'Goal updated successfully',
     model: ProfileResponseDto,
@@ -418,7 +418,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '목표 체중 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '목표 체중 수정 성공',
     message: 'Target weight updated successfully',
     model: ProfileResponseDto,
@@ -460,7 +460,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '목표 칼로리 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '목표 칼로리 수정 성공',
     message: 'Target calories updated successfully',
     model: ProfileResponseDto,
@@ -501,7 +501,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '목표 탄단지 비율 수정' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '목표 탄단지 비율 수정 성공',
     message: 'Target ratio updated successfully',
     model: ProfileResponseDto,
@@ -542,7 +542,7 @@ export class ProfileController {
 
   @ApiOperation({ summary: '구독 코드 입력' })
   @GenericApiResponse({
-    status: 200,
+    status: 201,
     description: '구독 코드 입력 성공',
     message: 'Subscription code updated successfully',
     model: ProfileResponseDto,

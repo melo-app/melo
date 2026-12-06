@@ -349,7 +349,6 @@ export class HomeController {
     description: '식사 사진 업로드 성공',
     message: 'Meal image uploaded successfully',
     type: 'string',
-    isArray: true,
     example: 'urlexample',
   })
   @ErrorApiResponse({
@@ -367,6 +366,7 @@ export class HomeController {
   @ApiConsumes('multipart/form-data')
   @ApiBody({
     description: '이미지 업로드',
+    // 파일과 함께 MealImageUploadRequestDto(date·time) 필드를 받는다(@Body).
     schema: {
       type: 'object',
       properties: {
@@ -375,7 +375,20 @@ export class HomeController {
           format: 'binary',
           description: '이미지 파일',
         },
+        date: {
+          type: 'string',
+          format: 'date',
+          description: '날짜',
+          example: '2026-03-17',
+        },
+        time: {
+          type: 'number',
+          description:
+            '끼니  \n0:아침  \n1: 점심  \n2:저녁  \n3: 간식  \n4:야식',
+          example: 1,
+        },
       },
+      required: ['date', 'time'],
     },
   })
   @UseGuards(AuthGuard())

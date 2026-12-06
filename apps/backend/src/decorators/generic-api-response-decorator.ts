@@ -1,6 +1,7 @@
 import { applyDecorators, Type } from '@nestjs/common';
 import { ApiExtraModels, ApiResponse, getSchemaPath } from '@nestjs/swagger';
 import { ResponseDto } from '../response-dto';
+import { SUCCESS_RESPONSE_REQUIRED } from './success-response-required';
 
 export interface GenericApiResponseOption<TModel extends Type<any>> {
   model: TModel;
@@ -39,6 +40,7 @@ export const GenericApiResponse = (option: GenericApiResponseOption<Type>) => {
                   },
                 },
               },
+              required: SUCCESS_RESPONSE_REQUIRED,
             },
           ],
         },
@@ -67,6 +69,7 @@ export const GenericApiResponse = (option: GenericApiResponseOption<Type>) => {
                   $ref: getSchemaPath(option.model),
                 },
               },
+              required: SUCCESS_RESPONSE_REQUIRED,
             },
           ],
         },

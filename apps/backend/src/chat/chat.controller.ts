@@ -750,7 +750,7 @@ export class ChatController {
       '해당 채팅 기록의 meal_record를 null로 변경합니다. 실제 meal DB 기록은 삭제하지 않습니다.',
   })
   @NullApiResponse({
-    status: 200,
+    status: 201,
     description: '채팅 식사 기록 메타데이터 삭제 성공',
     message: 'Chat meal record deleted successfully',
   })

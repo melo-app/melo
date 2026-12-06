@@ -66,6 +66,7 @@ export class MealResponseDto {
     type: String,
     description: '이미지 파일 url',
     example: 'imageUrl',
+    nullable: true,
   })
   image: string = null;
 

@@ -1946,8 +1946,16 @@ export interface components {
             input_text: string;
             /** @description 해당 채팅에서 식사 기록을 진행한 경우 저장되는 식사 기록 메타데이터 */
             meal_record: components["schemas"]["ChatMealRecordResponseDto"] | null;
-            /** @description 당시 저장된 추천 응답 전체 JSON */
-            response_payload: components["schemas"]["ChatRecommendResponseDto"];
+            /**
+             * @description 당시 저장된 채팅 응답 전체 JSON(자유 형식). 대부분 `chat_category`로 구분된다:
+             *     - recommendation·general·inquiry: 추천·일반·문의 응답(ChatRecommendResponseDto, 메뉴판은 ChatMenuBoardRecommendResponseDto)
+             *     - feedback: 식단·사진 피드백(ChatFoodImageFeedbackResponseDto), 영양성분표(ChatNutritionLabelFeedbackResponseDto, 메뉴 등록 뒤 `registered_menu`가 붙고 `action: nutrition_label_menu_registered`인 기록도 있다)
+             *     - meal_record_parse: 자연어 식사 기록 후보(`meal_record_parse`)
+             *     옛 기록은 `chat_category`가 없을 수 있다.
+             */
+            response_payload: {
+                [key: string]: unknown;
+            };
         };
         ChatHistoryResponseDto: {
             /** @description 최신순 채팅 기록 리스트 */
@@ -2733,7 +2741,7 @@ export interface components {
              * @description 이미지 파일 url
              * @example imageUrl
              */
-            image: string;
+            image: string | null;
             /**
              * @description 실제 식사 시각
              * @example 12:30
@@ -2853,17 +2861,17 @@ export interface components {
              * @description 알코올(g)
              * @example 0
              */
-            alcohol: number;
+            alcohol: number | null;
             /**
              * @description 브랜드
              * @example 맘스터치
              */
-            brand: string;
+            brand: string | null;
             /**
              * @description 카페인(mg)
              * @example 0
              */
-            caffeine: number;
+            caffeine: number | null;
             /**
              * @description 칼로리(kcal)
              * @example 594
@@ -2873,17 +2881,17 @@ export interface components {
              * @description 탄수화물(g)
              * @example 48
              */
-            carbs: number;
+            carbs: number | null;
             /**
              * @description 카테고리
              * @example 버거류
              */
-            category: string;
+            category: string | null;
             /**
              * @description 콜레스테롤(mg)
              * @example 55
              */
-            cholesterol: number;
+            cholesterol: number | null;
             /**
              * @description 데이터 분류
              *     0: 공용
@@ -2895,12 +2903,12 @@ export interface components {
              * @description 식이섬유(g)
              * @example 3
              */
-            dietary_fiber: number;
+            dietary_fiber: number | null;
             /**
              * @description 지방(g)
              * @example 28
              */
-            fat: number;
+            fat: number | null;
             /**
              * @description id
              * @example 1
@@ -2922,42 +2930,42 @@ export interface components {
              * @description 칼륨(mg)
              * @example 320
              */
-            potassium: number;
+            potassium: number | null;
             /**
              * @description 단백질(g)
              * @example 28
              */
-            protein: number;
+            protein: number | null;
             /**
              * @description 포화지방(g)
              * @example 8
              */
-            sat_fat: number;
+            sat_fat: number | null;
             /**
              * @description 나트륨(mg)
              * @example 950
              */
-            sodium: number;
+            sodium: number | null;
             /**
              * @description 당알코올(g)
              * @example 0
              */
-            sugar_alchol: number;
+            sugar_alchol: number | null;
             /**
              * @description 당류(g)
              * @example 7
              */
-            sugars: number;
+            sugars: number | null;
             /**
              * @description 트랜스지방(g)
              * @example 0.5
              */
-            trans_fat: number;
+            trans_fat: number | null;
             /**
              * @description 불포화지방(g)
              * @example 19.5
              */
-            un_sat_fat: number;
+            un_sat_fat: number | null;
             /**
              * @description 중량 단위
              *     0: g
@@ -3081,7 +3089,7 @@ export interface components {
              * @description 브랜드
              * @example 맘스터치
              */
-            brand: string;
+            brand: string | null;
             /**
              * @description 칼로리(g)
              * @example 594
@@ -3091,12 +3099,12 @@ export interface components {
              * @description 탄수화물(g)
              * @example 48
              */
-            carbs: number;
+            carbs: number | null;
             /**
              * @description 카테고리
              * @example 버거류
              */
-            category: string;
+            category: string | null;
             /**
              * @description 데이터 분류
              *     0: 공용
@@ -3108,7 +3116,7 @@ export interface components {
              * @description 지방(g)
              * @example 28
              */
-            fat: number;
+            fat: number | null;
             /**
              * @description id
              * @example 1
@@ -3123,27 +3131,27 @@ export interface components {
              * @description 단백질(g)
              * @example 28
              */
-            protein: number;
+            protein: number | null;
             /**
-             * @description 지방이 0 또는 null인 경우 함께 반환되는 포화지방(g)
+             * @description 지방이 0 또는 null인 경우 채워지는 포화지방(g). 그 밖에는 null(키는 항상 있다)
              * @example 8
              */
-            sat_fat?: number | null;
+            sat_fat: number | null;
             /**
-             * @description 탄수화물이 0 또는 null인 경우 함께 반환되는 당류(g)
+             * @description 탄수화물이 0 또는 null인 경우 채워지는 당류(g). 그 밖에는 null(키는 항상 있다)
              * @example 7
              */
-            sugars?: number | null;
+            sugars: number | null;
             /**
-             * @description 지방이 0 또는 null인 경우 함께 반환되는 트랜스지방(g)
+             * @description 지방이 0 또는 null인 경우 채워지는 트랜스지방(g). 그 밖에는 null(키는 항상 있다)
              * @example 0.5
              */
-            trans_fat?: number | null;
+            trans_fat: number | null;
             /**
-             * @description 지방이 0 또는 null인 경우 함께 반환되는 불포화지방(g)
+             * @description 지방이 0 또는 null인 경우 채워지는 불포화지방(g). 그 밖에는 null(키는 항상 있다)
              * @example 19.5
              */
-            un_sat_fat?: number | null;
+            un_sat_fat: number | null;
             /**
              * @description 중량 단위
              *     0: g
@@ -3568,6 +3576,13 @@ export interface components {
              * @description 기존 refreshToken
              * @example refreshTokenExample
              */
+            refreshToken: string;
+        };
+        RefreshTokenResponseDto: {
+            /** @example accessTokenExample */
+            accessToken: string;
+            member: components["schemas"]["UserResponseDto"] & components["schemas"]["UserResponseDto"];
+            /** @example refreshTokenExample */
             refreshToken: string;
         };
         RegisterMealRequestDto: {
@@ -4572,7 +4587,7 @@ export interface components {
         };
         UserTokenResponseDto: {
             /** @example accessTokenExample */
-            acccessToken: string;
+            accessToken: string;
             /** @example refreshTokenExample */
             refreshToken: string;
             user: components["schemas"]["UserResponseDto"] & components["schemas"]["UserResponseDto"];
@@ -4598,15 +4613,15 @@ export interface components {
         };
         WeightStepsResponseDto: {
             /**
-             * @description 걸음 수
+             * @description 걸음 수(기록이 없으면 null)
              * @example 1600
              */
-            steps: number;
+            steps: number | null;
             /**
-             * @description 체중 값
+             * @description 체중 값(기록이 없으면 null)
              * @example 57.6
              */
-            weight: number;
+            weight: number | null;
         };
         WorkoutCsvImportResponseDto: {
             /**
@@ -4844,11 +4859,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description 서버 응답 확인용 문자열(래퍼 없음) */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "text/html": string;
+                };
             };
         };
     };
@@ -4899,11 +4917,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserResponseDto"];
+                        data: components["schemas"]["UserResponseDto"];
                         /** @example Administer signed up successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -4980,11 +4998,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["SubscriptionCodeResponseDto"];
+                        data: components["schemas"]["SubscriptionCodeResponseDto"];
                         /** @example Subscription code created successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5077,11 +5095,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["SubscriptionCodeResponseDto"][];
+                        data: components["schemas"]["SubscriptionCodeResponseDto"][];
                         /** @example Subscription codes created successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5169,7 +5187,7 @@ export interface operations {
                      * Format: binary
                      * @description 음식 사진 파일
                      */
-                    image: string;
+                    image: Blob;
                 };
             };
         };
@@ -5181,11 +5199,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatFoodImageFeedbackResponseDto"];
+                        data: components["schemas"]["ChatFoodImageFeedbackResponseDto"];
                         /** @example Food image feedback generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5258,11 +5276,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatHistoryResponseDto"];
+                        data: components["schemas"]["ChatHistoryResponseDto"];
                         /** @example Chat history returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 200 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5300,11 +5318,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatRecommendResponseDto"];
+                        data: components["schemas"]["ChatRecommendResponseDto"];
                         /** @example Management pattern analysis generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5378,11 +5396,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatRecommendResponseDto"];
+                        data: components["schemas"]["ChatRecommendResponseDto"];
                         /** @example Meal feedback generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5472,12 +5490,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Chat meal record saved successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5548,18 +5569,21 @@ export interface operations {
         };
         responses: {
             /** @description 채팅 식사 기록 메타데이터 삭제 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Chat meal record deleted successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -5636,11 +5660,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatMealRecordParseResponseDto"];
+                        data: components["schemas"]["ChatMealRecordParseResponseDto"];
                         /** @example Chat meal record candidates parsed successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5712,7 +5736,7 @@ export interface operations {
                      * Format: binary
                      * @description 메뉴판 사진 파일
                      */
-                    image: string;
+                    image: Blob;
                 };
             };
         };
@@ -5724,11 +5748,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatMenuBoardRecommendResponseDto"];
+                        data: components["schemas"]["ChatMenuBoardRecommendResponseDto"];
                         /** @example Menu board recommendations generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5805,11 +5829,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatUserMenuSearchResponseDto"];
+                        data: components["schemas"]["ChatUserMenuSearchResponseDto"];
                         /** @example Chat user menu search completed successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5865,7 +5889,7 @@ export interface operations {
                      * Format: binary
                      * @description 영양성분표 사진 파일
                      */
-                    image: string;
+                    image: Blob;
                 };
             };
         };
@@ -5877,11 +5901,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatNutritionLabelFeedbackResponseDto"];
+                        data: components["schemas"]["ChatNutritionLabelFeedbackResponseDto"];
                         /** @example Nutrition label feedback generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -5958,11 +5982,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatNutritionLabelMenuRegisterResponseDto"];
+                        data: components["schemas"]["ChatNutritionLabelMenuRegisterResponseDto"];
                         /** @example Nutrition label menu registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6019,11 +6043,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatRecommendResponseDto"];
+                        data: components["schemas"]["ChatRecommendResponseDto"];
                         /** @example Personalized management feedback generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6081,11 +6105,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ChatRecommendResponseDto"];
+                        data: components["schemas"]["ChatRecommendResponseDto"];
                         /** @example Menu recommendations generated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6158,12 +6182,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Account deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6205,11 +6232,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserTokenResponseDto"];
+                        data: components["schemas"]["RefreshTokenResponseDto"];
                         /** @example Token refreshed successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6270,12 +6297,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Signed out successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6325,11 +6355,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description 헬스 체크(래퍼 없음). 배포 스크립트·모니터링이 부른다 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": {
+                        /** @example true */
+                        ok: boolean;
+                    };
+                };
             };
         };
     };
@@ -6353,12 +6389,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Brand request registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6435,12 +6474,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Meal deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6517,12 +6559,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Menu deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6599,12 +6644,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Workout record deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6681,11 +6729,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["FolderIdResponseDto"];
+                        data: components["schemas"]["FolderIdResponseDto"];
                         /** @example Folder saved successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6762,12 +6810,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Folder deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6844,11 +6895,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["FolderDetailResponseDto"];
+                        data: components["schemas"]["FolderDetailResponseDto"];
                         /** @example Folder detail returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6925,11 +6976,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["FolderListResponseDto"];
+                        data: components["schemas"]["FolderListResponseDto"];
                         /** @example Folder list returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -6986,11 +7037,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuListResponseDto"];
+                        data: components["schemas"]["MenuListResponseDto"];
                         /** @example Frequently recorded menus returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7032,11 +7083,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MealRecordResponseDto"];
+                        data: components["schemas"]["MealRecordResponseDto"];
                         /** @example Meal record returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7097,11 +7148,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MealRecordedDatesResponseDto"];
+                        data: components["schemas"]["MealRecordedDatesResponseDto"];
                         /** @example Meal recorded dates returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7162,11 +7213,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WorkoutRecordResponseDto"];
+                        data: components["schemas"]["WorkoutRecordResponseDto"];
                         /** @example Workout record returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7222,7 +7273,7 @@ export interface operations {
                      * Format: binary
                      * @description 메뉴 CSV 파일
                      */
-                    csv: string;
+                    csv: Blob;
                 };
             };
         };
@@ -7234,11 +7285,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuCsvImportResponseDto"];
+                        data: components["schemas"]["MenuCsvImportResponseDto"];
                         /** @example Menus imported successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7310,7 +7361,7 @@ export interface operations {
                      * Format: binary
                      * @description 운동 CSV 파일
                      */
-                    csv: string;
+                    csv: Blob;
                 };
             };
         };
@@ -7322,11 +7373,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WorkoutCsvImportResponseDto"];
+                        data: components["schemas"]["WorkoutCsvImportResponseDto"];
                         /** @example Workouts imported successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7403,11 +7454,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuResponseDto"];
+                        data: components["schemas"]["MenuResponseDto"];
                         /** @example Menu detail returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7452,12 +7503,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Menu modified successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7534,11 +7588,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MonthlyCalendarResponseDto"][];
+                        data: components["schemas"]["MonthlyCalendarResponseDto"][];
                         /** @example Monthly calendar records returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7580,11 +7634,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RecentAnalysisResponseDto"][];
+                        data: components["schemas"]["RecentAnalysisResponseDto"][];
                         /** @example Recent analysis records returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7622,11 +7676,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RecentMenuResponseDto"][];
+                        data: components["schemas"]["RecentMenuResponseDto"][];
                         /** @example Recent menus returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7647,7 +7701,7 @@ export interface operations {
                      * Format: binary
                      * @description 음식 사진 파일
                      */
-                    image: string;
+                    image: Blob;
                 };
             };
         };
@@ -7659,11 +7713,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["FoodImageRecognitionResponseDto"];
+                        data: components["schemas"]["FoodImageRecognitionResponseDto"];
                         /** @example Food image recognized successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7735,7 +7789,7 @@ export interface operations {
                      * Format: binary
                      * @description 영양성분표 이미지 파일
                      */
-                    image: string;
+                    image: Blob;
                 };
             };
         };
@@ -7747,11 +7801,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["NutritionLabelRecognitionResponseDto"];
+                        data: components["schemas"]["NutritionLabelRecognitionResponseDto"];
                         /** @example Nutrition label recognized successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7828,12 +7882,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Meal registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7894,11 +7951,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuIdResponseDto"];
+                        data: components["schemas"]["MenuIdResponseDto"];
                         /** @example Menu registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -7959,12 +8016,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Steps registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8025,12 +8085,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Weight registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8091,11 +8154,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WorkoutIdResponseDto"];
+                        data: components["schemas"]["WorkoutIdResponseDto"];
                         /** @example Workout record registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8172,11 +8235,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuListResponseDto"];
+                        data: components["schemas"]["MenuListResponseDto"];
                         /** @example Registered menus returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8234,11 +8297,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["SearchResponseDto"];
+                        data: components["schemas"]["SearchResponseDto"];
                         /** @example Menu searched successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8299,11 +8362,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["SearchBrandResponseDto"];
+                        data: components["schemas"]["SearchBrandResponseDto"];
                         /** @example Brand searched successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8364,11 +8427,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuSimpleResponseDto"][];
+                        data: components["schemas"]["MenuSimpleResponseDto"][];
                         /** @example Menus in the brand searched successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8429,11 +8492,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WorkoutSearchResponseDto"];
+                        data: components["schemas"]["WorkoutSearchResponseDto"];
                         /** @example Workout searched successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8494,11 +8557,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuSetIdResponseDto"];
+                        data: components["schemas"]["MenuSetIdResponseDto"];
                         /** @example Menu set saved successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8575,12 +8638,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Menu set deleted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8657,11 +8723,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuSetDetailResponseDto"];
+                        data: components["schemas"]["MenuSetDetailResponseDto"];
                         /** @example Menu set detail returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8738,11 +8804,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenuSetListResponseDto"];
+                        data: components["schemas"]["MenuSetListResponseDto"];
                         /** @example Menu set list returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8795,10 +8861,26 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /**
+                     * Format: date
+                     * @description 날짜
+                     * @example 2026-03-17
+                     */
+                    date: string;
+                    /**
                      * Format: binary
                      * @description 이미지 파일
                      */
-                    image?: string;
+                    image?: Blob;
+                    /**
+                     * @description 끼니
+                     *     0:아침
+                     *     1: 점심
+                     *     2:저녁
+                     *     3: 간식
+                     *     4:야식
+                     * @example 1
+                     */
+                    time: number;
                 };
             };
         };
@@ -8810,11 +8892,12 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: string[];
+                        /** @example urlexample */
+                        data: string;
                         /** @example Meal image uploaded successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8875,11 +8958,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WaterIntakeResponseDto"];
+                        data: components["schemas"]["WaterIntakeResponseDto"];
                         /** @example Water intake returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8937,12 +9020,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Water cup size updated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -8984,12 +9070,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Water intake registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9031,11 +9120,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WeightStepsResponseDto"];
+                        data: components["schemas"]["WeightStepsResponseDto"];
                         /** @example Weight and steps returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9096,11 +9185,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["WorkoutDetailResponseDto"];
+                        data: components["schemas"]["WorkoutDetailResponseDto"];
                         /** @example Workout detail returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9161,11 +9250,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["MenstrualRecordsResponseDto"];
+                        data: components["schemas"]["MenstrualRecordsResponseDto"];
                         /** @example Menstrual records returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9191,12 +9280,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Menstrual records saved successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9218,11 +9310,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Profile returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 200 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9274,17 +9366,17 @@ export interface operations {
         };
         responses: {
             /** @description 목표 스냅샷 조회 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserGoalSnapshotResponseDto"];
+                        data: components["schemas"]["UserGoalSnapshotResponseDto"];
                         /** @example User goal snapshot returned successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9361,12 +9453,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        /** @example null */
-                        data?: unknown;
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
                         /** @example Inquiry submitted successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -9421,17 +9516,17 @@ export interface operations {
         };
         responses: {
             /** @description 구독 코드 입력 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Subscription code updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9518,17 +9613,17 @@ export interface operations {
         };
         responses: {
             /** @description 활동량 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Activity updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9599,17 +9694,17 @@ export interface operations {
         };
         responses: {
             /** @description 출생 연도 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Birth year updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9680,17 +9775,17 @@ export interface operations {
         };
         responses: {
             /** @description 성별 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Gender updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9761,17 +9856,17 @@ export interface operations {
         };
         responses: {
             /** @description 목표 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Goal updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9842,17 +9937,17 @@ export interface operations {
         };
         responses: {
             /** @description 신장 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Height updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -9923,17 +10018,17 @@ export interface operations {
         };
         responses: {
             /** @description 닉네임 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Nickname updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10020,17 +10115,17 @@ export interface operations {
         };
         responses: {
             /** @description 목표 칼로리 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Target calories updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10101,17 +10196,17 @@ export interface operations {
         };
         responses: {
             /** @description 목표 탄단지 비율 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Target ratio updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10182,17 +10277,17 @@ export interface operations {
         };
         responses: {
             /** @description 목표 체중 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Target weight updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10263,17 +10358,17 @@ export interface operations {
         };
         responses: {
             /** @description 현재 체중 수정 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["ProfileResponseDto"];
+                        data: components["schemas"]["ProfileResponseDto"];
                         /** @example Weight updated successfully */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10350,11 +10445,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RestaurantBrandsResponseDto"];
+                        data: components["schemas"]["RestaurantBrandsResponseDto"];
                         /** @example Registered brands returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10396,11 +10491,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RestaurantDetailResponseDto"];
+                        data: components["schemas"]["RestaurantDetailResponseDto"];
                         /** @example Restaurant recommendations returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10442,11 +10537,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RestaurantPlaceResponseDto"];
+                        data: components["schemas"]["RestaurantPlaceResponseDto"];
                         /** @example Place returned successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10504,11 +10599,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["RestaurantSearchResponseDto"];
+                        data: components["schemas"]["RestaurantSearchResponseDto"];
                         /** @example Restaurants searched successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10539,8 +10634,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description 애플 로그인 페이지로 redirect */
+            302: {
                 headers: {
+                    /** @description 이동할 로그인 페이지 URL */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -10563,11 +10661,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserTokenResponseDto"];
+                        data: components["schemas"]["UserTokenResponseDto"];
                         /** @example Signed in successfully with Apple Account */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10610,11 +10708,11 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
                         /** @example true */
-                        data?: boolean;
+                        data: boolean;
                         /** @example Subscription code authorized successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10688,11 +10786,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["DefaltRatioResponseDto"];
+                        data: components["schemas"]["DefaltRatioResponseDto"];
                         /** @example defalt ratio calculated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10738,11 +10836,11 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
                         /** @example 1487 */
-                        data?: number;
+                        data: number;
                         /** @example defalt target calories calculated successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10784,11 +10882,11 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
                         /** @example true */
-                        data?: boolean;
+                        data: boolean;
                         /** @example User info registration verified successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10835,8 +10933,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description 카카오 로그인 페이지로 redirect */
+            302: {
                 headers: {
+                    /** @description 이동할 로그인 페이지 URL */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -10861,11 +10962,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserTokenResponseDto"];
+                        data: components["schemas"]["UserTokenResponseDto"];
                         /** @example Signed in successfully with KaKao Account */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };
@@ -10896,11 +10997,30 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description 웹 전용 redirect_uri로 카카오 로그인 페이지로 redirect */
+            302: {
                 headers: {
+                    /** @description 이동할 로그인 페이지 URL */
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 서버에 KAKAO_CLIENT_ID 또는 KAKAO_WEB_REDIRECT_URI가 설정되지 않음 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example BadRequestException */
+                        error?: string;
+                        /** @example KAKAO_CLIENT_ID is required */
+                        message?: string;
+                        /** @example 400 */
+                        statusCode?: number;
+                    };
+                };
             };
         };
     };
@@ -10916,17 +11036,17 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description 웹 카카오 로그인에 성공 */
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserTokenResponseDto"];
+                        data: components["schemas"]["UserTokenResponseDto"];
                         /** @example Signed in successfully with Kakao Web Account */
-                        message?: string;
-                        /** @example 200 */
-                        statusCode?: number;
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
                     };
                 };
             };
@@ -10952,11 +11072,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResponseDto"] & {
-                        data?: components["schemas"]["UserInfoResponseDto"];
+                        data: components["schemas"]["UserInfoResponseDto"];
                         /** @example User Info registered successfully */
-                        message?: string;
+                        message: string;
                         /** @example 201 */
-                        statusCode?: number;
+                        statusCode: number;
                     };
                 };
             };

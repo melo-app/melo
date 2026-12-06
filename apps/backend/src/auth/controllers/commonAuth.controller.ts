@@ -27,7 +27,7 @@ import { ErrorApiResponse } from '../../decorators/error-api-response-decorator'
 import { CustomUnauthorizedExceptionFilter } from '../custom-unauthorizedException-filter';
 import { UserResponseDto } from '../dto/user-dto/response-dto/user-response-dto';
 import { UserEntity } from '../entity/user/user.entity';
-import { UserTokenResponseDto } from '../dto/token-dto/response-dto/user-token-response-dto';
+import { RefreshTokenResponseDto } from '../dto/token-dto/response-dto/user-token-response-dto';
 
 @ApiTags('공통 인증')
 @UseInterceptors(ResponseTransformInterceptor)
@@ -139,7 +139,7 @@ export class CommonAuthController {
     status: 201,
     description: '토큰 재발급 성공',
     message: 'Token refreshed successfully',
-    model: UserTokenResponseDto,
+    model: RefreshTokenResponseDto,
   })
   @ErrorApiResponse({
     status: 401,
