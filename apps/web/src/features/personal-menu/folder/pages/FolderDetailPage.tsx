@@ -55,7 +55,7 @@ function getSafeFolderQuantity(menu: MenuSimpleResponseDto, quantity: number | u
   return toPositiveNumber(quantity) ?? getFallbackQuantity(menu);
 }
 
-function getSafeFolderInputMode(inputMode: 0 | 1 | undefined): MealServingInputMode {
+function getSafeFolderInputMode(inputMode: number | undefined): MealServingInputMode {
   return inputMode === MENU_INPUT_MODE.UNIT ? "unit" : "weight";
 }
 

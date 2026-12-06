@@ -118,7 +118,7 @@ function buildMenuSignature(
 type DisplayMenuItem = {
   id: number;
   name: string;
-  brand?: string;
+  brand?: string | null;
   calories: number;
   quantity: number;
   unit_quantity?: string;

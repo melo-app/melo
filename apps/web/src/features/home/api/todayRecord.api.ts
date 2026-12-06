@@ -1,12 +1,8 @@
 import { dayMealSummary } from "@/features/home/utils/dayMealSummary";
 import { appApiData } from "@/shared/api/apiClient";
-import type {
-  MealRecordResponseDto,
-  WeightStepsResponseDto,
-} from "@/shared/api/types/api.response.dto";
 
 export async function getTodayMealRecordMenus(date: string) {
-  const response = await appApiData<MealRecordResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/getMealRecord",
     method: "POST",
     body: { date: date },
@@ -16,7 +12,7 @@ export async function getTodayMealRecordMenus(date: string) {
 }
 
 export async function getTodayRecordBodyStats(date: string) {
-  const response = await appApiData<WeightStepsResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/weightSteps",
     method: "POST",
     body: { date: date },

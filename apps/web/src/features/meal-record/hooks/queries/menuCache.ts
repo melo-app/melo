@@ -10,11 +10,18 @@ import type {
   SearchResponseDto,
 } from "@/shared/api/types/api.response.dto";
 
-type MenuDetailOnlyFieldKey = Exclude<keyof MenuResponseDto, keyof MenuSimpleResponseDto>;
+// 간단 응답(MenuSimpleResponseDto)으로 캐시를 만들 때 null로 채우는 상세 전용 필드(MENU_DETAIL_ONLY_FIELD_KEYS)
+type MenuDetailOnlyFieldKey = (typeof MENU_DETAIL_ONLY_FIELD_KEYS)[number];
+
+// 상세 응답에만 있고 간단 응답 캐시에는 없을 수 있는 나머지 필드
+type MenuDetailOptionalFieldKey = Exclude<
+  keyof MenuResponseDto,
+  keyof MenuSimpleResponseDto | MenuDetailOnlyFieldKey
+>;
 
 export type MenuDetailCacheResponseDto = MenuSimpleResponseDto & {
   [K in MenuDetailOnlyFieldKey]: MenuResponseDto[K] | null;
-};
+} & Partial<Pick<MenuResponseDto, MenuDetailOptionalFieldKey>>;
 
 export type SearchMenuIdListResponseDto = Omit<SearchResponseDto, "menu_list"> & {
   menu_ids: MenuSimpleResponseDto["id"][];

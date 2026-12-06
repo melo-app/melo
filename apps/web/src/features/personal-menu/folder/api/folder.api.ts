@@ -1,9 +1,8 @@
 import { appApiData } from "@/shared/api/apiClient";
 import type { UpsertFolderRequestDto } from "@/shared/api/types/api.request.dto";
-import type { FolderDetailResponseDto } from "@/shared/api/types/api.response.dto";
 
 export async function upsertFolder(body: UpsertFolderRequestDto) {
-  const response = await appApiData<number>({
+  const response = await appApiData({
     endpoint: "/home/folder",
     method: "POST",
     body,
@@ -13,7 +12,7 @@ export async function upsertFolder(body: UpsertFolderRequestDto) {
 }
 
 export async function getFolderItems({ folder_id }: { folder_id: number }) {
-  const response = await appApiData<FolderDetailResponseDto>({
+  const response = await appApiData({
     endpoint: "/home/folder/detail",
     method: "POST",
     body: { folder_id },
