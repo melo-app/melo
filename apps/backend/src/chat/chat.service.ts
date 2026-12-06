@@ -8762,8 +8762,10 @@ ${input}
       normalized_request:
         this.asNonEmptyString(intentSource.normalized_request) ??
         fallbackIntent.normalized_request,
+      // 0 아침 ~ 4 야식 정수만 받는다. 1.5 같은 값은 mealTimeShareMap 칸이 없어
+      // 추천 점수가 모두 NaN이 되므로 다른 잘못된 값처럼 대체한다(#51).
       meal_time:
-        typeof intentSource.meal_time === 'number' &&
+        Number.isInteger(intentSource.meal_time) &&
         intentSource.meal_time >= 0 &&
         intentSource.meal_time <= 4
           ? intentSource.meal_time
