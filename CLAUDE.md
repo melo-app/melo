@@ -56,7 +56,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **API 계약을 함부로 바꾸지 않는다.** 경로, 요청 DTO 필드, 응답 키·형태·타입, 상태 코드, 에러 형식, 오타가 있는 기존 경로·키(`/userAuth/defaltRatio`, `'recorded-dates'` 등)까지 그대로 둔다. 계약 스냅샷 테스트(`apps/backend/src/contract/`)를 유지하고, 깨지면 계약 변경부터 의심한다. 생성 타입(`packages/api-types`) + 앱·웹 타입 검사가 두 번째 안전장치다.
 - 백엔드 코드 규칙(타임존 코드, 레거시 추천 파이프라인 보존, 브랜드 수집 규칙 문서, 엔티티 변경 시 마이그레이션 알림)은 `apps/backend/CLAUDE.md`에 있다.
 - 마이그레이션, 대량 import, 벡터 인덱싱, 벤치마크, 외부 API를 부르는 스크립트는 사용자 허락 없이 실행하지 않는다.
-- 운영 DB 조회는 `START TRANSACTION READ ONLY`에서 SELECT만 한다.
+- 운영 DB 조회는 `START TRANSACTION READ ONLY`에서 SELECT만 한다. 예외: 마이그레이션 상태 확인·적용은 `make prod-migrate-*`로만(메인 체크아웃, 사용자 승인 후. `apps/backend/docs/deployment.md` "DB 마이그레이션").
 - 운영 EC2는 메모리가 911MB다. 앱이 떠 있는 상태로 서버에서 `npm ci`·빌드를 돌리면 서버가 멈춘다.
 
 ## 구현 원칙

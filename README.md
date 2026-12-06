@@ -137,7 +137,7 @@ make backend-deploy-test   # 서버 배포 스크립트 테스트(make check에 
 배포와 분리해 메인 체크아웃에서 실행한다(`run`·`revert`는 사용자 승인 후). 운영 서버 `current` 릴리스의 컴파일된 JS로 돌고, `run`·`revert`는 대상 목록을 보여 준 뒤 터미널에서 확인을 받는다. 배포와의 순서, 되돌리기, RDS 스냅샷은 `apps/backend/docs/deployment.md` "DB 마이그레이션".
 
 ```sh
-make prod-migrate-show     # 적용 상태 보기(DB를 바꾸지 않음)
+make prod-migrate-show     # 적용 상태 보기(스키마·데이터를 바꾸지 않음)
 make prod-migrate-run      # 미적용 마이그레이션 적용(적용 예정 개수를 입력해야 진행)
 make prod-migrate-revert   # 마지막 1개 되돌리기(revert를 입력해야 진행)
 make backend-migrate-test  # 위 스크립트 테스트(가짜 typeorm CLI·ssh, make check에 포함)

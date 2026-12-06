@@ -66,6 +66,11 @@ if (flag !== '-d' || ds !== 'dist/config/typeorm.datasource.js') { console.error
 const opts = require(path.resolve(process.cwd(), ds));
 if (opts.database !== 'fake_db') { console.error(`wrong DB_NAME: ${opts.database}`); process.exit(9); }
 if (process.env.FAKE_FAIL === cmd) { console.error(`Error during ${cmd}: fake failure`); process.exit(1); }
+// stdin을 끝까지 읽는다(ssh bash -s로 받은 남은 스크립트를 자식이 먹는 상황 흉내).
+if (process.env.FAKE_EAT_STDIN) fs.readFileSync(0);
+// run 뒤 DB 연결이 끊긴 상황: run이 표시 파일을 만들고, 그 뒤 show는 실패한다.
+if (cmd === 'migration:show' && process.env.FAKE_BROKEN && fs.existsSync(process.env.FAKE_BROKEN)) { console.error('Error: connection lost'); process.exit(1); }
+if (cmd === 'migration:run' && process.env.FAKE_BROKEN) fs.writeFileSync(process.env.FAKE_BROKEN, '');
 const all = fs.readdirSync(opts.migrationsDir).map((f) => f.replace(/\.js$/, '')).sort((a, b) => a.match(/\d+$/)[0] - b.match(/\d+$/)[0]);
 const db = fs.existsSync(process.env.FAKE_DB) ? JSON.parse(fs.readFileSync(process.env.FAKE_DB, 'utf8')) : [];
 const save = () => fs.writeFileSync(process.env.FAKE_DB, JSON.stringify(db));
@@ -167,6 +172,11 @@ FAKE_FAIL=migration:run srv run "$M3" 2; rc=$?
 check 'migration:run이 실패하면 실패' test "$rc" -ne 0
 check '  └ 실행 뒤 상태를 보여 줌' out_has '미적용 2개'
 
+FAKE_BROKEN="$work/broken" srv run "$M3" 2; rc=$?
+check 'run 뒤 show가 실패하면 실패' test "$rc" -ne 0
+check '  └ run 종료 코드를 함께 보고' out_has 'migration:run 종료 코드 0'
+rm -f "$work/broken"
+
 # ---- revert: id가 가장 큰 것을 되돌림 ----
 set_db "[{\"id\":1,\"name\":\"$M1\"},{\"id\":3,\"name\":\"$M2\"},{\"id\":2,\"name\":\"$M3\"}]"
 srv revert "$M3"; rc=$?
@@ -186,6 +196,14 @@ set_db '[]'
 srv show; rc=$?
 check '루트 node_modules의 typeorm CLI도 찾음' test "$rc" -eq 0
 check '  └ 미적용 표시' out_has "[ ] $M1"
+
+# ---- 이름이 정규식에 맞지 않는 마이그레이션(목록·개수 확인에서 빠지므로 거부) ----
+make_release r3 app "$M1" add-bar-1700000000004
+point_current r3
+set_db '[]'
+srv show; rc=$?
+check '이름 형식이 다른 마이그레이션이 있으면 실패' test "$rc" -ne 0
+check '  └ 그 이름을 보여 줌' out_has 'add-bar-1700000000004'
 point_current r1
 
 # ---- 로컬 래퍼(가짜 ssh) ----
@@ -202,9 +220,10 @@ wrap 'y' run; rc=$?
 check '개수 대신 y를 입력하면 run 취소' test "$rc" -ne 0
 check '  └ 적용하지 않음' applied_is "$M1"
 check '  └ 적용 예정 목록을 보여 줌' out_has "  $M3"
-wrap '2' run; rc=$?
-check '개수를 입력하면 run 성공' test "$rc" -eq 0
+FAKE_EAT_STDIN=1 wrap '2' run; rc=$?
+check '개수를 입력하면 run 성공(자식이 stdin을 읽어도 스크립트가 끝까지 돎)' test "$rc" -eq 0
 check '  └ 모두 적용' applied_is "$M1,$M2,$M3"
+check '  └ 완료 메시지' out_has '마이그레이션 적용 완료'
 wrap '' run; rc=$?
 check '적용할 것이 없으면 래퍼 run은 묻지 않고 끝남' test "$rc" -eq 0
 check '  └ 메시지' out_has '적용할 마이그레이션이 없습니다'

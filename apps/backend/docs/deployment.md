@@ -48,7 +48,7 @@
 운영 DB 마이그레이션은 배포와 분리해 메인 체크아웃에서 사람이 실행하고, `run`·`revert`는 매번 사용자 승인을 받습니다. 운영 서버의 `current` 릴리스(지금 서비스 중인 코드)에 들어 있는 컴파일된 JS(`dist/migrations/*.js`, `dist/config/typeorm.datasource.js`)와 운영 의존성 typeorm CLI로 실행하므로, 배포된 코드와 마이그레이션 버전이 항상 같습니다. devDependencies(`ts-node`)나 RDS 외부 접속은 필요 없습니다.
 
 ```sh
-make prod-migrate-show     # 적용 상태 보기. DB를 바꾸지 않음
+make prod-migrate-show     # 적용 상태 보기. 스키마·데이터를 바꾸지 않음(아래 "주의")
 make prod-migrate-run      # 미적용 마이그레이션 적용
 make prod-migrate-revert   # 마지막으로 적용된 1개 되돌리기
 make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 melo-prod(README "운영 DB 마이그레이션")

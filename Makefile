@@ -79,7 +79,7 @@ backend-migrate-test: install ## 운영 마이그레이션 스크립트 테스�
 PROD_SSH_HOST ?= melo-prod
 
 .PHONY: prod-migrate-show prod-migrate-run prod-migrate-revert
-prod-migrate-show: ## 운영 DB 마이그레이션 적용 상태 보기(DB를 바꾸지 않음, PROD_SSH_HOST)
+prod-migrate-show: ## 운영 DB 마이그레이션 적용 상태 보기(스키마·데이터 변경 없음, PROD_SSH_HOST)
 	PROD_SSH_HOST=$(PROD_SSH_HOST) bash $(BACKEND)/deploy/prod-migrate.sh show
 
 prod-migrate-run: ## 운영 DB 미적용 마이그레이션 적용(목록 확인 후 개수 입력, 사용자 승인 후)
