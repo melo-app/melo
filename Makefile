@@ -13,9 +13,10 @@
 HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
 # 로컬 MySQL DB 이름 → melo_dev_<이슈번호> (DB_NAME)
 DEV_DB_PREFIX       := melo
-# 생성물 위치. generate-check가 make generate 후 이 경로에 git 변경이 있으면 실패한다.
-# 폴더 전체가 아니라 생성 파일만 적는다(손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게)
-GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/schema.gen.ts
+# 생성물 위치. generate-check가 make generate 후 이 경로에 git 변경(커밋 안 한 수정·새 파일 포함)이 있으면 실패한다.
+# 그래서 생성물을 커밋한 뒤에 make check를 돌린다. 폴더 전체가 아니라 생성 파일만 적는다
+# (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
+GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
 CHECK_TARGETS       := generate-check api-types-typecheck backend-test backend-build backend-deploy-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop

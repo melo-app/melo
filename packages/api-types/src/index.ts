@@ -3,8 +3,8 @@
 //
 // 사용 예:
 //   import type { ApiData, ApiSuccess, Schema } from '@melo/api-types';
-//   type Profile = ApiData<'/profile', 'get'>;           // ProfileResponseDto
-//   type ProfileRes = ApiSuccess<'/profile', 'get'>;     // { message; statusCode; data: ProfileResponseDto }
+//   type Profile = ApiData<'/profile/getProfile', 'get'>;        // ProfileResponseDto
+//   type ProfileRes = ApiSuccess<'/profile/getProfile', 'get'>;  // { message; statusCode; data: ProfileResponseDto }
 //   type Menu = Schema<'MenuResponseDto'>;
 import type { components, operations, paths } from './schema.gen';
 
@@ -59,14 +59,20 @@ type SuccessBody<P extends ApiPath, M extends ApiMethod<P>> = JsonBody<
 
 /**
  * 성공 응답 data. 생성 타입의 선택 속성(`data?`)에서 undefined를 뺀다.
- * 문서에 성공 응답 스키마가 없는 엔드포인트(리다이렉트, /health 등)는 never.
+ * - 문서에 성공 응답 스키마가 없는 엔드포인트(리다이렉트, /health 등)는 never.
+ * - `NullApiResponse` 데코레이터(data가 항상 null)는 문서에 타입 없이 `{nullable: true}`로 적혀
+ *   생성 타입이 unknown이 된다. 이 경우만 null로 바꾼다.
+ * - 한계: 데코레이터가 nullable을 적지 않은 DTO는 핸들러가 null을 돌려줘도(`data ?? null`) 타입에 null이 없다.
+ *   데코레이터 보강은 #8.
  */
 export type ApiData<P extends ApiPath, M extends ApiMethod<P>> = [
   SuccessBody<P, M>,
 ] extends [never]
   ? never // never extends {...}는 참이라 먼저 걸러야 unknown이 되지 않는다
   : SuccessBody<P, M> extends { data?: infer D }
-    ? Exclude<D, undefined>
+    ? unknown extends D
+      ? null
+      : Exclude<D, undefined>
     : never;
 
 /** 성공 응답 전체 `{ message, statusCode, data }`(세 키 모두 필수). */
@@ -81,8 +87,10 @@ export type ApiSuccess<P extends ApiPath, M extends ApiMethod<P>> = [
     };
 
 /**
- * 요청 본문. 문서의 첫 content 타입(application/json 또는 multipart/form-data) 기준.
+ * 요청 본문. 문서에 적힌 content 타입(application/json 또는 multipart/form-data)별 본문의 union.
  * 본문이 없으면 never.
+ * multipart 파일 필드(`format: binary`)는 openapi-typescript 기본값대로 string으로 나온다.
+ * 업로드 본문(FormData)에는 이 타입을 그대로 쓰지 않는다(파일 타입 변환은 #8에서 정한다).
  */
 export type ApiRequestBody<P extends ApiPath, M extends ApiMethod<P>> =
   NonNullable<ApiOperation<P, M>['requestBody']> extends {

@@ -31,6 +31,8 @@ export type Checks = [
   >,
   // 원시값 data
   Expect<Equal<ApiData<'/userAuth/hasUserInfo', 'post'>, boolean>>,
+  // data가 항상 null인 엔드포인트(NullApiResponse)
+  Expect<Equal<ApiData<'/home/registerMeal', 'post'>, null>>,
   // 래퍼 키는 필수
   Expect<
     Equal<

@@ -63,7 +63,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 ## X를 바꾸면 Y도
 
 - 컨트롤러 경로·DTO·응답 형태를 바꾸면 → 계약 스냅샷이 깨진다(`src/contract`). 의도한 변경일 때만 `npm test -- --runInBand src/contract -u`로 갱신하고 PR 본문에 바뀐 스냅샷과 이유를 적는다. 웹의 손으로 쓴 응답 타입(`apps/web/src/shared/api/types/`)도 같이 본다(웹이 생성 타입으로 바뀌기 전까지, #8).
-- 컨트롤러·DTO·Swagger 데코레이터(`@ApiProperty`, `src/decorators/*-api-response-decorator.ts` 등)를 바꾸면 → 루트에서 `make generate` 후 `packages/api-types`의 생성물(`openapi.json`·`src/schema.gen.ts`)을 같은 PR에 커밋한다. 빠뜨리면 `make generate-check`(CI)가 실패한다. 응답 래퍼·에러 형식이 바뀌면 `packages/api-types/src/index.ts`의 `ApiSuccess`·`ApiError`도 고친다.
+- 컨트롤러·DTO·Swagger 데코레이터(`@ApiProperty`, `src/decorators/*-api-response-decorator.ts` 등)를 바꾸면 → 루트에서 `make generate` 후 `packages/api-types`의 생성물(`openapi.json`·`src/schema.gen.ts`)을 같은 PR에 커밋한다. 빠뜨리면 `make generate-check`(CI)가 실패한다. 커밋하지 않은 생성물도 실패로 세므로 커밋한 뒤 `make check`를 돌린다. 응답 래퍼·에러 형식이 바뀌면 `packages/api-types/src/index.ts`의 `ApiSuccess`·`ApiError`도 고친다.
 - Swagger 문서 설정(제목·인증 방식)은 `src/swagger/swagger-config.ts` 한 곳이다. 서버 `/api`(`main.ts`)와 추출 스크립트(`scripts/generate-openapi.ts`)가 함께 쓴다.
 - `src/main.ts`의 전역 pipe·filter·interceptor를 바꾸면 → `src/contract/response-contract.spec.ts`의 같은 설정도 맞춘다.
 - 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
