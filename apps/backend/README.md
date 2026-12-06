@@ -98,6 +98,15 @@ VECTOR_DB_PASSWORD=vector_password
 VECTOR_DB_NAME=melo_vector
 ```
 
+연결·쿼리 타임아웃(ms, 비우면 기본 5000, `0`이면 타임아웃 없음). 넘기면 벡터 검색이 오류로 끝나고
+채팅 추천·메뉴판 추천·피드백·자연어 식사 기록·음식 사진 인식이 벡터를 끈 경로(문자열 유사도·SQL)로 넘어간다.
+색인 스크립트(`vector:index-menus`)도 같은 값을 쓴다. Gemini 임베딩 API는 별도로 20초 타임아웃이다.
+
+```env
+VECTOR_DB_CONNECT_TIMEOUT_MS=5000
+VECTOR_DB_QUERY_TIMEOUT_MS=5000
+```
+
 Embedding settings:
 
 ```env
