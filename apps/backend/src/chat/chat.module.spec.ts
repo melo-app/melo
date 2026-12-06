@@ -4,6 +4,7 @@ import { ChatModule } from './chat.module';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { GeminiClient } from '../gemini/gemini-client';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FileStorage } from '../storage/file-storage';
@@ -51,5 +52,24 @@ describe('ChatModule', () => {
     expect(uploader).toBeInstanceOf(ChatImageUploader);
     expect(service.chatImageUploader).toBe(uploader);
     expect(uploader.fileStorage).toBe(fileStorage);
+  });
+
+  it('injects ChatUserRecordReader with its record repositories into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const reader = moduleRef.get(ChatUserRecordReader) as any;
+
+    expect(reader).toBeInstanceOf(ChatUserRecordReader);
+    expect(service.chatUserRecordReader).toBe(reader);
+    for (const repository of [
+      'userInfoRepository',
+      'mealRepository',
+      'workoutRecordRepository',
+      'weightStepsRepository',
+      'waterIntakeRepository',
+    ]) {
+      expect(reader[repository]).toBeDefined();
+    }
   });
 });

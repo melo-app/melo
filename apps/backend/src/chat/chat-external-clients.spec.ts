@@ -117,13 +117,15 @@ describe('ChatService restaurant menu rankings', () => {
 
   it('sorts meal record menus so the recommendation cache key stays stable', async () => {
     const service = Object.create(ChatService.prototype) as any;
-    service.getRequiredUserInfo = jest.fn().mockResolvedValue({ goal: 0 });
-    service.getRecentMealRecordContext = jest.fn().mockResolvedValue([
-      {
-        date: '2026-11-01',
-        menus: [{ name: '현미밥' }, { name: '닭가슴살' }],
-      },
-    ]);
+    service.chatUserRecordReader = {
+      getRequiredUserInfo: jest.fn().mockResolvedValue({ goal: 0 }),
+      getRecentMealRecordContext: jest.fn().mockResolvedValue([
+        {
+          date: '2026-11-01',
+          menus: [{ name: '현미밥' }, { name: '닭가슴살' }],
+        },
+      ]),
+    };
     service.chatUserMemoryRepository = {
       findOneBy: jest.fn().mockResolvedValue(null),
     };

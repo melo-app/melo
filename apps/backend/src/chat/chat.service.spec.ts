@@ -1,6 +1,7 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -17,16 +18,18 @@ describe('ChatService conversation memory', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
       {} as never,
       new ChatGeminiCaller(geminiClient),
+      new ChatUserRecordReader(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ),
       new ChatImageUploader(fileStorage),
       {} as never,
       {} as never,
@@ -75,7 +78,9 @@ describe('ChatService conversation memory', () => {
       goal: 0,
       target_ratio: [40, 30, 30],
     };
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue(userInfo);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue(userInfo);
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
     const menstrualContext = jest.spyOn(
       service,
@@ -131,10 +136,12 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue({
-      goal: 0,
-      target_ratio: [40, 30, 30],
-    });
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue({
+        goal: 0,
+        target_ratio: [40, 30, 30],
+      });
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
     jest
       .spyOn(service, 'callGeminiText')
@@ -176,10 +183,12 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue({
-      goal: 2,
-      target_ratio: [40, 30, 30],
-    });
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue({
+        goal: 2,
+        target_ratio: [40, 30, 30],
+      });
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
     jest
       .spyOn(service, 'callGeminiText')
@@ -263,7 +272,9 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue(userInfo);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue(userInfo);
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(chatContext);
     jest
       .spyOn(service, 'getMenstrualManagementContext')
@@ -302,7 +313,10 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    const userInfo = jest.spyOn(service, 'getRequiredUserInfo');
+    const userInfo = jest.spyOn(
+      service.chatUserRecordReader,
+      'getRequiredUserInfo',
+    );
     const chatContext = jest.spyOn(service, 'getRecentChatContext');
     const gemini = jest.spyOn(service, 'callGeminiText');
     const legacyPipeline = jest.spyOn(service, 'recommendWithLegacyPipeline');
@@ -331,7 +345,10 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    const userInfo = jest.spyOn(service, 'getRequiredUserInfo');
+    const userInfo = jest.spyOn(
+      service.chatUserRecordReader,
+      'getRequiredUserInfo',
+    );
     const chatContext = jest.spyOn(service, 'getRecentChatContext');
     const gemini = jest.spyOn(service, 'callGeminiText');
     jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
@@ -396,7 +413,9 @@ describe('ChatService conversation memory', () => {
     const getChatContext = jest
       .spyOn(service, 'getRecentChatContext')
       .mockResolvedValue(chatContext);
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue(userInfo);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue(userInfo);
     jest
       .spyOn(service, 'getMenstrualManagementContext')
       .mockResolvedValue(menstrualContext);
@@ -488,7 +507,9 @@ describe('ChatService conversation memory', () => {
     const getChatContext = jest
       .spyOn(service, 'getRecentChatContext')
       .mockResolvedValue(chatContext);
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue(userInfo);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue(userInfo);
     jest.spyOn(service, 'formatKoreaDate').mockReturnValue('2026-09-29');
     const callGemini = jest
       .spyOn(service, 'callGeminiText')
@@ -580,12 +601,16 @@ describe('ChatService conversation memory', () => {
       target_calories: 1200,
       target_ratio: [50, 20, 30],
     };
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue(userInfo);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue(userInfo);
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(chatContext);
     jest
-      .spyOn(service, 'getMealRecordContextForDate')
+      .spyOn(service.chatUserRecordReader, 'getMealRecordContextForDate')
       .mockResolvedValue(mealRecords);
-    jest.spyOn(service, 'getBurnedCaloriesForDate').mockResolvedValue(100);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getBurnedCaloriesForDate')
+      .mockResolvedValue(100);
     const callGemini = jest
       .spyOn(service, 'callGeminiText')
       .mockResolvedValue('선택 날짜 식사 피드백');
@@ -635,10 +660,16 @@ describe('ChatService conversation memory', () => {
 
   it('does not generate meal feedback when the selected date has no meals', async () => {
     const service = createService() as any;
-    jest.spyOn(service, 'getRequiredUserInfo').mockResolvedValue({});
+    jest
+      .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
+      .mockResolvedValue({});
     jest.spyOn(service, 'getRecentChatContext').mockResolvedValue({});
-    jest.spyOn(service, 'getMealRecordContextForDate').mockResolvedValue([]);
-    jest.spyOn(service, 'getBurnedCaloriesForDate').mockResolvedValue(0);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getMealRecordContextForDate')
+      .mockResolvedValue([]);
+    jest
+      .spyOn(service.chatUserRecordReader, 'getBurnedCaloriesForDate')
+      .mockResolvedValue(0);
 
     await expect(
       service.mealFeedback({ id: 9 }, { date: '2026-09-12' }),
@@ -1110,72 +1141,6 @@ describe('ChatService conversation memory', () => {
 
     expect(service.getKoreanWeekday('2026-08-25')).toBe('화요일');
     expect(service.getKoreanWeekday('2026-08-26')).toBe('수요일');
-  });
-
-  it('calculates recorded nutrition from saved weight regardless of input mode', () => {
-    const service = createService() as any;
-    const menu = {
-      weight: 200,
-      calories: 400,
-      carbs: 50,
-      protein: 20,
-      fat: 10,
-      sugars: 8,
-      dietary_fiber: 6,
-      sodium: 500,
-    };
-
-    expect(service.calculateRecordedMenuNutrition(menu, 100)).toEqual({
-      calories: 200,
-      carbs: 25,
-      protein: 10,
-      fat: 5,
-      sugars: 4,
-      dietary_fiber: 3,
-      sodium: 250,
-    });
-    expect(service.calculateRecordedMenuNutrition(menu, 2)).toEqual({
-      calories: 4,
-      carbs: 0.5,
-      protein: 0.2,
-      fat: 0.1,
-      sugars: 0.1,
-      dietary_fiber: 0.1,
-      sodium: 5,
-    });
-  });
-
-  it('calculates the daily snapshot from stored weight instead of raw quantity', async () => {
-    const service = createService() as any;
-    service.mealRepository = {
-      find: jest.fn().mockResolvedValue([
-        {
-          mealMenus: [
-            {
-              quantity: 150,
-              menu_input_mode: 0,
-              menu: {
-                name: '테스트 메뉴',
-                weight: 100,
-                calories: 80,
-                carbs: 20,
-                protein: 10,
-                fat: 4,
-              },
-            },
-          ],
-        },
-      ]),
-    };
-
-    const snapshot = await service.getDailyMealSnapshot(9, new Date());
-
-    expect(snapshot.nutrition).toEqual({
-      calories: 120,
-      carbs: 30,
-      protein: 15,
-      fat: 6,
-    });
   });
 
   it('generates the food image intro through the pure text chat path', async () => {
@@ -1850,59 +1815,5 @@ describe('ChatService conversation memory', () => {
     expect(lightweightContext.consumption_interpretation).toContain(
       '실제 섭취가 아니다',
     );
-  });
-
-  it('uses today and the previous two calendar days for record context', () => {
-    const service = createService() as any;
-    const referenceDate = new Date(2026, 7, 24, 12, 30, 0);
-
-    const range = service.getRecentRecordDateRange(referenceDate);
-
-    expect(service.formatLocalDate(range.start)).toBe('2026-08-22');
-    expect(service.formatLocalDate(range.end)).toBe('2026-08-24');
-    expect(range.start.getHours()).toBe(0);
-    expect(range.end.getHours()).toBe(23);
-  });
-
-  it('uses today and the previous six calendar days for weight context', () => {
-    const service = createService() as any;
-    const referenceDate = new Date(2026, 7, 24, 12, 30, 0);
-
-    const range = service.getRecentRecordDateRange(referenceDate, 7);
-
-    expect(service.formatLocalDate(range.start)).toBe('2026-08-18');
-    expect(service.formatLocalDate(range.end)).toBe('2026-08-24');
-  });
-
-  it('estimates calories burned from steps using the current weight', () => {
-    const service = createService() as any;
-
-    expect(service.estimateStepBurnedCalories(9099, 64.2)).toBe(292.1);
-    expect(service.estimateStepBurnedCalories(0, 64.2)).toBe(0);
-    expect(service.estimateStepBurnedCalories(9099, 0)).toBe(0);
-  });
-
-  it('loads water intake for the requested chat context period', async () => {
-    const service = createService() as any;
-    const rangeSpy = jest
-      .spyOn(service, 'getRecentRecordDateRange')
-      .mockReturnValue({
-        start: new Date(2026, 8, 16, 0, 0, 0),
-        end: new Date(2026, 8, 22, 23, 59, 59),
-      });
-    service.waterIntakeRepository = {
-      find: jest.fn().mockResolvedValue([
-        { id: 1, date: '2026-09-21', amountMl: 1500 },
-        { id: 2, date: '2026-09-22', amountMl: 1800 },
-      ]),
-    };
-
-    const records = await service.getRecentWaterIntakeContext(51, 7);
-
-    expect(rangeSpy).toHaveBeenCalledWith(expect.any(Date), 7);
-    expect(records).toEqual([
-      { date: '2026-09-21', amount_ml: 1500 },
-      { date: '2026-09-22', amount_ml: 1800 },
-    ]);
   });
 });

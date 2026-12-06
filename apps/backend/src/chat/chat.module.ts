@@ -13,6 +13,7 @@ import { ChatController } from './chat.controller';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
 import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
@@ -54,7 +55,13 @@ dotenv.config();
     FoodImageModule,
   ],
   controllers: [ChatController],
-  providers: [ChatService, ChatGeminiCaller, ChatImageUploader, JwtStrategy],
+  providers: [
+    ChatService,
+    ChatGeminiCaller,
+    ChatUserRecordReader,
+    ChatImageUploader,
+    JwtStrategy,
+  ],
   exports: [ChatService, JwtModule, PassportModule],
 })
 export class ChatModule {}

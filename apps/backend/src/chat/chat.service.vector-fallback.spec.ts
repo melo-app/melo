@@ -1,6 +1,7 @@
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
+import { ChatUserRecordReader } from './chat-user-record-reader';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -85,16 +86,18 @@ describe('ChatService vector search fallback (#39)', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
       {} as never,
       new ChatGeminiCaller(new HttpGeminiClient({} as never)),
+      new ChatUserRecordReader(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      ),
       new ChatImageUploader(new FakeFileStorage()),
       {
         getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
@@ -162,7 +165,7 @@ describe('ChatService vector search fallback (#39)', () => {
 
     const stubMenuBoardFlow = (service: any): jest.SpyInstance<any, any[]> => {
       jest
-        .spyOn(service, 'getRequiredUserInfo')
+        .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
         .mockResolvedValue({ user: { id: 107 } });
       jest
         .spyOn(service, 'getRecentChatContext')
