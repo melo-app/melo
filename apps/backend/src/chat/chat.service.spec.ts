@@ -3,7 +3,9 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
-import { ChatMealRecorder } from './chat-meal-recorder';
+import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { GeminiClient } from '../gemini/gemini-client';
@@ -23,6 +25,16 @@ describe('ChatService conversation memory', () => {
       {} as never,
     );
 
+    const chatConversationMemory = new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      chatGeminiCaller,
+      chatUserRecordReader,
+    );
+    const chatRecommendationCandidateFinder =
+      new ChatRecommendationCandidateFinder({} as never);
+
     return new ChatService(
       {} as never,
       {} as never,
@@ -32,19 +44,14 @@ describe('ChatService conversation memory', () => {
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(fileStorage),
-      new ChatConversationMemory(
-        {} as never,
-        {} as never,
-        {} as never,
-        chatGeminiCaller,
-        chatUserRecordReader,
-      ),
-      new ChatMealRecorder(
-        {} as never,
-        {} as never,
-        {} as never,
+      chatConversationMemory,
+      chatRecommendationCandidateFinder,
+      new ChatGenericMenuMatcher(
         {} as never,
         chatGeminiCaller,
+        chatConversationMemory,
+        chatRecommendationCandidateFinder,
+        {} as never,
       ),
       {} as never,
       {} as never,
@@ -1239,176 +1246,9 @@ describe('ChatService conversation memory', () => {
     );
   });
 
-  it('forces the best broad vector candidate for text meal records when rematching rejects every candidate', async () => {
-    const service = createService() as any;
-    const defaultScopedMenu = {
-      id: 1,
-      name: '(식약처_음식) 국물떡볶이',
-      brand: null,
-    };
-    const broadScopedMenu = {
-      id: 2,
-      name: '(식약처_가공) 떡볶이분말(냉동)',
-      brand: '햇잎푸드',
-    };
-    service.menuVectorService = {
-      searchMenusByText: jest.fn(
-        (_query: string, options: { namePrefix: string | null }) =>
-          Promise.resolve([
-            {
-              menuId: options.namePrefix
-                ? defaultScopedMenu.id
-                : broadScopedMenu.id,
-            },
-          ]),
-      ),
-    };
-    jest.spyOn(service, 'isVectorSearchEnabled').mockReturnValue(true);
-    jest
-      .spyOn(service, 'getSupportedGenericCandidateBrandKeys')
-      .mockResolvedValue(new Set());
-    jest
-      .spyOn(service, 'findGenericCandidateMenuByKeywordFallback')
-      .mockResolvedValue(null);
-    jest
-      .spyOn(service, 'getMenusByIds')
-      .mockImplementation(async (_userId: number, menuIds: number[]) =>
-        menuIds.map((menuId) =>
-          menuId === broadScopedMenu.id ? broadScopedMenu : defaultScopedMenu,
-        ),
-      );
-    jest
-      .spyOn(service, 'rematchGenericCandidateMenuWithGemini')
-      .mockResolvedValue({ completed: true, menu: null });
-
-    const result = await service.matchGenericMenuCandidatesToFeedbackMenus(
-      107,
-      [
-        {
-          name: '엽땡분말',
-          originalName: null,
-          brand: '엽기떡볶이',
-          category: '소스',
-        },
-      ],
-      {
-        normalized_request: '엽땡분말을 먹었어',
-        meal_time: null,
-        desired_brand: null,
-        desired_category: null,
-        nutrition_focus: [],
-        amount_preference: null,
-        keywords: ['엽땡분말'],
-        include: service.emptyIntentConditionGroup(),
-        exclude: service.emptyIntentConditionGroup(),
-        nutrition_constraints: service.emptyNutritionConstraints(),
-      },
-      undefined,
-      { forceBestVectorMatch: true },
-    );
-
-    expect(result).toEqual([
-      {
-        inputMenuName: '엽땡분말',
-        menu: broadScopedMenu,
-      },
-    ]);
-  });
-
-  it('returns and stores menu names aligned with parsed meal menu ids', async () => {
-    const service = createService() as any;
-    jest
-      .spyOn(service.chatGeminiCaller, 'createChatTimingLogger')
-      .mockReturnValue({
-        mark: jest.fn(),
-        end: jest.fn(),
-      });
-    jest
-      .spyOn(service.chatMealRecorder, 'generateMealRecordParsePlanWithGemini')
-      .mockResolvedValue({
-        items: [
-          {
-            name: '계란',
-            brand: null,
-            category: null,
-            quantityG: 50,
-          },
-          {
-            name: '현미밥',
-            brand: null,
-            category: null,
-            quantityG: 180,
-          },
-        ],
-        time: 1,
-        date: '2026-09-29',
-      });
-    const menuSetLookup = jest
-      .spyOn(
-        service.chatMealRecorder,
-        'findMealRecordMenuSetIdsMentionedInText',
-      )
-      .mockResolvedValue([12]);
-    jest
-      .spyOn(
-        service.chatMealRecorder,
-        'findMealRecordMenusMentionedExactlyInText',
-      )
-      .mockResolvedValue([]);
-    jest
-      .spyOn(service, 'matchGenericMenuCandidatesToFeedbackMenus')
-      .mockResolvedValue([
-        {
-          inputMenuName: '계란',
-          menu: { id: 10, name: '(식약처_음식) 삶은 달걀' },
-        },
-        {
-          inputMenuName: '현미밥',
-          menu: { id: 20, name: '(식약처_음식) 현미밥' },
-        },
-      ]);
-    service.chatHistoryRepository = {
-      create: jest.fn((value) => value),
-    };
-    const saveHistory = jest
-      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
-      .mockResolvedValue({ id: 321 });
-
-    const response = await service.parseMealRecordFromChatText(
-      { id: 107 },
-      { text: '점심으로 계란 1개와 현미밥 180g' },
-    );
-
-    expect(response).toEqual({
-      chat_id: 321,
-      menu_ids: [10, 20],
-      menu_names: ['삶은 달걀', '현미밥'],
-      menu_quantities: [50, 180],
-      time: 1,
-      date: '2026-09-29',
-    });
-    expect(response).not.toHaveProperty('menu_set_ids');
-    expect(menuSetLookup).not.toHaveBeenCalled();
-    expect(saveHistory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        response_payload: expect.objectContaining({
-          meal_record_parse: expect.objectContaining({
-            menu_ids: [10, 20],
-            menu_names: ['삶은 달걀', '현미밥'],
-            menu_quantities: [50, 180],
-          }),
-        }),
-      }),
-    );
-    const savedHistory = saveHistory.mock.calls[0][0] as any;
-    expect(savedHistory.response_payload.meal_record_parse).not.toHaveProperty(
-      'menu_set_ids',
-    );
-  });
-
   it('normalizes egg and fried-egg aliases in SQL menu-name matching', () => {
-    const service = createService() as any;
-    const expression = service.buildNormalizedMenuNameSqlExpression('menu');
+    // ChatService 한 줄 위임은 호출부(묶음 11)가 ChatGenericMenuMatcher로 옮겨 가며 지웠다(#59). util을 바로 부른다.
+    const expression = buildNormalizedMenuNameSqlExpression('menu');
 
     expect(expression).toContain("'계란', '달걀'");
     expect(expression).toContain("'후라이', '프라이'");

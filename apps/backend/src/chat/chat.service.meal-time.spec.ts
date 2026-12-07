@@ -43,6 +43,7 @@ const createService = (geminiIntent: Record<string, unknown>): any => {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   ) as any;
   // 서버 시각에 따라 결과가 달라지지 않게 고정한다(타임존 코드는 건드리지 않는다).
   jest

@@ -1,6 +1,6 @@
-// 자연어 식사 기록(분리 지도 #23의 13, ChatMealRecorder)과 일반 메뉴 후보 매칭(11, 아직 ChatService)이 함께 쓰는
+// 자연어 식사 기록(분리 지도 #23의 13, ChatMealRecorder)과 일반 메뉴 후보 매칭(11, ChatGenericMenuMatcher)이 함께 쓰는
 // 메뉴명 정규화·SQL 식 함수. #50 결정으로 본문을 바꾸지 않고(들여쓰기만 다름) ChatService에서 옮겼다.
-// ChatService에는 묶음 11의 기존 this.X 호출부를 위한 한 줄 위임이 남아 있다.
+// 묶음 11이 provider가 된 #59에서 ChatService의 한 줄 위임을 지웠고, 두 provider가 바로 import한다.
 
 // 메뉴명 컬럼을 normalizeMenuMatchText와 비슷하게 정규화하는 MySQL 식(공용 메뉴 출처 접두어·계란/달걀·후라이/프라이·공백 제거).
 export const buildNormalizedMenuNameSqlExpression = (alias: string): string => {
