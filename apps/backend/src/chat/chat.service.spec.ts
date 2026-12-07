@@ -3,6 +3,7 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatMealRecorder } from './chat-meal-recorder';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { GeminiClient } from '../gemini/gemini-client';
@@ -25,8 +26,6 @@ describe('ChatService conversation memory', () => {
     return new ChatService(
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
@@ -39,6 +38,13 @@ describe('ChatService conversation memory', () => {
         {} as never,
         chatGeminiCaller,
         chatUserRecordReader,
+      ),
+      new ChatMealRecorder(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
       ),
       {} as never,
       {} as never,
@@ -1309,58 +1315,6 @@ describe('ChatService conversation memory', () => {
     ]);
   });
 
-  it('retries meal-record parsing when a meal-mode food list is initially returned empty', async () => {
-    const service = createService() as any;
-    const callGeminiJson = jest
-      .spyOn(service.chatGeminiCaller, 'callGeminiJson')
-      .mockResolvedValueOnce({ items: [], time: null, date: null })
-      .mockResolvedValueOnce({
-        items: [
-          {
-            name: '소고기 샤브샤브',
-            brand: null,
-            category: '한식',
-            quantity_g: 300,
-          },
-          {
-            name: '아몬드크림치즈스틱',
-            brand: null,
-            category: '간식',
-            quantity_g: 100,
-          },
-        ],
-        time: null,
-        date: null,
-      });
-
-    const result = await service.generateMealRecordParsePlanWithGemini(
-      '저녁으로 소고기 샤브샤브, 간식으로 아몬드크림치즈스틱 2개',
-    );
-
-    expect(callGeminiJson).toHaveBeenCalledTimes(2);
-    expect(callGeminiJson.mock.calls[0][0]).toContain(
-      '식사 기록 모드를 켠 상태에서 보낸 입력',
-    );
-    expect(callGeminiJson.mock.calls[1][0]).toContain(
-      '과거형 "먹었어"가 없다는 이유만으로 items를 비우지 마',
-    );
-    expect(result.items).toEqual([
-      {
-        name: '소고기 샤브샤브',
-        brand: null,
-        category: '한식',
-        quantityG: 300,
-      },
-      {
-        name: '아몬드크림치즈스틱',
-        brand: null,
-        category: '간식',
-        quantityG: 100,
-      },
-    ]);
-    expect(result.time).toBeNull();
-  });
-
   it('returns and stores menu names aligned with parsed meal menu ids', async () => {
     const service = createService() as any;
     jest
@@ -1370,7 +1324,7 @@ describe('ChatService conversation memory', () => {
         end: jest.fn(),
       });
     jest
-      .spyOn(service, 'generateMealRecordParsePlanWithGemini')
+      .spyOn(service.chatMealRecorder, 'generateMealRecordParsePlanWithGemini')
       .mockResolvedValue({
         items: [
           {
@@ -1390,10 +1344,16 @@ describe('ChatService conversation memory', () => {
         date: '2026-09-29',
       });
     const menuSetLookup = jest
-      .spyOn(service, 'findMealRecordMenuSetIdsMentionedInText')
+      .spyOn(
+        service.chatMealRecorder,
+        'findMealRecordMenuSetIdsMentionedInText',
+      )
       .mockResolvedValue([12]);
     jest
-      .spyOn(service, 'findMealRecordMenusMentionedExactlyInText')
+      .spyOn(
+        service.chatMealRecorder,
+        'findMealRecordMenusMentionedExactlyInText',
+      )
       .mockResolvedValue([]);
     jest
       .spyOn(service, 'matchGenericMenuCandidatesToFeedbackMenus')
@@ -1445,87 +1405,6 @@ describe('ChatService conversation memory', () => {
       'menu_set_ids',
     );
   });
-
-  it('normalizes a standalone egg meal record to boiled egg', () => {
-    const service = createService() as any;
-
-    expect(
-      service.normalizeMealRecordParsedItem({
-        name: '계란',
-        quantity_g: 50,
-      }),
-    ).toEqual({
-      name: '삶은 달걀',
-      brand: null,
-      category: null,
-      quantityG: 50,
-    });
-    expect(
-      service.normalizeMealRecordParsedItem({
-        name: '계란빵',
-        quantity_g: 80,
-      }).name,
-    ).toBe('계란빵');
-    expect(
-      service.normalizeMealRecordParsedItem({
-        name: '계란 후라이',
-        quantity_g: 60,
-      }).name,
-    ).toBe('계란 후라이');
-  });
-
-  it.each(['옥수수', '찐옥수수', '삶은 옥수수'])(
-    'normalizes a generic corn meal record (%s) to steamed corn',
-    (name) => {
-      const service = createService() as any;
-
-      expect(
-        service.normalizeMealRecordParsedItem({
-          name,
-          quantity_g: 100,
-        }).name,
-      ).toBe('찐옥수수');
-    },
-  );
-
-  it('does not normalize a specific corn dish to steamed corn', () => {
-    const service = createService() as any;
-
-    expect(
-      service.normalizeMealRecordParsedItem({
-        name: '옥수수찹쌀 도넛',
-        quantity_g: 100,
-      }).name,
-    ).toBe('옥수수찹쌀 도넛');
-  });
-
-  it.each(['소금', '정제염', '식염', '소금장', '소금 양념장'])(
-    'normalizes generic salt meal record (%s) to refined salt',
-    (name) => {
-      const service = createService() as any;
-
-      expect(
-        service.normalizeMealRecordParsedItem({
-          name,
-          quantity_g: 1,
-        }).name,
-      ).toBe('정제염');
-    },
-  );
-
-  it.each(['맛소금', '죽염', '트러플소금'])(
-    'does not normalize a specific salt (%s) to refined salt',
-    (name) => {
-      const service = createService() as any;
-
-      expect(
-        service.normalizeMealRecordParsedItem({
-          name,
-          quantity_g: 1,
-        }).name,
-      ).toBe(name);
-    },
-  );
 
   it('normalizes egg and fried-egg aliases in SQL menu-name matching', () => {
     const service = createService() as any;
@@ -1672,94 +1551,5 @@ describe('ChatService conversation memory', () => {
       caffeine: 20,
       weight: 200,
     });
-  });
-
-  it('allows meal record metadata for image chat history', async () => {
-    const service = createService() as any;
-    const imageHistory = {
-      id: 21,
-      response_payload: { image_url: 'https://example.com/meal.jpg' },
-      meal_record: null,
-    };
-    service.chatHistoryRepository = {
-      findOne: jest.fn().mockResolvedValue(imageHistory),
-      save: jest.fn(async (value) => value),
-    };
-
-    await service.recordMealFromChat(
-      { id: 9 },
-      {
-        chat_id: 21,
-        time: 2,
-        menu_ids: [3],
-        menu_quantities: [1],
-        menu_input_modes: [0],
-      },
-    );
-
-    expect(imageHistory.meal_record).toEqual({
-      time: 2,
-      menu_ids: [3],
-      menu_quantities: [1],
-      menu_input_modes: [0],
-    });
-  });
-
-  it('allows meal record metadata for parsed text meal record chat', async () => {
-    const service = createService() as any;
-    const textMealRecordHistory = {
-      id: 22,
-      response_payload: { chat_category: 'meal_record_parse' },
-      meal_record: null,
-    };
-    service.chatHistoryRepository = {
-      findOne: jest.fn().mockResolvedValue(textMealRecordHistory),
-      save: jest.fn(async (value) => value),
-    };
-
-    await service.recordMealFromChat(
-      { id: 9 },
-      {
-        chat_id: 22,
-        time: 1,
-        menu_ids: [3],
-        menu_quantities: [120],
-        menu_input_modes: [1],
-      },
-    );
-
-    expect(textMealRecordHistory.meal_record).toEqual({
-      time: 1,
-      menu_ids: [3],
-      menu_quantities: [120],
-      menu_input_modes: [1],
-    });
-  });
-
-  it('rejects meal record metadata for ordinary text chat history', async () => {
-    const service = createService() as any;
-    service.chatHistoryRepository = {
-      findOne: jest.fn().mockResolvedValue({
-        id: 22,
-        response_payload: { chat_category: 'general' },
-        meal_record: null,
-      }),
-      save: jest.fn(),
-    };
-
-    await expect(
-      service.recordMealFromChat(
-        { id: 9 },
-        {
-          chat_id: 22,
-          time: 2,
-          menu_ids: [3],
-          menu_quantities: [1],
-          menu_input_modes: [0],
-        },
-      ),
-    ).rejects.toThrow(
-      'meal record mode is available only for image or meal record chat',
-    );
   });
 });

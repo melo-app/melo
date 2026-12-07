@@ -38,6 +38,7 @@ import { ProfileService } from '../profile/profile.service';
 import { ProfileResponseDto } from '../profile/dto/response-dto/profile-response-dto';
 import { ChatController } from '../chat/chat.controller';
 import { ChatService } from '../chat/chat.service';
+import { ChatMealRecorder } from '../chat/chat-meal-recorder';
 import { ChatHistoryEntity } from '../chat/entity/chat-history.entity';
 import { ChatHistoryResponseDto } from '../chat/dto/response-dto/chat-history-response-dto';
 import { ChatHistoryItemResponseDto } from '../chat/dto/response-dto/chat-history-item-response-dto';
@@ -223,6 +224,8 @@ describe('API response contract', () => {
         { provide: HomeService, useValue: homeService },
         { provide: ProfileService, useValue: profileService },
         { provide: ChatService, useValue: chatService },
+        // ChatController가 주입받는 식사 기록 provider(#50). 이 spec은 식사 기록 라우트를 부르지 않는다.
+        { provide: ChatMealRecorder, useValue: {} },
         { provide: MenstrualService, useValue: menstrualService },
         { provide: RestaurantService, useValue: restaurantService },
       ],

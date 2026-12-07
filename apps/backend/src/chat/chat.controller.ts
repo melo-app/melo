@@ -27,6 +27,7 @@ import { ErrorApiResponse } from '../decorators/error-api-response-decorator';
 import { NullApiResponse } from '../decorators/null-api-response-decorator';
 import { UserEntity } from '../auth/entity/user/user.entity';
 import { ChatService } from './chat.service';
+import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatRecommendRequestDto } from './dto/request-dto/chat-recommend-request-dto';
 import { ChatMealRecordRequestDto } from './dto/request-dto/chat-meal-record-request-dto';
 import { ChatMealRecordParseRequestDto } from './dto/request-dto/chat-meal-record-parse-request-dto';
@@ -49,7 +50,11 @@ import { isRequestCancellationError } from '../utils/request-abort.util';
 @ApiExtraModels(ResponseDto)
 @Controller('/chat')
 export class ChatController {
-  constructor(private readonly chatService: ChatService) {}
+  // 자연어 식사 기록·사용자 메뉴 검색 진입점은 ChatService에서 떼어 낸 ChatMealRecorder를 바로 부른다(#50 결정).
+  constructor(
+    private readonly chatService: ChatService,
+    private readonly chatMealRecorder: ChatMealRecorder,
+  ) {}
 
   private logChatApiError(
     context: string,
@@ -693,7 +698,7 @@ export class ChatController {
     @Body() dto: ChatUserMenuSearchRequestDto,
   ): Promise<ChatUserMenuSearchResponseDto> {
     try {
-      return await this.chatService.searchUserMenusForChat(user, dto);
+      return await this.chatMealRecorder.searchUserMenusForChat(user, dto);
     } catch (error) {
       this.logChatApiError('POST /chat/menu/search', user, error, {
         inputLength: dto?.text?.length ?? null,
@@ -740,7 +745,10 @@ export class ChatController {
     @GetUser() user: UserEntity,
     @Body() chatMealRecordRequestDto: ChatMealRecordRequestDto,
   ): Promise<void> {
-    await this.chatService.recordMealFromChat(user, chatMealRecordRequestDto);
+    await this.chatMealRecorder.recordMealFromChat(
+      user,
+      chatMealRecordRequestDto,
+    );
   }
 
   @ApiBearerAuth('accessToken')
@@ -780,7 +788,7 @@ export class ChatController {
     @GetUser() user: UserEntity,
     @Body() chatMealRecordDeleteRequestDto: ChatMealRecordDeleteRequestDto,
   ): Promise<void> {
-    await this.chatService.deleteMealRecordFromChat(
+    await this.chatMealRecorder.deleteMealRecordFromChat(
       user,
       chatMealRecordDeleteRequestDto,
     );

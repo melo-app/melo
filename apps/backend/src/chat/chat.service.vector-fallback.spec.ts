@@ -3,6 +3,7 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatMealRecorder } from './chat-meal-recorder';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -95,8 +96,6 @@ describe('ChatService vector search fallback (#39)', () => {
     const service = new ChatService(
       {} as never,
       {} as never,
-      {} as never,
-      {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
@@ -109,6 +108,14 @@ describe('ChatService vector search fallback (#39)', () => {
         {} as never,
         chatGeminiCaller,
         chatUserRecordReader,
+      ),
+      // 자연어 식사 기록 단계(묶음 13, #50). 이 spec은 Gemini 파싱·정확 일치 조회를 spy로 막는다.
+      new ChatMealRecorder(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
       ),
       {
         getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
@@ -363,7 +370,10 @@ describe('ChatService vector search fallback (#39)', () => {
       );
       jest.spyOn(console, 'warn').mockImplementation(() => {});
       jest
-        .spyOn(service, 'generateMealRecordParsePlanWithGemini')
+        .spyOn(
+          service.chatMealRecorder,
+          'generateMealRecordParsePlanWithGemini',
+        )
         .mockResolvedValue({
           items: [
             { name: '김치찌개', brand: null, category: null, quantityG: 400 },
@@ -373,7 +383,10 @@ describe('ChatService vector search fallback (#39)', () => {
           date: '2026-12-07',
         });
       jest
-        .spyOn(service, 'findMealRecordMenusMentionedExactlyInText')
+        .spyOn(
+          service.chatMealRecorder,
+          'findMealRecordMenusMentionedExactlyInText',
+        )
         .mockResolvedValue([]);
       service.chatHistoryRepository = { create: jest.fn((value) => value) };
       jest
