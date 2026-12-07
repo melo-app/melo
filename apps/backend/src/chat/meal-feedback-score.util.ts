@@ -60,6 +60,7 @@ export type MealFeedbackScoreInput = {
   // 선택한 날짜의 끼니별 기록. 점수에는 쓰지 않고 recorded_meal_slots·meal_records로 그대로 넘긴다.
   mealRecords: RecentMealRecordContextItem[];
   // 그날 섭취 합계(끼니별 nutrition_totals를 ChatUserRecordReader.sumRecentMealNutrition으로 더한 값).
+  // 반드시 위 mealRecords의 합계여야 한다. 이 함수는 둘이 맞는지 검사하지 않으므로, 다르면 점수와 함께 넘기는 기록이 서로 어긋난다.
   consumedNutrition: RecentMealNutritionContext;
   userInfo: Pick<UserInfoEntity, 'goal' | 'target_calories' | 'target_ratio'>;
   exerciseBurnedCalories: number;
