@@ -183,6 +183,12 @@ const homeService = {
 };
 const profileService = { getProfile: jest.fn() };
 const chatService = { getChatHistory: jest.fn() };
+// 식사 기록·메뉴 검색 라우트의 응답 계약 케이스를 더할 때 mockResolvedValue로 값을 넣는다.
+const chatMealRecorder = {
+  recordMealFromChat: jest.fn(),
+  deleteMealRecordFromChat: jest.fn(),
+  searchUserMenusForChat: jest.fn(),
+};
 const menstrualService = { getRecords: jest.fn() };
 const restaurantService = {
   getRestaurantDetail: jest.fn(),
@@ -224,8 +230,8 @@ describe('API response contract', () => {
         { provide: HomeService, useValue: homeService },
         { provide: ProfileService, useValue: profileService },
         { provide: ChatService, useValue: chatService },
-        // ChatController가 주입받는 식사 기록 provider(#50). 이 spec은 식사 기록 라우트를 부르지 않는다.
-        { provide: ChatMealRecorder, useValue: {} },
+        // ChatController가 주입받는 식사 기록 provider(#50). 지금은 이 라우트들을 부르지 않는다.
+        { provide: ChatMealRecorder, useValue: chatMealRecorder },
         { provide: MenstrualService, useValue: menstrualService },
         { provide: RestaurantService, useValue: restaurantService },
       ],
