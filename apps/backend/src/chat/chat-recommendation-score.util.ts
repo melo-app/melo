@@ -12,9 +12,10 @@ import type { ParsedChatIntent } from './chat-intent.util';
 // 값은 아래 MEAL_TIME_SHARE_MAP 하나이고 ChatService 필드와 ChatMealFeedbackBuilder가 함께 넘긴다(#67 결정).
 
 // 하루 목표 칼로리 중 끼니별 몫(0 아침, 1 점심, 2 저녁, 3 간식, 4 야식). ChatService 필드에서 값 그대로 옮겼다(#67).
-export const MEAL_TIME_SHARE_MAP: readonly number[] = [
+// ChatService와 ChatMealFeedbackBuilder가 같은 배열을 함께 쓰므로 실행 중에도 바꿀 수 없게 얼린다.
+export const MEAL_TIME_SHARE_MAP: readonly number[] = Object.freeze([
   0.24, 0.34, 0.28, 0.08, 0.06,
-];
+]);
 
 export type DailyNutrition = {
   calories: number;
