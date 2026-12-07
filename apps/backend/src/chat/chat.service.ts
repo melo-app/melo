@@ -84,7 +84,6 @@ import {
   CHAT_RECORD_CONTEXT_DAYS,
   CHAT_STEPS_CONTEXT_DAYS,
   ChatRecordContextDays,
-  RecentMealNutritionContext,
   RecentMealRecordContextItem,
 } from './chat-context';
 import {
@@ -127,6 +126,10 @@ import {
   ChatIntroMessageSource,
   ChatRecommendationPresenter,
 } from './chat-recommendation-presenter';
+import {
+  MealFeedbackScoreContext,
+  buildMealFeedbackScoreContext,
+} from './meal-feedback-score.util';
 const RESTAURANT_RECOMMENDATION_RANKING_SIZE = 10;
 const PERSONALIZED_MANAGEMENT_MEAL_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_WORKOUT_CONTEXT_DAYS = 7;
@@ -137,45 +140,6 @@ const MANAGEMENT_PATTERN_ANALYSIS_CONTEXT_DAYS = 30;
 type ChatAnalysis = {
   classification: ChatClassification;
   intent: ParsedChatIntent;
-};
-
-type MealFeedbackScoreContext = {
-  selected_date: string;
-  score: number;
-  score_formula: string;
-  calorie_score: {
-    consumed_calories: number;
-    base_target_calories: number;
-    exercise_burned_calories: number;
-    exercise_calories_reflected_in_target: boolean;
-    adjusted_target_calories: number;
-    difference_rate_percent: number;
-    score: number;
-    max_score: 50;
-  };
-  consumed_nutrition: RecentMealNutritionContext;
-  macro_balance_score: {
-    total_macro_calories: number;
-    items: {
-      carbs: MealFeedbackMacroScoreItem;
-      protein: MealFeedbackMacroScoreItem;
-      fat: MealFeedbackMacroScoreItem;
-    };
-    score: number;
-    max_score: 50;
-  };
-  recorded_meal_slots: string[];
-  meal_records: RecentMealRecordContextItem[];
-};
-
-type MealFeedbackMacroScoreItem = {
-  consumed_grams: number;
-  actual_ratio_percent: number;
-  target_ratio_percent: number;
-  difference_percent_points: number;
-  grade: '적절' | '약간 불균형' | '불균형' | '심한 불균형';
-  score: number;
-  max_score: number;
 };
 
 export type RestaurantRecommendationFilter = '균형' | '저칼로리' | '단백질';
@@ -441,12 +405,16 @@ export class ChatService {
       throw new NotFoundException('Meal record not found for selected date');
     }
 
-    const scoreContext = this.buildMealFeedbackScoreContext(
+    // 읽기(위 조회와 끼니별 합계)는 여기서 하고, 점수 계산은 순수 함수가 맡는다(#66 결정).
+    const scoreContext = buildMealFeedbackScoreContext({
       selectedDate,
       mealRecords,
+      consumedNutrition: this.chatUserRecordReader.sumRecentMealNutrition(
+        mealRecords.map((record) => record.nutrition_totals),
+      ),
       userInfo,
       exerciseBurnedCalories,
-    );
+    });
     const input = `${selectedDate} 식사 피드백을 알려줘`;
     const requestContext = this.buildMealFeedbackRequestContext(scoreContext);
     const answer = await this.callGeminiText(
@@ -1963,149 +1931,6 @@ ${JSON.stringify(params.menus)}
     const parsed = new Date(`${date}T00:00:00.000Z`);
 
     return weekdayNames[parsed.getUTCDay()];
-  }
-
-  private buildMealFeedbackScoreContext(
-    selectedDate: string,
-    mealRecords: RecentMealRecordContextItem[],
-    userInfo: UserInfoEntity,
-    exerciseBurnedCalories: number,
-  ): MealFeedbackScoreContext {
-    const targetRatio = this.normalizeTargetRatio(userInfo.target_ratio);
-    const consumedNutrition = this.chatUserRecordReader.sumRecentMealNutrition(
-      mealRecords.map((record) => record.nutrition_totals),
-    );
-    const baseTargetCalories = Number(userInfo.target_calories);
-    const shouldReflectExerciseCalories = userInfo.goal !== 0;
-    const adjustedTargetCalories = Math.max(
-      baseTargetCalories +
-        (shouldReflectExerciseCalories ? exerciseBurnedCalories : 0),
-      1,
-    );
-    const calorieDifferenceRate =
-      (Math.abs(consumedNutrition.calories - adjustedTargetCalories) /
-        adjustedTargetCalories) *
-      100;
-    const calorieScore = this.getMealFeedbackCalorieScore(
-      calorieDifferenceRate,
-    );
-    const macroCalories = {
-      carbs: consumedNutrition.carbs * 4,
-      protein: consumedNutrition.protein * 4,
-      fat: consumedNutrition.fat * 9,
-    };
-    const totalMacroCalories =
-      macroCalories.carbs + macroCalories.protein + macroCalories.fat;
-    const actualMacroRatios = {
-      carbs:
-        totalMacroCalories > 0
-          ? (macroCalories.carbs / totalMacroCalories) * 100
-          : 0,
-      protein:
-        totalMacroCalories > 0
-          ? (macroCalories.protein / totalMacroCalories) * 100
-          : 0,
-      fat:
-        totalMacroCalories > 0
-          ? (macroCalories.fat / totalMacroCalories) * 100
-          : 0,
-    };
-    const macroScoreItems = {
-      carbs: this.buildMealFeedbackMacroScoreItem(
-        consumedNutrition.carbs,
-        actualMacroRatios.carbs,
-        targetRatio[0],
-        17,
-      ),
-      protein: this.buildMealFeedbackMacroScoreItem(
-        consumedNutrition.protein,
-        actualMacroRatios.protein,
-        targetRatio[1],
-        17,
-      ),
-      fat: this.buildMealFeedbackMacroScoreItem(
-        consumedNutrition.fat,
-        actualMacroRatios.fat,
-        targetRatio[2],
-        16,
-      ),
-    };
-    const macroBalanceScore =
-      macroScoreItems.carbs.score +
-      macroScoreItems.protein.score +
-      macroScoreItems.fat.score;
-
-    return {
-      selected_date: selectedDate,
-      score: calorieScore + macroBalanceScore,
-      score_formula: shouldReflectExerciseCalories
-        ? '총점 100점 = 총 섭취 열량 점수 50점 + 탄수화물·단백질·지방의 실제 열량 비율과 목표 비율 간 오차 점수 50점. 유지 또는 증량 목표이므로 열량 목표에 해당 날짜 운동 소모 칼로리를 더함'
-        : '총점 100점 = 총 섭취 열량 점수 50점 + 탄수화물·단백질·지방의 실제 열량 비율과 목표 비율 간 오차 점수 50점. 감량 목표이므로 운동 소모 칼로리와 관계없이 기본 목표 열량을 유지함',
-      calorie_score: {
-        consumed_calories: consumedNutrition.calories,
-        base_target_calories: roundToOneDecimal(baseTargetCalories),
-        exercise_burned_calories: exerciseBurnedCalories,
-        exercise_calories_reflected_in_target: shouldReflectExerciseCalories,
-        adjusted_target_calories: roundToOneDecimal(adjustedTargetCalories),
-        difference_rate_percent: roundToOneDecimal(calorieDifferenceRate),
-        score: calorieScore,
-        max_score: 50,
-      },
-      consumed_nutrition: consumedNutrition,
-      macro_balance_score: {
-        total_macro_calories: roundToOneDecimal(totalMacroCalories),
-        items: macroScoreItems,
-        score: macroBalanceScore,
-        max_score: 50,
-      },
-      recorded_meal_slots: Array.from(
-        new Set(mealRecords.map((record) => record.meal_time_label)),
-      ),
-      meal_records: mealRecords,
-    };
-  }
-
-  private getMealFeedbackCalorieScore(differenceRate: number): number {
-    if (differenceRate <= 5) return 50;
-    if (differenceRate <= 10) return 40;
-    if (differenceRate <= 15) return 30;
-    if (differenceRate <= 20) return 20;
-    return 10;
-  }
-
-  private buildMealFeedbackMacroScoreItem(
-    consumedGrams: number,
-    actualRatio: number,
-    targetRatio: number,
-    maxScore: 17 | 16,
-  ): MealFeedbackMacroScoreItem {
-    const difference = Math.abs(actualRatio - targetRatio);
-    let grade: MealFeedbackMacroScoreItem['grade'];
-    let score: number;
-
-    if (difference <= 5) {
-      grade = '적절';
-      score = maxScore;
-    } else if (difference <= 10) {
-      grade = '약간 불균형';
-      score = maxScore === 17 ? 14 : 13;
-    } else if (difference <= 15) {
-      grade = '불균형';
-      score = maxScore === 17 ? 10 : 9;
-    } else {
-      grade = '심한 불균형';
-      score = maxScore === 17 ? 5 : 4;
-    }
-
-    return {
-      consumed_grams: roundToOneDecimal(consumedGrams),
-      actual_ratio_percent: roundToOneDecimal(actualRatio),
-      target_ratio_percent: roundToOneDecimal(targetRatio),
-      difference_percent_points: roundToOneDecimal(difference),
-      grade,
-      score,
-      max_score: maxScore,
-    };
   }
 
   private buildMealFeedbackRequestContext(

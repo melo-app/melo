@@ -12,7 +12,7 @@ AI가 코드를 빠르게 만들수록 "돌아가지만 설명할 수 없는 코
 |---|---|---|---|
 | 섭취 영양 계산 | `apps/backend/src/utils/recorded-nutrition.util.ts` | `getRecordedWeightMultiplier` | 기록량(`meal_menu.quantity`, g/ml) ÷ 메뉴 기준량(`menu.weight`) 배수. weight 0이면 0 |
 | 기본 칼로리·탄단지 | `apps/backend/src/utils/bmr.util.ts` | `calculateMifflinStJeorBmr` | 성별·나이·키·몸무게 → BMR. auth·home·chat이 같이 쓴다 |
-| 식단 점수 피드백 | `apps/backend/src/chat/chat.service.ts` | `buildMealFeedbackScoreContext`, `getMealFeedbackCalorieScore`, `buildMealFeedbackMacroScoreItem` | 목표 대비 칼로리 차이율·탄단지 비율 → 점수 항목 |
+| 식단 점수 피드백 | `apps/backend/src/chat/meal-feedback-score.util.ts` | `buildMealFeedbackScoreContext`, `getMealFeedbackCalorieScore`, `buildMealFeedbackMacroScoreItem` | 목표 대비 칼로리 차이율·탄단지 비율 → 점수 항목. 순수 함수이고, 기록 조회·끼니별 합계는 `ChatService.mealFeedback`이 해서 넘긴다(#66) |
 | 식당 메뉴 추천 순위 | `apps/backend/src/restaurant/restaurant.service.ts` | `fallbackRankings`, `assignRecommendations` (+ `ChatService.rankRestaurantMenusByFilter`) | 저칼로리·단백질·균형 세 필터 순위, Gemini 실패 시 규칙 기반 |
 
 ### 영역별 설명 확인 질문
@@ -54,5 +54,5 @@ PR을 머지하기 전에 아래 질문에 코드를 보지 않고 답할 수 �
 
 ## 확인 필요
 
-- [ ] 위 표의 범위를 사용자와 확정(합치기 후 리팩토링 계획 전에)
-- [ ] 음식 사진 메뉴 매칭(`FoodImageMenuMatcher`)을 핵심 범위에 넣을지
+- [x] 위 표의 범위를 사용자와 확정(합치기 후 리팩토링 계획 전에) → 표 4줄로 확정(#8 결정, 2026-12-07)
+- [x] 음식 사진 메뉴 매칭(`FoodImageMenuMatcher`)을 핵심 범위에 넣을지 → 넣지 않는다. 결과가 사진 피드백에서만 쓰이고 사용자가 메뉴를 고칠 수 있어 동작 확인·기계 검사 위주로 본다(#8 결정, 2026-12-07)
