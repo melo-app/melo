@@ -13,6 +13,8 @@ export default defineConfig([
   // = 'plugin:prettier/recommended' (eslint-config-prettier로 포맷 규칙을 끄고 prettier/prettier를 error로)
   prettierRecommended,
   {
+    // flat config는 쓰지 않는 eslint-disable 주석을 기본 'warn'으로 보고한다. ESLint 8(eslintrc)처럼 보고하지 않게 둔다.
+    linterOptions: { reportUnusedDisableDirectives: 'off' },
     languageOptions: {
       sourceType: 'module',
       parserOptions: {
