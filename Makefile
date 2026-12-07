@@ -18,7 +18,7 @@ DEV_DB_PREFIX       := melo
 # (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
 GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-lint backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -56,9 +56,8 @@ backend-test: install ## 백엔드 단위 테스트(jest --runInBand)
 backend-build: install ## 백엔드 빌드(nest build → apps/backend/dist)
 	npm run build -w $(BACKEND)
 
-# package.json의 lint는 --fix로 파일을 고치므로 검사용으로 --fix 없이 직접 부른다.
-# 기존 코드에 오류가 있어(194건, #1 PR 본문) CHECK_TARGETS에는 넣지 않는다.
-backend-lint: install ## 백엔드 lint 검사만(--fix 없음, 기존 오류 있음)
+# package.json의 lint는 --fix로 파일을 고치므로 검사용으로 --fix 없이 직접 부른다. CHECK_TARGETS에 포함(#74).
+backend-lint: install ## 백엔드 lint 검사만(--fix 없음, make check에 포함)
 	npm exec -w $(BACKEND) -- eslint "{src,apps,libs,test}/**/*.ts"
 
 # PORT는 .env에 없어서 여기서 넘긴 값이 쓰인다. DB 등 나머지는 apps/backend/.env(dotenv override)를 따른다.
