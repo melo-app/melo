@@ -8,6 +8,7 @@ import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
+import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -149,8 +150,11 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       foodImageMenuCatalog,
       menuVectorService as never,
     );
+    const chatRecommendationPresenter = new ChatRecommendationPresenter(
+      chatGeminiCaller,
+      chatRecommendationCandidateFinder,
+    );
     const service = new ChatService(
-      {} as never,
       chatMenuRepository as never,
       {} as never,
       {} as never,
@@ -174,9 +178,15 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
       ),
-      new ChatRecommendationPresenter(
+      chatRecommendationPresenter,
+      // 식단 피드백 흐름 provider(#67).
+      new ChatMealFeedbackBuilder(
+        {} as never,
         chatGeminiCaller,
-        chatRecommendationCandidateFinder,
+        chatUserRecordReader,
+        chatConversationMemory,
+        chatGenericMenuMatcher,
+        chatRecommendationPresenter,
       ),
     ) as any;
 

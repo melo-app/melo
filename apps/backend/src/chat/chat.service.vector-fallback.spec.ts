@@ -9,6 +9,7 @@ import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
+import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -122,8 +123,12 @@ describe('ChatService vector search fallback (#39)', () => {
       foodImageMenuCatalog as never,
       menuVectorService as never,
     );
+    // 추천 소개문·최종 선택 provider(#61). ChatService와 식단 피드백 provider(#67)가 같은 인스턴스를 쓴다.
+    const chatRecommendationPresenter = new ChatRecommendationPresenter(
+      chatGeminiCaller,
+      chatRecommendationCandidateFinder,
+    );
     const service = new ChatService(
-      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -149,10 +154,15 @@ describe('ChatService vector search fallback (#39)', () => {
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
       ),
-      // 추천 소개문·최종 선택 provider(#61).
-      new ChatRecommendationPresenter(
+      chatRecommendationPresenter,
+      // 식단 피드백 흐름 provider(#67). 피드백 후보 계획·응답 조립은 아래 테스트가 이 필드를 가로챈다.
+      new ChatMealFeedbackBuilder(
+        {} as never,
         chatGeminiCaller,
-        chatRecommendationCandidateFinder,
+        chatUserRecordReader,
+        chatConversationMemory,
+        chatGenericMenuMatcher,
+        chatRecommendationPresenter,
       ),
     ) as any;
 
@@ -475,13 +485,16 @@ describe('ChatService vector search fallback (#39)', () => {
         .spyOn(service, 'buildGenericMenuCandidateUserContext')
         .mockResolvedValue({});
       jest
-        .spyOn(service, 'generateFeedbackMenuCandidatePlanWithGemini')
+        .spyOn(
+          service.chatMealFeedbackBuilder,
+          'generateFeedbackMenuCandidatePlanWithGemini',
+        )
         .mockResolvedValue({
           introMessage: '피드백 소개',
           candidates: CANDIDATES,
         });
       const buildResponse = jest
-        .spyOn(service, 'buildFeedbackChatResponse')
+        .spyOn(service.chatMealFeedbackBuilder, 'buildFeedbackChatResponse')
         .mockResolvedValue({ chat_id: 1 });
 
       const response = await service.feedback(

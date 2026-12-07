@@ -8,6 +8,7 @@ import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
+import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
 import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -44,9 +45,13 @@ describe('ChatService conversation memory', () => {
       chatRecommendationCandidateFinder,
       {} as never,
     );
+    // 추천 소개문·최종 선택 provider(#61). ChatService와 식단 피드백 provider가 같은 인스턴스를 쓴다(ChatModule과 같음).
+    const chatRecommendationPresenter = new ChatRecommendationPresenter(
+      chatGeminiCaller,
+      chatRecommendationCandidateFinder,
+    );
 
     return new ChatService(
-      {} as never,
       {} as never,
       {} as never,
       {} as never,
@@ -71,10 +76,15 @@ describe('ChatService conversation memory', () => {
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
       ),
-      // 추천 소개문·최종 선택 provider(#61).
-      new ChatRecommendationPresenter(
+      chatRecommendationPresenter,
+      // 식단 피드백 흐름 provider(#67).
+      new ChatMealFeedbackBuilder(
+        {} as never,
         chatGeminiCaller,
-        chatRecommendationCandidateFinder,
+        chatUserRecordReader,
+        chatConversationMemory,
+        chatGenericMenuMatcher,
+        chatRecommendationPresenter,
       ),
     );
   };
@@ -1244,117 +1254,5 @@ describe('ChatService conversation memory', () => {
     });
   });
 
-  it('applies estimated food-image quantity to the legacy card fields', () => {
-    const service = createService() as any;
-    const menu = {
-      id: 10,
-      name: '(식약처_음식) 밥',
-      brand: null,
-      unit: 0,
-      weight: 200,
-      unit_quantity: '1인분',
-      calories: 300,
-      data_source: 0,
-    };
-    const score = { finalScore: 80 };
-
-    const result = service.toFeedbackMenuResponse('밥', menu, score, {
-      inputMenuName: '밥',
-      menu,
-      estimatedQuantity: 100,
-      estimatedQuantityUnit: 'g',
-      quantityConfidence: 0.7,
-    });
-
-    expect(result.weight).toBe(100);
-    expect(result.calories).toBe(150);
-    expect(result.estimated_quantity).toBe(100);
-    expect(result.estimated_quantity_unit).toBe('g');
-    expect(result.quantity_confidence).toBe(0.7);
-    expect(result.estimated_calories).toBe(150);
-  });
-
-  it('sums estimated calories for the food-image feedback total', () => {
-    const service = createService() as any;
-
-    const result = service.sumFeedbackEstimatedCalories([
-      {
-        calories: 300,
-        estimated_calories: 150,
-      },
-      {
-        calories: 180,
-        estimated_calories: 90,
-      },
-      {
-        calories: 50,
-        estimated_calories: null,
-      },
-    ]);
-
-    expect(result).toBe(290);
-  });
-
-  it('scales all feedback nutrition by the estimated food-image quantity', () => {
-    const service = createService() as any;
-    const menu = {
-      weight: 200,
-      calories: 300,
-      carbs: 60,
-      protein: 10,
-      fat: 4,
-      sugars: 2,
-      sodium: 400,
-      caffeine: 20,
-    };
-
-    const result = service.sumFeedbackNutrition([
-      {
-        inputMenuName: '밥',
-        menu,
-        estimatedQuantity: 100,
-        estimatedQuantityUnit: 'g',
-      },
-    ]);
-
-    expect(result).toEqual({
-      calories: 150,
-      carbs: 30,
-      protein: 5,
-      fat: 2,
-      sugars: 1,
-      sodium: 200,
-      caffeine: 10,
-      weight: 100,
-    });
-  });
-
-  it('keeps the original feedback nutrition when no estimate is available', () => {
-    const service = createService() as any;
-    const menu = {
-      weight: 200,
-      calories: 300,
-      carbs: 60,
-      protein: 10,
-      fat: 4,
-      sugars: 2,
-      sodium: 400,
-      caffeine: 20,
-    };
-
-    const result = service.sumFeedbackNutrition([
-      { inputMenuName: '밥', menu },
-    ]);
-
-    expect(result).toEqual({
-      calories: 300,
-      carbs: 60,
-      protein: 10,
-      fat: 4,
-      sugars: 2,
-      sodium: 400,
-      caffeine: 20,
-      weight: 200,
-    });
-  });
+  // 피드백 카드 영양·칼로리 계산 테스트 4개는 chat-meal-feedback-builder.spec.ts로 옮겼다(#67).
 });

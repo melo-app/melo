@@ -2,7 +2,7 @@
 // #49 결정(formatKoreaDateTime: ChatService·ChatConversationMemory)과 #60 결정(formatKoreaDate·addDateOnlyDays:
 // ChatService·ChatManagementContextBuilder)으로 본문을 바꾸지 않고(들여쓰기만 다름) ChatService에서 옮겼다.
 // ChatService에는 기존 this.X 호출부를 위한 한 줄 위임이 남아 있다. 타임존 코드라 요청 없이 고치지 않는다(apps/backend/CLAUDE.md).
-// 나머지 날짜 함수(getKoreanWeekday·resolveTargetDate)는 ChatService에 남아 있다.
+// getKoreanWeekday는 ChatService에 남아 있고, 서버 로컬 시각 함수(resolveTargetDate·inferMealTimeFromClock)는 chat-server-clock.util에 있다(#67).
 // provider(ChatConversationMemory의 대화 문맥 created_at·세션 요약 시각, ChatManagementContextBuilder의 생리주기 기준일 등)는
 // 이 함수들을 직접 부르므로 테스트에서 spyOn(service, 'formatKoreaDateTime') 등으로 가로챌 수 없다.
 // 그 경로의 날짜·시각은 jest 가짜 시계나 인자(referenceDate 등)로 고정한다.

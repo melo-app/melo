@@ -21,6 +21,7 @@ import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
+import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
 import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
@@ -74,6 +75,7 @@ dotenv.config();
     ChatImageAnalyzer,
     ChatManagementContextBuilder,
     ChatRecommendationPresenter,
+    ChatMealFeedbackBuilder,
     JwtStrategy,
   ],
   exports: [ChatService, JwtModule, PassportModule],

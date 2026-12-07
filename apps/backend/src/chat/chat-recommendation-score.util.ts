@@ -8,7 +8,14 @@ import type { ParsedChatIntent } from './chat-intent.util';
 
 // 채팅 일반 추천의 규칙 점수 순수 함수.
 // 분리 지도(#23)의 "04 추천 규칙 점수" 묶음(#41에서 옮김). 핵심 범위가 아니다(#23 결정 3).
-// 끼니별 칼로리 몫(mealTimeShareMap)은 ChatService 필드라 buildRecommendationBasis 인자로 받는다.
+// 끼니별 칼로리 몫(mealTimeShareMap)은 buildRecommendationBasis 인자로 받는다.
+// 값은 아래 MEAL_TIME_SHARE_MAP 하나이고 ChatService 필드와 ChatMealFeedbackBuilder가 함께 넘긴다(#67 결정).
+
+// 하루 목표 칼로리 중 끼니별 몫(0 아침, 1 점심, 2 저녁, 3 간식, 4 야식). ChatService 필드에서 값 그대로 옮겼다(#67).
+// ChatService와 ChatMealFeedbackBuilder가 같은 배열을 함께 쓰므로 실행 중에도 바꿀 수 없게 얼린다.
+export const MEAL_TIME_SHARE_MAP: readonly number[] = Object.freeze([
+  0.24, 0.34, 0.28, 0.08, 0.06,
+]);
 
 export type DailyNutrition = {
   calories: number;
