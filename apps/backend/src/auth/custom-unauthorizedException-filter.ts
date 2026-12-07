@@ -11,7 +11,6 @@ export class CustomUnauthorizedExceptionFilter implements ExceptionFilter {
   catch(exception: UnauthorizedException, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse();
-    const request = ctx.getRequest();
 
     // 상태 코드 결정
     const status = HttpStatus.UNAUTHORIZED;

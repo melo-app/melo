@@ -2484,7 +2484,7 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
 
     try {
       return new TextDecoder('euc-kr').decode(buffer);
-    } catch (error) {
+    } catch {
       return utf8Text;
     }
   }
@@ -2966,7 +2966,7 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
 
     try {
       return this.asUnit(value, fallback, weight);
-    } catch (error) {
+    } catch {
       return 0;
     }
   }

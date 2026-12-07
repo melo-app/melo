@@ -986,7 +986,6 @@ export class ChatService {
       intent,
       candidateMenus,
       recognizedCandidates,
-      skipGeneratedDescriptions = false,
       imageUrl,
       imageSummary,
       introSource = 'text_recommendation',
@@ -1774,7 +1773,7 @@ export class ChatService {
 
   private shouldUseGeminiGeneratedGenericCandidates(
     intent: ParsedChatIntent,
-    hasUnsupportedBrand = false,
+    _hasUnsupportedBrand = false,
   ): boolean {
     return true;
   }

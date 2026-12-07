@@ -21,7 +21,7 @@ export class OptionalAuthGuard extends AuthGuard('jwt') {
       const result = (await super.canActivate(context)) as boolean;
       // 인증 성공 시 request.user 세팅됨
       return result;
-    } catch (err) {
+    } catch {
       throw new UnauthorizedException('Invalid or expired accessToken');
     }
   }
