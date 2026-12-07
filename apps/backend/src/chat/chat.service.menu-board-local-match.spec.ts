@@ -7,6 +7,7 @@ import { ChatRecommendationCandidateFinder } from './chat-recommendation-candida
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -172,6 +173,10 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         {} as never,
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
+      ),
+      new ChatRecommendationPresenter(
+        chatGeminiCaller,
+        chatRecommendationCandidateFinder,
       ),
     ) as any;
 

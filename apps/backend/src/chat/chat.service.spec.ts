@@ -7,6 +7,7 @@ import { ChatRecommendationCandidateFinder } from './chat-recommendation-candida
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -69,6 +70,11 @@ describe('ChatService conversation memory', () => {
         {} as never,
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
+      ),
+      // 추천 소개문·최종 선택 provider(#61).
+      new ChatRecommendationPresenter(
+        chatGeminiCaller,
+        chatRecommendationCandidateFinder,
       ),
     );
   };
