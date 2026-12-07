@@ -73,6 +73,7 @@ import {
 } from './chat-intent.util';
 import {
   DailyNutrition,
+  MEAL_TIME_SHARE_MAP,
   ScoreBreakdown,
   buildRecommendationBasis,
   getEffectiveCarbs,
@@ -105,6 +106,10 @@ import {
   formatKoreaDate,
   formatKoreaDateTime,
 } from './chat-korea-date.util';
+import {
+  inferMealTimeFromClock,
+  resolveTargetDate,
+} from './chat-server-clock.util';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import {
   ChatGenericMenuMatcher,
@@ -195,7 +200,7 @@ type ComparisonMenuMatch = {
 
 @Injectable()
 export class ChatService {
-  private readonly mealTimeShareMap = [0.24, 0.34, 0.28, 0.08, 0.06];
+  private readonly mealTimeShareMap = MEAL_TIME_SHARE_MAP;
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
@@ -1898,11 +1903,9 @@ ${JSON.stringify(params.menus)}
     );
   }
 
+  // 서버 시각 함수 위임(#67 결정). 본문은 chat-server-clock.util에 있다.
   private resolveTargetDate(): Date {
-    const baseDate = new Date();
-    const startOfDay = new Date(baseDate);
-    startOfDay.setHours(0, 0, 0, 0);
-    return startOfDay;
+    return resolveTargetDate();
   }
 
   // 타임존 묶음 위임(#49 결정, formatKoreaDate·addDateOnlyDays는 #60). 본문은 chat-korea-date.util에 있다.
@@ -2843,22 +2846,9 @@ ${input}
     return normalizeCategoryKeyword(input);
   }
 
+  // 서버 시각 함수 위임(#67 결정). 본문은 chat-server-clock.util에 있다.
   private inferMealTimeFromClock(now: Date): number {
-    // 자연어에 시간대가 없으면 현재 시각으로 끼니를 추정합니다.
-    const hour = now.getHours();
-    if (hour < 10) {
-      return 0;
-    }
-    if (hour < 15) {
-      return 1;
-    }
-    if (hour < 20) {
-      return 2;
-    }
-    if (hour < 23) {
-      return 3;
-    }
-    return 4;
+    return inferMealTimeFromClock(now);
   }
 
   // 채팅 프롬프트 조립 묶음(#42) 위임. 본문은 chat-text-prompt.util에 있다.
