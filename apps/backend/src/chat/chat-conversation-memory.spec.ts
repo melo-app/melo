@@ -211,6 +211,11 @@ describe('ChatConversationMemory', () => {
       expect(memory.conversationMemoryMaintenanceUsers.has(5)).toBe(false);
       memory.queueConversationMemoryMaintenance(5);
       expect(run).toHaveBeenCalledTimes(2);
+
+      // 세 번째 작업도 끝내 Set을 비우고 끝난다(끝나지 않은 Promise를 남기지 않게).
+      finishRun();
+      await flushPromises();
+      expect(memory.conversationMemoryMaintenanceUsers.size).toBe(0);
     });
   });
 });

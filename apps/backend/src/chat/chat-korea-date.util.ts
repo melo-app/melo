@@ -2,6 +2,8 @@
 // #49 결정으로 본문을 바꾸지 않고(들여쓰기만 다름) ChatService에서 옮겼다. ChatService에는 기존 this.formatKoreaDateTime 호출부를 위한
 // 한 줄 위임이 남아 있다. 타임존 코드라 요청 없이 고치지 않는다(apps/backend/CLAUDE.md).
 // 나머지 날짜 함수(formatKoreaDate·addDateOnlyDays·getKoreanWeekday·resolveTargetDate)는 ChatService에 남아 있다.
+// ChatConversationMemory(대화 문맥의 created_at, 세션 요약 시각)는 이 함수를 직접 부르므로 테스트에서
+// spyOn(service, 'formatKoreaDateTime')으로 가로챌 수 없다. 그 경로의 시각은 jest 가짜 시계 등으로 고정한다.
 
 // Asia/Seoul 기준 `YYYY-MM-DDTHH:mm:ss+09:00`.
 export const formatKoreaDateTime = (date = new Date()): string => {
