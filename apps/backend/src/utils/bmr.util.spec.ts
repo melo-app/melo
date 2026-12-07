@@ -2,7 +2,7 @@ import { calculateMifflinStJeorBmr } from './bmr.util';
 import { roundToOneDecimal } from './number.util';
 import { AuthService } from '../auth/auth.service';
 import { HomeService } from '../home/home.service';
-import { ChatService } from '../chat/chat.service';
+import { ChatManagementContextBuilder } from '../chat/chat-management-context-builder';
 
 // 통합 전 세 곳에 있던 계산식을 그대로 옮겨 둔 기준 구현
 const legacyAuthBmr = (
@@ -71,9 +71,10 @@ describe('calculateMifflinStJeorBmr', () => {
     });
   });
 
-  it('keeps HomeService and ChatService BMR results identical to the legacy code', () => {
+  // chat의 30일 관리 패턴 BMR(calculateManagementPatternBmr)은 #60에서 ChatService에서 ChatManagementContextBuilder로 옮겼다.
+  it('keeps HomeService and ChatManagementContextBuilder BMR results identical to the legacy code', () => {
     const home = Object.create(HomeService.prototype) as any;
-    const chat = Object.create(ChatService.prototype) as any;
+    const chat = Object.create(ChatManagementContextBuilder.prototype) as any;
 
     forEachInput((weight, height, age, gender) => {
       // DB decimal 컬럼처럼 문자열로 들어오는 경우도 확인한다.

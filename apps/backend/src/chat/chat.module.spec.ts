@@ -10,6 +10,8 @@ import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
+import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import { ChatController } from './chat.controller';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
 import { FoodImageMenuMatcher } from '../food-image/food-image-menu-matcher';
@@ -195,5 +197,25 @@ describe('ChatModule', () => {
     expect(analyzer.chatGenericMenuMatcher).toBe(
       moduleRef.get(ChatGenericMenuMatcher),
     );
+  });
+
+  it('injects ChatManagementContextBuilder with the menstrual cycle repository into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const builder = moduleRef.get(ChatManagementContextBuilder) as any;
+
+    expect(builder).toBeInstanceOf(ChatManagementContextBuilder);
+    // 개인화 관리·30일 패턴 분석 진입(ChatService에 남음)과 채팅 추천의 생리주기 문맥이 같은 싱글턴을 쓴다(#60 결정).
+    expect(service.chatManagementContextBuilder).toBe(builder);
+    // 생리 기록 저장소는 이 provider로 옮겨 ChatService는 주입받지 않는다.
+    expect(service.menstrualCycleRepository).toBeUndefined();
+    expect(builder.menstrualCycleRepository.entity).toBe(MenstrualCycleEntity);
+    expect(builder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    // 30일 패턴의 걸음 소모 칼로리 추정은 ChatService와 같은 기록 조회 provider를 쓴다.
+    expect(builder.chatUserRecordReader).toBe(
+      moduleRef.get(ChatUserRecordReader),
+    );
+    expect(builder.chatUserRecordReader).toBe(service.chatUserRecordReader);
   });
 });
