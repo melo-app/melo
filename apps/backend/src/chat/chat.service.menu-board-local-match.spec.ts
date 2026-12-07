@@ -148,7 +148,6 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
       chatConversationMemory,
-      {} as never,
       chatRecommendationCandidateFinder,
       new ChatGenericMenuMatcher(
         chatMenuRepository as never,

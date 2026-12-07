@@ -113,7 +113,7 @@ describe('ChatModule', () => {
     );
   });
 
-  it('injects ChatMealRecorder with its repositories into ChatService and ChatController', async () => {
+  it('injects ChatMealRecorder with its repositories and the matcher into ChatController', async () => {
     const { moduleRef } = await compileChatModule();
 
     const service = moduleRef.get(ChatService) as any;
@@ -121,14 +121,22 @@ describe('ChatModule', () => {
     const recorder = moduleRef.get(ChatMealRecorder) as any;
 
     expect(recorder).toBeInstanceOf(ChatMealRecorder);
-    // 컨트롤러 진입점(식사 기록·메뉴 검색)과 ChatService.parseMealRecordFromChatText가 같은 싱글턴을 쓴다(#50 결정).
-    expect(service.chatMealRecorder).toBe(recorder);
+    // 컨트롤러 진입점(식사 기록·메뉴 검색·식사 기록 파싱)이 이 싱글턴을 쓴다(#50 결정). ChatService는 parse를 옮긴
+    // #59부터 이 provider를 주입받지 않는다.
     expect(controller.chatMealRecorder).toBe(recorder);
+    expect(service.chatMealRecorder).toBeUndefined();
     expect(recorder.menuRepository.entity).toBe(MenuEntity);
     expect(recorder.menuSetRepository.entity).toBe(MenuSetEntity);
     expect(recorder.mealMenuRepository.entity).toBe(MealMenuEntity);
     expect(recorder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
     expect(recorder.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+    // parseMealRecordFromChatText가 부르는 매칭·기록 저장 provider(#50 결정 1, #59).
+    expect(recorder.chatConversationMemory).toBe(
+      moduleRef.get(ChatConversationMemory),
+    );
+    expect(recorder.chatGenericMenuMatcher).toBe(
+      moduleRef.get(ChatGenericMenuMatcher),
+    );
   });
 
   it('injects ChatRecommendationCandidateFinder and ChatGenericMenuMatcher (11 → 03) into ChatService', async () => {

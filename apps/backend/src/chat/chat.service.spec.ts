@@ -3,7 +3,6 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
-import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
@@ -46,13 +45,6 @@ describe('ChatService conversation memory', () => {
       chatUserRecordReader,
       new ChatImageUploader(fileStorage),
       chatConversationMemory,
-      new ChatMealRecorder(
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        chatGeminiCaller,
-      ),
       chatRecommendationCandidateFinder,
       new ChatGenericMenuMatcher(
         {} as never,
@@ -1251,100 +1243,6 @@ describe('ChatService conversation memory', () => {
     );
     expect(callGeminiText.mock.calls[0][3]).toContain(
       '일반 채팅이나 식사 기록 모드에 관한 안내를 덧붙이지 마',
-    );
-  });
-
-  it('returns and stores menu names aligned with parsed meal menu ids', async () => {
-    const service = createService() as any;
-    jest
-      .spyOn(service.chatGeminiCaller, 'createChatTimingLogger')
-      .mockReturnValue({
-        mark: jest.fn(),
-        end: jest.fn(),
-      });
-    jest
-      .spyOn(service.chatMealRecorder, 'generateMealRecordParsePlanWithGemini')
-      .mockResolvedValue({
-        items: [
-          {
-            name: '계란',
-            brand: null,
-            category: null,
-            quantityG: 50,
-          },
-          {
-            name: '현미밥',
-            brand: null,
-            category: null,
-            quantityG: 180,
-          },
-        ],
-        time: 1,
-        date: '2026-09-29',
-      });
-    const menuSetLookup = jest
-      .spyOn(
-        service.chatMealRecorder,
-        'findMealRecordMenuSetIdsMentionedInText',
-      )
-      .mockResolvedValue([12]);
-    jest
-      .spyOn(
-        service.chatMealRecorder,
-        'findMealRecordMenusMentionedExactlyInText',
-      )
-      .mockResolvedValue([]);
-    jest
-      .spyOn(
-        service.chatGenericMenuMatcher,
-        'matchGenericMenuCandidatesToFeedbackMenus',
-      )
-      .mockResolvedValue([
-        {
-          inputMenuName: '계란',
-          menu: { id: 10, name: '(식약처_음식) 삶은 달걀' },
-        },
-        {
-          inputMenuName: '현미밥',
-          menu: { id: 20, name: '(식약처_음식) 현미밥' },
-        },
-      ]);
-    service.chatHistoryRepository = {
-      create: jest.fn((value) => value),
-    };
-    const saveHistory = jest
-      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
-      .mockResolvedValue({ id: 321 });
-
-    const response = await service.parseMealRecordFromChatText(
-      { id: 107 },
-      { text: '점심으로 계란 1개와 현미밥 180g' },
-    );
-
-    expect(response).toEqual({
-      chat_id: 321,
-      menu_ids: [10, 20],
-      menu_names: ['삶은 달걀', '현미밥'],
-      menu_quantities: [50, 180],
-      time: 1,
-      date: '2026-09-29',
-    });
-    expect(response).not.toHaveProperty('menu_set_ids');
-    expect(menuSetLookup).not.toHaveBeenCalled();
-    expect(saveHistory).toHaveBeenCalledWith(
-      expect.objectContaining({
-        response_payload: expect.objectContaining({
-          meal_record_parse: expect.objectContaining({
-            menu_ids: [10, 20],
-            menu_names: ['삶은 달걀', '현미밥'],
-            menu_quantities: [50, 180],
-          }),
-        }),
-      }),
-    );
-    const savedHistory = saveHistory.mock.calls[0][0] as any;
-    expect(savedHistory.response_payload.meal_record_parse).not.toHaveProperty(
-      'menu_set_ids',
     );
   });
 

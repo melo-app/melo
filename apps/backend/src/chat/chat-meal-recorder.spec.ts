@@ -1,13 +1,26 @@
 import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 
 // ChatMealRecorder(자연어 식사 기록·사용자 메뉴 검색, #50) 자체 동작. 아래 테스트 중 delete 1건을 뺀 나머지는
-// chat.service.spec.ts에 있던 것을 입력·기대값 그대로 옮겼다. ChatService.parseMealRecordFromChatText(조립 흐름)
-// 테스트는 chat.service.spec.ts·chat.service.vector-fallback.spec.ts에 남아 이 provider를 spy로 가로챈다.
+// chat.service.spec.ts에 있던 것을 입력·기대값 그대로 옮겼다. parseMealRecordFromChatText(조립 흐름)는 #59에서
+// 이 provider로 옮겼고, 그 테스트도 chat.service.spec.ts에서 옮겼다. 벡터 오류 대체(#39) 테스트는
+// chat.service.vector-fallback.spec.ts에 있다.
 describe('ChatMealRecorder', () => {
   const createRecorder = (): any => {
     const chatGeminiCaller = new ChatGeminiCaller(new FakeGeminiClient());
+    const chatConversationMemory = new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      chatGeminiCaller,
+      {} as never,
+    );
+    const chatRecommendationCandidateFinder =
+      new ChatRecommendationCandidateFinder({} as never);
 
     return new ChatMealRecorder(
       {} as never,
@@ -15,8 +28,105 @@ describe('ChatMealRecorder', () => {
       {} as never,
       {} as never,
       chatGeminiCaller,
+      chatConversationMemory,
+      new ChatGenericMenuMatcher(
+        {} as never,
+        chatGeminiCaller,
+        chatConversationMemory,
+        chatRecommendationCandidateFinder,
+        {} as never,
+      ),
     );
   };
+
+  // chat.service.spec.ts에서 옮긴 테스트(입력·기대값 그대로, #59). spy 대상만 이 provider로 바꿨다.
+  it('returns and stores menu names aligned with parsed meal menu ids', async () => {
+    const recorder = createRecorder();
+    jest
+      .spyOn(recorder.chatGeminiCaller, 'createChatTimingLogger')
+      .mockReturnValue({
+        mark: jest.fn(),
+        end: jest.fn(),
+      });
+    jest
+      .spyOn(recorder, 'generateMealRecordParsePlanWithGemini')
+      .mockResolvedValue({
+        items: [
+          {
+            name: '계란',
+            brand: null,
+            category: null,
+            quantityG: 50,
+          },
+          {
+            name: '현미밥',
+            brand: null,
+            category: null,
+            quantityG: 180,
+          },
+        ],
+        time: 1,
+        date: '2026-09-29',
+      });
+    const menuSetLookup = jest
+      .spyOn(recorder, 'findMealRecordMenuSetIdsMentionedInText')
+      .mockResolvedValue([12]);
+    jest
+      .spyOn(recorder, 'findMealRecordMenusMentionedExactlyInText')
+      .mockResolvedValue([]);
+    jest
+      .spyOn(
+        recorder.chatGenericMenuMatcher,
+        'matchGenericMenuCandidatesToFeedbackMenus',
+      )
+      .mockResolvedValue([
+        {
+          inputMenuName: '계란',
+          menu: { id: 10, name: '(식약처_음식) 삶은 달걀' },
+        },
+        {
+          inputMenuName: '현미밥',
+          menu: { id: 20, name: '(식약처_음식) 현미밥' },
+        },
+      ]);
+    recorder.chatHistoryRepository = {
+      create: jest.fn((value) => value),
+    };
+    const saveHistory = jest
+      .spyOn(recorder.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({ id: 321 });
+
+    const response = await recorder.parseMealRecordFromChatText(
+      { id: 107 },
+      { text: '점심으로 계란 1개와 현미밥 180g' },
+    );
+
+    expect(response).toEqual({
+      chat_id: 321,
+      menu_ids: [10, 20],
+      menu_names: ['삶은 달걀', '현미밥'],
+      menu_quantities: [50, 180],
+      time: 1,
+      date: '2026-09-29',
+    });
+    expect(response).not.toHaveProperty('menu_set_ids');
+    expect(menuSetLookup).not.toHaveBeenCalled();
+    expect(saveHistory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        response_payload: expect.objectContaining({
+          meal_record_parse: expect.objectContaining({
+            menu_ids: [10, 20],
+            menu_names: ['삶은 달걀', '현미밥'],
+            menu_quantities: [50, 180],
+          }),
+        }),
+      }),
+    );
+    const savedHistory = saveHistory.mock.calls[0][0] as any;
+    expect(savedHistory.response_payload.meal_record_parse).not.toHaveProperty(
+      'menu_set_ids',
+    );
+  });
 
   it('retries meal-record parsing when a meal-mode food list is initially returned empty', async () => {
     const recorder = createRecorder();

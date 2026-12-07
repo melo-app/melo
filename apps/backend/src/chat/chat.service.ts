@@ -32,10 +32,8 @@ import { ChatNutritionLabelMenuRegisterResponseDto } from './dto/response-dto/ch
 import { ChatFoodImageRecognizedMenuResponseDto } from './dto/response-dto/chat-food-image-recognized-menu-response-dto';
 import { ChatFoodImagePositionResponseDto } from './dto/response-dto/chat-food-image-position-response-dto';
 import { NutritionLabelRecognitionResponseDto } from '../home/dto/response-dto/nutrition-label-recognition-response-dto';
-import { ChatMealRecordParseRequestDto } from './dto/request-dto/chat-meal-record-parse-request-dto';
 import { ChatMealFeedbackRequestDto } from './dto/request-dto/chat-meal-feedback-request-dto';
 import { ChatNutritionLabelMenuRegisterRequestDto } from './dto/request-dto/chat-nutrition-label-menu-register-request-dto';
-import { ChatMealRecordParseResponseDto } from './dto/response-dto/chat-meal-record-parse-response-dto';
 import { VectorSearchFailedError } from '../vector/vector-search-failure';
 import {
   canonicalizeMenuSearchName,
@@ -70,10 +68,7 @@ import {
   inferDominantValue,
   mergeMenusById,
 } from './chat-value.util';
-import {
-  normalizeCompactText,
-  normalizeMenuMatchText,
-} from './menu-text-similarity.util';
+import { normalizeCompactText } from './menu-text-similarity.util';
 import {
   ChatCategory,
   ChatClassification,
@@ -135,7 +130,6 @@ import {
 import { ChatGeminiCaller, ChatTimingLogger } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
-import { ChatMealRecorder } from './chat-meal-recorder';
 import {
   CHAT_CONSUMPTION_INTERPRETATION,
   CHAT_RECENT_TURN_LIMIT,
@@ -395,7 +389,6 @@ export class ChatService {
     private readonly chatUserRecordReader: ChatUserRecordReader,
     private readonly chatImageUploader: ChatImageUploader,
     private readonly chatConversationMemory: ChatConversationMemory,
-    private readonly chatMealRecorder: ChatMealRecorder,
     private readonly chatRecommendationCandidateFinder: ChatRecommendationCandidateFinder,
     private readonly chatGenericMenuMatcher: ChatGenericMenuMatcher,
     private readonly foodImageMenuCatalog: FoodImageMenuCatalog,
@@ -2321,172 +2314,6 @@ ${JSON.stringify(params.menus)}
         (chatHistory) => new ChatHistoryItemResponseDto(chatHistory),
       ),
     );
-  }
-
-  // 자연어 식사 기록(묶음 13)의 조립 흐름. 단계별 헬퍼는 ChatMealRecorder로 옮겼고, 이 메서드는 묶음 11의
-  // matchGenericMenuCandidatesToFeedbackMenus(벡터 매칭·#39 벡터 오류 대체)를 불러야 해서 ChatService에 남아 있다(#50 결정).
-  async parseMealRecordFromChatText(
-    user: UserEntity,
-    dto: ChatMealRecordParseRequestDto,
-  ): Promise<ChatMealRecordParseResponseDto> {
-    const text = dto.text.trim();
-    const timing = this.chatGeminiCaller.createChatTimingLogger(
-      'chat_meal_record_parse',
-      {
-        userId: user.id,
-        inputLength: text.length,
-      },
-    );
-
-    const parsedPlan =
-      await this.chatMealRecorder.generateMealRecordParsePlanWithGemini(text);
-    timing.mark('gemini_meal_record_parse_completed', {
-      parsedCount: parsedPlan.items.length,
-      hasTime: parsedPlan.time !== null,
-      hasDate: parsedPlan.date !== null,
-    });
-
-    const exactTextMenus =
-      await this.chatMealRecorder.findMealRecordMenusMentionedExactlyInText(
-        user.id,
-        text,
-        parsedPlan.items.map((item) => item.name),
-      );
-    const usedExactTextMenuIds = new Set<number>();
-    const parsedItemsWithCandidates = parsedPlan.items.map((item) => {
-      const exactTextMenu =
-        this.chatMealRecorder.pickExactTextMenuForMealRecordItem(
-          item,
-          exactTextMenus,
-          usedExactTextMenuIds,
-        );
-      const exactTextMenuName = exactTextMenu
-        ? stripPublicMenuSourcePrefix(exactTextMenu.name)
-        : null;
-
-      return {
-        item,
-        candidateName: exactTextMenuName ?? item.name,
-        originalName:
-          exactTextMenuName && exactTextMenuName !== item.name
-            ? item.name
-            : null,
-      };
-    });
-    const candidates = parsedItemsWithCandidates.map(
-      ({ item, candidateName, originalName }) => ({
-        name: candidateName,
-        originalName,
-        brand: item.brand,
-        category: item.category,
-      }),
-    );
-    const intent: ParsedChatIntent = {
-      normalized_request: text,
-      meal_time: parsedPlan.time,
-      desired_brand: this.inferDominantValue(
-        candidates.map((candidate) => candidate.brand),
-      ),
-      desired_category: this.inferDominantValue(
-        candidates.map((candidate) => candidate.category),
-      ),
-      nutrition_focus: [],
-      amount_preference: null,
-      keywords: candidates.map((candidate) => candidate.name),
-      include: this.emptyIntentConditionGroup(),
-      exclude: this.emptyIntentConditionGroup(),
-      nutrition_constraints: this.emptyNutritionConstraints(),
-    };
-
-    const matchedPairs =
-      await this.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
-        user.id,
-        candidates,
-        intent,
-        timing,
-        { forceBestVectorMatch: true },
-      );
-    const quantitiesByName = new Map<string, number[]>();
-
-    parsedItemsWithCandidates.forEach(({ item, candidateName }) => {
-      const key = this.normalizeMenuMatchText(candidateName);
-      const quantities = quantitiesByName.get(key) ?? [];
-      quantities.push(item.quantityG);
-      quantitiesByName.set(key, quantities);
-    });
-
-    const menuIds: number[] = [];
-    const menuNames: string[] = [];
-    const menuQuantities: number[] = [];
-    const matchedMenus: Array<{
-      input_menu_name: string;
-      menu_id: number;
-      menu_name: string;
-      quantity_g: number;
-    }> = [];
-
-    matchedPairs.forEach((match) => {
-      const key = this.normalizeMenuMatchText(match.inputMenuName);
-      const quantities = quantitiesByName.get(key) ?? [];
-      const quantity = quantities.shift();
-
-      if (!quantity) {
-        return;
-      }
-
-      menuIds.push(match.menu.id);
-      menuNames.push(stripPublicMenuSourcePrefix(match.menu.name));
-      menuQuantities.push(quantity);
-      matchedMenus.push({
-        input_menu_name: match.inputMenuName,
-        menu_id: match.menu.id,
-        menu_name: stripPublicMenuSourcePrefix(match.menu.name),
-        quantity_g: quantity,
-      });
-    });
-
-    timing.mark('meal_record_candidates_matched', {
-      matchedCount: menuIds.length,
-    });
-
-    const response = new ChatMealRecordParseResponseDto();
-    response.menu_ids = menuIds;
-    response.menu_names = menuNames;
-    response.menu_quantities = menuQuantities;
-
-    if (parsedPlan.time !== null) {
-      response.time = parsedPlan.time;
-    }
-
-    if (parsedPlan.date !== null) {
-      response.date = parsedPlan.date;
-    }
-
-    const chatHistory = await this.chatConversationMemory.saveNewChatHistory(
-      this.chatHistoryRepository.create({
-        user,
-        input_text: text,
-        response_payload: {
-          chat_category: 'meal_record_parse',
-          intro_message: '식사 기록 후보를 정리했어.',
-          meal_record_parse: {
-            parsed_items: parsedPlan.items,
-            matched_menus: matchedMenus,
-            menu_ids: menuIds,
-            menu_names: menuNames,
-            menu_quantities: menuQuantities,
-            ...(parsedPlan.time !== null ? { time: parsedPlan.time } : {}),
-            ...(parsedPlan.date !== null ? { date: parsedPlan.date } : {}),
-          },
-        },
-        meal_record: null,
-      }),
-    );
-
-    response.chat_id = chatHistory.id;
-
-    timing.end({ matchedCount: menuIds.length });
-    return response;
   }
 
   private buildRecommendationIntroFallback(params: {
@@ -4520,10 +4347,6 @@ ${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContex
     const intent = this.buildFeedbackIntent('조합 피드백');
 
     return this.scoreMenu(syntheticMenu, intent, userInfo, basis);
-  }
-
-  private normalizeMenuMatchText(value: string): string {
-    return normalizeMenuMatchText(value);
   }
 
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.

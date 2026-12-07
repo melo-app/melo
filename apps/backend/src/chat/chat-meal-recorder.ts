@@ -21,8 +21,19 @@ import { ChatMealRecordRequestDto } from './dto/request-dto/chat-meal-record-req
 import { ChatMealRecordDeleteRequestDto } from './dto/request-dto/chat-meal-record-delete-request-dto';
 import { ChatUserMenuSearchRequestDto } from './dto/request-dto/chat-user-menu-search-request-dto';
 import { ChatUserMenuSearchResponseDto } from './dto/response-dto/chat-user-menu-search-response-dto';
-import { asNonEmptyString, asNullableNumber } from './chat-value.util';
+import { ChatMealRecordParseRequestDto } from './dto/request-dto/chat-meal-record-parse-request-dto';
+import { ChatMealRecordParseResponseDto } from './dto/response-dto/chat-meal-record-parse-response-dto';
+import {
+  asNonEmptyString,
+  asNullableNumber,
+  inferDominantValue,
+} from './chat-value.util';
 import { normalizeMenuMatchText } from './menu-text-similarity.util';
+import {
+  ParsedChatIntent,
+  emptyIntentConditionGroup,
+  emptyNutritionConstraints,
+} from './chat-intent.util';
 import {
   buildNormalizedMenuNameSqlExpression,
   isValidGenericMenuCandidateName,
@@ -30,12 +41,14 @@ import {
 } from './chat-meal-record-menu-name.util';
 import { CHAT_RESPONSE_SYSTEM_INSTRUCTION } from './chat-text-prompt.util';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 
 // 채팅 자연어 식사 기록·사용자 메뉴 검색. 분리 지도(#23)의 "13 자연어 식사 기록" 묶음(#50에서 ChatService에서 옮김).
-// 컨트롤러가 바로 부르는 진입점(recordMealFromChat·searchUserMenusForChat·deleteMealRecordFromChat)과,
-// ChatService.parseMealRecordFromChatText가 부르는 단계(generateMealRecordParsePlanWithGemini → findMealRecordMenusMentionedExactlyInText →
-// pickExactTextMenuForMealRecordItem)가 있다. parseMealRecordFromChatText는 묶음 11의 matchGenericMenuCandidatesToFeedbackMenus
-// (벡터 매칭과 #39 벡터 오류 대체)를 불러야 해서 ChatService에 남아 있다(#50 결정. 묶음 11이 provider가 되는 8단계에서 옮긴다).
+// 컨트롤러가 바로 부르는 진입점(recordMealFromChat·searchUserMenusForChat·deleteMealRecordFromChat·parseMealRecordFromChatText)과,
+// parseMealRecordFromChatText가 부르는 단계(generateMealRecordParsePlanWithGemini → findMealRecordMenusMentionedExactlyInText →
+// pickExactTextMenuForMealRecordItem)가 있다. parseMealRecordFromChatText는 #50에서 ChatService에 남겼다가, 묶음 11이
+// ChatGenericMenuMatcher가 된 #59에서 옮겼다(#50 결정 1). 매칭은 chatGenericMenuMatcher, 기록 저장은 chatConversationMemory로 부른다.
 
 export type ChatMealRecordParsedItem = {
   name: string;
@@ -84,6 +97,8 @@ export class ChatMealRecorder {
     @InjectRepository(ChatHistoryEntity)
     private readonly chatHistoryRepository: Repository<ChatHistoryEntity>,
     private readonly chatGeminiCaller: ChatGeminiCaller,
+    private readonly chatConversationMemory: ChatConversationMemory,
+    private readonly chatGenericMenuMatcher: ChatGenericMenuMatcher,
   ) {}
 
   async recordMealFromChat(
@@ -671,6 +686,170 @@ export class ChatMealRecorder {
     }
 
     return chatHistory;
+  }
+
+  // 자연어 식사 기록(묶음 13)의 조립 흐름. 컨트롤러 POST /chat/meal-record/parse가 바로 부른다.
+  // 묶음 11의 matchGenericMenuCandidatesToFeedbackMenus(벡터 매칭·#39 벡터 오류 대체)는 ChatGenericMenuMatcher로 부른다
+  // (#50 결정 1: 묶음 11이 provider가 된 #59에서 ChatService에서 옮김).
+  async parseMealRecordFromChatText(
+    user: UserEntity,
+    dto: ChatMealRecordParseRequestDto,
+  ): Promise<ChatMealRecordParseResponseDto> {
+    const text = dto.text.trim();
+    const timing = this.chatGeminiCaller.createChatTimingLogger(
+      'chat_meal_record_parse',
+      {
+        userId: user.id,
+        inputLength: text.length,
+      },
+    );
+
+    const parsedPlan = await this.generateMealRecordParsePlanWithGemini(text);
+    timing.mark('gemini_meal_record_parse_completed', {
+      parsedCount: parsedPlan.items.length,
+      hasTime: parsedPlan.time !== null,
+      hasDate: parsedPlan.date !== null,
+    });
+
+    const exactTextMenus = await this.findMealRecordMenusMentionedExactlyInText(
+      user.id,
+      text,
+      parsedPlan.items.map((item) => item.name),
+    );
+    const usedExactTextMenuIds = new Set<number>();
+    const parsedItemsWithCandidates = parsedPlan.items.map((item) => {
+      const exactTextMenu = this.pickExactTextMenuForMealRecordItem(
+        item,
+        exactTextMenus,
+        usedExactTextMenuIds,
+      );
+      const exactTextMenuName = exactTextMenu
+        ? stripPublicMenuSourcePrefix(exactTextMenu.name)
+        : null;
+
+      return {
+        item,
+        candidateName: exactTextMenuName ?? item.name,
+        originalName:
+          exactTextMenuName && exactTextMenuName !== item.name
+            ? item.name
+            : null,
+      };
+    });
+    const candidates = parsedItemsWithCandidates.map(
+      ({ item, candidateName, originalName }) => ({
+        name: candidateName,
+        originalName,
+        brand: item.brand,
+        category: item.category,
+      }),
+    );
+    const intent: ParsedChatIntent = {
+      normalized_request: text,
+      meal_time: parsedPlan.time,
+      desired_brand: inferDominantValue(
+        candidates.map((candidate) => candidate.brand),
+      ),
+      desired_category: inferDominantValue(
+        candidates.map((candidate) => candidate.category),
+      ),
+      nutrition_focus: [],
+      amount_preference: null,
+      keywords: candidates.map((candidate) => candidate.name),
+      include: emptyIntentConditionGroup(),
+      exclude: emptyIntentConditionGroup(),
+      nutrition_constraints: emptyNutritionConstraints(),
+    };
+
+    const matchedPairs =
+      await this.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
+        user.id,
+        candidates,
+        intent,
+        timing,
+        { forceBestVectorMatch: true },
+      );
+    const quantitiesByName = new Map<string, number[]>();
+
+    parsedItemsWithCandidates.forEach(({ item, candidateName }) => {
+      const key = normalizeMenuMatchText(candidateName);
+      const quantities = quantitiesByName.get(key) ?? [];
+      quantities.push(item.quantityG);
+      quantitiesByName.set(key, quantities);
+    });
+
+    const menuIds: number[] = [];
+    const menuNames: string[] = [];
+    const menuQuantities: number[] = [];
+    const matchedMenus: Array<{
+      input_menu_name: string;
+      menu_id: number;
+      menu_name: string;
+      quantity_g: number;
+    }> = [];
+
+    matchedPairs.forEach((match) => {
+      const key = normalizeMenuMatchText(match.inputMenuName);
+      const quantities = quantitiesByName.get(key) ?? [];
+      const quantity = quantities.shift();
+
+      if (!quantity) {
+        return;
+      }
+
+      menuIds.push(match.menu.id);
+      menuNames.push(stripPublicMenuSourcePrefix(match.menu.name));
+      menuQuantities.push(quantity);
+      matchedMenus.push({
+        input_menu_name: match.inputMenuName,
+        menu_id: match.menu.id,
+        menu_name: stripPublicMenuSourcePrefix(match.menu.name),
+        quantity_g: quantity,
+      });
+    });
+
+    timing.mark('meal_record_candidates_matched', {
+      matchedCount: menuIds.length,
+    });
+
+    const response = new ChatMealRecordParseResponseDto();
+    response.menu_ids = menuIds;
+    response.menu_names = menuNames;
+    response.menu_quantities = menuQuantities;
+
+    if (parsedPlan.time !== null) {
+      response.time = parsedPlan.time;
+    }
+
+    if (parsedPlan.date !== null) {
+      response.date = parsedPlan.date;
+    }
+
+    const chatHistory = await this.chatConversationMemory.saveNewChatHistory(
+      this.chatHistoryRepository.create({
+        user,
+        input_text: text,
+        response_payload: {
+          chat_category: 'meal_record_parse',
+          intro_message: '식사 기록 후보를 정리했어.',
+          meal_record_parse: {
+            parsed_items: parsedPlan.items,
+            matched_menus: matchedMenus,
+            menu_ids: menuIds,
+            menu_names: menuNames,
+            menu_quantities: menuQuantities,
+            ...(parsedPlan.time !== null ? { time: parsedPlan.time } : {}),
+            ...(parsedPlan.date !== null ? { date: parsedPlan.date } : {}),
+          },
+        },
+        meal_record: null,
+      }),
+    );
+
+    response.chat_id = chatHistory.id;
+
+    timing.end({ matchedCount: menuIds.length });
+    return response;
   }
 
   async generateMealRecordParsePlanWithGemini(

@@ -656,7 +656,7 @@ export class ChatController {
     @Body() dto: ChatMealRecordParseRequestDto,
   ): Promise<ChatMealRecordParseResponseDto> {
     try {
-      return await this.chatService.parseMealRecordFromChatText(user, dto);
+      return await this.chatMealRecorder.parseMealRecordFromChatText(user, dto);
     } catch (error) {
       this.logChatApiError('POST /chat/meal-record/parse', user, error, {
         inputLength: dto?.text?.length ?? null,

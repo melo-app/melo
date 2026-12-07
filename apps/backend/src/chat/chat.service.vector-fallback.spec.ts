@@ -129,14 +129,6 @@ describe('ChatService vector search fallback (#39)', () => {
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
       chatConversationMemory,
-      // 자연어 식사 기록 단계(묶음 13, #50). 이 spec은 Gemini 파싱·정확 일치 조회를 spy로 막는다.
-      new ChatMealRecorder(
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        chatGeminiCaller,
-      ),
       chatRecommendationCandidateFinder,
       chatGenericMenuMatcher,
       foodImageMenuCatalog as never,
@@ -404,11 +396,20 @@ describe('ChatService vector search fallback (#39)', () => {
         new FakeMenuVectorService({ error: embeddingUnavailableError() }),
       );
       jest.spyOn(console, 'warn').mockImplementation(() => {});
+      // parseMealRecordFromChatText는 #59에서 ChatMealRecorder로 옮겼다(#50 결정 1). 위 createService의
+      // 일반 메뉴 후보 매칭 provider(벡터 Fake·DB spy 포함)와 대화 기억 provider를 그대로 넣는다.
+      // 이 테스트는 Gemini 파싱·정확 일치 조회를 spy로 막는다.
+      const recorder = new ChatMealRecorder(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        service.chatGeminiCaller,
+        service.chatConversationMemory,
+        service.chatGenericMenuMatcher,
+      ) as any;
       jest
-        .spyOn(
-          service.chatMealRecorder,
-          'generateMealRecordParsePlanWithGemini',
-        )
+        .spyOn(recorder, 'generateMealRecordParsePlanWithGemini')
         .mockResolvedValue({
           items: [
             { name: '김치찌개', brand: null, category: null, quantityG: 400 },
@@ -418,17 +419,14 @@ describe('ChatService vector search fallback (#39)', () => {
           date: '2026-12-07',
         });
       jest
-        .spyOn(
-          service.chatMealRecorder,
-          'findMealRecordMenusMentionedExactlyInText',
-        )
+        .spyOn(recorder, 'findMealRecordMenusMentionedExactlyInText')
         .mockResolvedValue([]);
-      service.chatHistoryRepository = { create: jest.fn((value) => value) };
+      recorder.chatHistoryRepository = { create: jest.fn((value) => value) };
       jest
         .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
         .mockResolvedValue({ id: 321 });
 
-      const response = await service.parseMealRecordFromChatText(
+      const response = await recorder.parseMealRecordFromChatText(
         { id: 107 },
         { text: '점심에 김치찌개랑 비빔밥 먹었어' },
       );

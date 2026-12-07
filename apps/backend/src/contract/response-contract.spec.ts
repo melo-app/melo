@@ -183,11 +183,13 @@ const homeService = {
 };
 const profileService = { getProfile: jest.fn() };
 const chatService = { getChatHistory: jest.fn() };
-// 식사 기록·메뉴 검색 라우트의 응답 계약 케이스를 더할 때 mockResolvedValue로 값을 넣는다.
+// 식사 기록·메뉴 검색·식사 기록 파싱 라우트의 응답 계약 케이스를 더할 때 mockResolvedValue로 값을 넣는다.
+// parseMealRecordFromChatText는 #59에서 ChatService에서 옮겼다.
 const chatMealRecorder = {
   recordMealFromChat: jest.fn(),
   deleteMealRecordFromChat: jest.fn(),
   searchUserMenusForChat: jest.fn(),
+  parseMealRecordFromChatText: jest.fn(),
 };
 const menstrualService = { getRecords: jest.fn() };
 const restaurantService = {
