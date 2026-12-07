@@ -12,6 +12,7 @@ import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
+import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
 import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import { ChatController } from './chat.controller';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -227,7 +228,7 @@ describe('ChatModule', () => {
     const presenter = moduleRef.get(ChatRecommendationPresenter) as any;
 
     expect(presenter).toBeInstanceOf(ChatRecommendationPresenter);
-    // 01 recommendWithPreparedContext·07 buildFeedbackChatResponse(ChatService에 남음)가 같은 싱글턴을 쓴다(#61 결정).
+    // 01 recommendWithPreparedContext(ChatService)와 07 buildFeedbackChatResponse(#67부터 ChatMealFeedbackBuilder)가 같은 싱글턴을 쓴다(#61 결정).
     expect(service.chatRecommendationPresenter).toBe(presenter);
     // Gemini 재정렬 설정(묶음 03)과 Gemini 호출은 ChatService와 같은 인스턴스다.
     expect(presenter.chatRecommendationCandidateFinder).toBe(
@@ -237,5 +238,25 @@ describe('ChatModule', () => {
       service.chatRecommendationCandidateFinder,
     );
     expect(presenter.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+  });
+
+  it('injects ChatMealFeedbackBuilder (07) into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const builder = moduleRef.get(ChatMealFeedbackBuilder) as any;
+
+    expect(builder).toBeInstanceOf(ChatMealFeedbackBuilder);
+    // 진입·조립(mealFeedback·feedback·09 feedbackFromFoodImage)은 ChatService에 남아 이 필드로 부른다(#67 결정).
+    expect(service.chatMealFeedbackBuilder).toBe(builder);
+    expect(builder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    // 아래층 provider는 ChatService와 같은 싱글턴이다.
+    expect(builder.chatGeminiCaller).toBe(service.chatGeminiCaller);
+    expect(builder.chatUserRecordReader).toBe(service.chatUserRecordReader);
+    expect(builder.chatConversationMemory).toBe(service.chatConversationMemory);
+    expect(builder.chatGenericMenuMatcher).toBe(service.chatGenericMenuMatcher);
+    expect(builder.chatRecommendationPresenter).toBe(
+      moduleRef.get(ChatRecommendationPresenter),
+    );
   });
 });

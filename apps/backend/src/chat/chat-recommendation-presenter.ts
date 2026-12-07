@@ -30,8 +30,8 @@ import type { MenuRecognitionCandidate } from './chat-image-analyzer';
 // 추천 소개문·최종 선택. 분리 지도(#23)의 "05 추천 소개문·최종 선택" 묶음(#61에서 ChatService에서 옮김).
 // Gemini 재정렬로 최종 추천 메뉴 고르기(selectFinalRankedMenus), 추천·피드백 소개문 생성(generate*WithGemini)과
 // 소개문이 실패했을 때의 대체 문장, 소개문이 언급한 메뉴를 맨 앞으로 옮기는 정렬(alignRankedMenusWithIntro)을 맡는다.
-// 진입 흐름(01 recommendWithPreparedContext, 07 buildFeedbackChatResponse)은 ChatService에 남아 이 provider를 필드로 부른다
-// (#61 결정, #50 결정 1과 같은 방식). Gemini를 부르지 않는 소개문 대체·정렬 헬퍼도 순수 함수 파일로 떼지 않고 여기에 둔다(#61 결정 1).
+// 진입 흐름 01 recommendWithPreparedContext(ChatService에 남음)와 07 buildFeedbackChatResponse(#67부터 ChatMealFeedbackBuilder)가
+// 이 provider를 필드로 부른다(#61 결정, #50 결정 1과 같은 방식). Gemini를 부르지 않는 소개문 대체·정렬 헬퍼도 순수 함수 파일로 떼지 않고 여기에 둔다(#61 결정 1).
 // 프롬프트 문자열은 옮기기 전과 같다.
 
 export type ChatIntroMessageSource =
