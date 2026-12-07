@@ -11,6 +11,7 @@ import { ChatRecommendationCandidateFinder } from './chat-recommendation-candida
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import { ChatController } from './chat.controller';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -32,7 +33,7 @@ import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
 import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
 import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50, #59, #60).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50, #59, #60, #61).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
@@ -217,5 +218,24 @@ describe('ChatModule', () => {
       moduleRef.get(ChatUserRecordReader),
     );
     expect(builder.chatUserRecordReader).toBe(service.chatUserRecordReader);
+  });
+
+  it('injects ChatRecommendationPresenter (05 → 03) into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const presenter = moduleRef.get(ChatRecommendationPresenter) as any;
+
+    expect(presenter).toBeInstanceOf(ChatRecommendationPresenter);
+    // 01 recommendWithPreparedContext·07 buildFeedbackChatResponse(ChatService에 남음)가 같은 싱글턴을 쓴다(#61 결정).
+    expect(service.chatRecommendationPresenter).toBe(presenter);
+    // Gemini 재정렬 설정(묶음 03)과 Gemini 호출은 ChatService와 같은 인스턴스다.
+    expect(presenter.chatRecommendationCandidateFinder).toBe(
+      moduleRef.get(ChatRecommendationCandidateFinder),
+    );
+    expect(presenter.chatRecommendationCandidateFinder).toBe(
+      service.chatRecommendationCandidateFinder,
+    );
+    expect(presenter.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
   });
 });

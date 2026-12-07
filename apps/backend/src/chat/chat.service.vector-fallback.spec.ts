@@ -8,6 +8,7 @@ import { ChatRecommendationCandidateFinder } from './chat-recommendation-candida
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -147,6 +148,11 @@ describe('ChatService vector search fallback (#39)', () => {
         {} as never,
         { find: jest.fn().mockResolvedValue([]) } as never,
         chatUserRecordReader,
+      ),
+      // 추천 소개문·최종 선택 provider(#61).
+      new ChatRecommendationPresenter(
+        chatGeminiCaller,
+        chatRecommendationCandidateFinder,
       ),
     ) as any;
 
