@@ -1,7 +1,7 @@
 import { ChatCategory } from './chat-intent.util';
 
 // 채팅 답변에 넣는 대화·기록 문맥의 타입과 기본 기록 기간.
-// ChatService(대화 기억·사용자 기록 조회)와 채팅 프롬프트 조립(chat-text-prompt.util)이 함께 쓴다(#42에서 옮김).
+// 대화 기억(ChatConversationMemory)·사용자 기록 조회(ChatUserRecordReader)와 채팅 프롬프트 조립(chat-text-prompt.util)이 함께 쓴다(#42에서 옮김).
 
 export const CHAT_RECORD_CONTEXT_DAYS = 3;
 export const CHAT_WEIGHT_CONTEXT_DAYS = 7;

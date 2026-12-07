@@ -2,7 +2,7 @@ import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
-import { ChatHistoryEntity } from './entity/chat-history.entity';
+import { ChatConversationMemory } from './chat-conversation-memory';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { GeminiClient } from '../gemini/gemini-client';
@@ -12,8 +12,17 @@ describe('ChatService conversation memory', () => {
   const createService = (
     geminiClient: GeminiClient = new HttpGeminiClient({} as never),
     fileStorage = new FakeFileStorage(),
-  ): ChatService =>
-    new ChatService(
+  ): ChatService => {
+    const chatGeminiCaller = new ChatGeminiCaller(geminiClient);
+    const chatUserRecordReader = new ChatUserRecordReader(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    return new ChatService(
       {} as never,
       {} as never,
       {} as never,
@@ -21,19 +30,20 @@ describe('ChatService conversation memory', () => {
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
-      {} as never,
-      new ChatGeminiCaller(geminiClient),
-      new ChatUserRecordReader(
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      ),
+      chatGeminiCaller,
+      chatUserRecordReader,
       new ChatImageUploader(fileStorage),
+      new ChatConversationMemory(
+        {} as never,
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
+        chatUserRecordReader,
+      ),
       {} as never,
       {} as never,
     );
+  };
 
   it('returns zero when chat nutrition-label weight cannot be recognized', () => {
     const service = createService() as any;
@@ -81,7 +91,9 @@ describe('ChatService conversation memory', () => {
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue(userInfo);
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue(context);
     const menstrualContext = jest.spyOn(
       service,
       'getMenstrualManagementContext',
@@ -89,7 +101,9 @@ describe('ChatService conversation memory', () => {
     jest
       .spyOn(service, 'callGeminiText')
       .mockResolvedValue('제미나이 원문 답변');
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
     const legacyPipeline = jest.spyOn(service, 'recommendWithLegacyPipeline');
 
     const response = await service.recommend(
@@ -142,13 +156,17 @@ describe('ChatService conversation memory', () => {
         goal: 0,
         target_ratio: [40, 30, 30],
       });
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue(context);
     jest
       .spyOn(service, 'callGeminiText')
       .mockResolvedValue(
         '기록해 줄게. 오늘 간식으로 방울토마토 29g, 샤인머스캣 63g을 먹었구나.',
       );
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.recommend(
       { id: 9 },
@@ -159,7 +177,9 @@ describe('ChatService conversation memory', () => {
       '말해준 식사 내용은 확인했어. 여기서는 실제 식사 기록을 저장하지 않았어.',
     );
     expect(response.intro_message).not.toContain('기록해 줄게');
-    expect(service.saveNewChatHistory).toHaveBeenCalledWith(
+    expect(
+      service.chatConversationMemory.saveNewChatHistory,
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         response_payload: expect.objectContaining({
           intro_message:
@@ -189,13 +209,17 @@ describe('ChatService conversation memory', () => {
         goal: 2,
         target_ratio: [40, 30, 30],
       });
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(context);
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue(context);
     jest
       .spyOn(service, 'callGeminiText')
       .mockResolvedValue(
         '밤크림 라떼는 달콤하고 고소한 맛이 특징이야. 간식으로 곁들이기 괜찮아. 식사 기록이나 영양 관리를 원하면 식사 기록 모드를 이용해줘.',
       );
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.recommend(
       { id: 9 },
@@ -275,14 +299,18 @@ describe('ChatService conversation memory', () => {
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue(userInfo);
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(chatContext);
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue(chatContext);
     jest
       .spyOn(service, 'getMenstrualManagementContext')
       .mockResolvedValue(menstrualContext);
     const callGemini = jest
       .spyOn(service, 'callGeminiText')
       .mockResolvedValue('월경 기록이 반영된 답변');
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.recommend(
       { id: 9 },
@@ -317,10 +345,15 @@ describe('ChatService conversation memory', () => {
       service.chatUserRecordReader,
       'getRequiredUserInfo',
     );
-    const chatContext = jest.spyOn(service, 'getRecentChatContext');
+    const chatContext = jest.spyOn(
+      service.chatConversationMemory,
+      'getRecentChatContext',
+    );
     const gemini = jest.spyOn(service, 'callGeminiText');
     const legacyPipeline = jest.spyOn(service, 'recommendWithLegacyPipeline');
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.recommend(
       { id: 9 },
@@ -349,9 +382,14 @@ describe('ChatService conversation memory', () => {
       service.chatUserRecordReader,
       'getRequiredUserInfo',
     );
-    const chatContext = jest.spyOn(service, 'getRecentChatContext');
+    const chatContext = jest.spyOn(
+      service.chatConversationMemory,
+      'getRecentChatContext',
+    );
     const gemini = jest.spyOn(service, 'callGeminiText');
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.recommend(
       { id: 9 },
@@ -411,7 +449,7 @@ describe('ChatService conversation memory', () => {
     };
     const userInfo = { goal: 0, target_ratio: [40, 30, 30] };
     const getChatContext = jest
-      .spyOn(service, 'getRecentChatContext')
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
       .mockResolvedValue(chatContext);
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
@@ -433,7 +471,9 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.personalizedManagement({ id: 41 });
 
@@ -505,7 +545,7 @@ describe('ChatService conversation memory', () => {
       target_ratio: [40, 30, 30],
     };
     const getChatContext = jest
-      .spyOn(service, 'getRecentChatContext')
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
       .mockResolvedValue(chatContext);
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
@@ -517,7 +557,9 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.managementPatternAnalysis({ id: 50 });
 
@@ -604,7 +646,9 @@ describe('ChatService conversation memory', () => {
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue(userInfo);
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue(chatContext);
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue(chatContext);
     jest
       .spyOn(service.chatUserRecordReader, 'getMealRecordContextForDate')
       .mockResolvedValue(mealRecords);
@@ -617,7 +661,9 @@ describe('ChatService conversation memory', () => {
     service.chatHistoryRepository = {
       create: jest.fn((value) => value),
     };
-    jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+      .mockResolvedValue({});
 
     const response = await service.mealFeedback(
       { id: 9 },
@@ -663,7 +709,9 @@ describe('ChatService conversation memory', () => {
     jest
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue({});
-    jest.spyOn(service, 'getRecentChatContext').mockResolvedValue({});
+    jest
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
+      .mockResolvedValue({});
     jest
       .spyOn(service.chatUserRecordReader, 'getMealRecordContextForDate')
       .mockResolvedValue([]);
@@ -1363,7 +1411,7 @@ describe('ChatService conversation memory', () => {
       create: jest.fn((value) => value),
     };
     const saveHistory = jest
-      .spyOn(service, 'saveNewChatHistory')
+      .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
       .mockResolvedValue({ id: 321 });
 
     const response = await service.parseMealRecordFromChatText(
@@ -1712,108 +1760,6 @@ describe('ChatService conversation memory', () => {
       ),
     ).rejects.toThrow(
       'meal record mode is available only for image or meal record chat',
-    );
-  });
-
-  it('ignores legacy long-term traits without explicit user provenance', () => {
-    const service = createService() as any;
-
-    expect(
-      service.normalizeVerifiedProfileTraits(
-        '건더기 위주로 먹고 저칼로리 식이섬유 식품을 목표로 함',
-      ),
-    ).toBeNull();
-    expect(
-      service.normalizeVerifiedProfileTraits(
-        '사용자 직접 진술: 매운 음식을 선호하지 않음',
-      ),
-    ).toBe('사용자 직접 진술: 매운 음식을 선호하지 않음');
-  });
-
-  it('does not treat recommendation cards as confirmed consumption', () => {
-    const service = createService() as any;
-    const history = {
-      input_text: '저녁 추천해줘',
-      response_payload: {
-        chat_category: 'recommendation',
-        recommendations: [{ menu_id: 1, menu_name: '(식약처_음식)비빔밥' }],
-      },
-      meal_record: null,
-    } as unknown as ChatHistoryEntity;
-
-    const item = service.toConversationSummaryTranscriptItem(history);
-
-    expect(item.suggested_menu_names_not_consumed).toEqual(['비빔밥']);
-    expect(item.confirmed_meal_record).toBeNull();
-  });
-
-  it('includes only an explicit meal record as confirmed consumption', () => {
-    const service = createService() as any;
-    const history = {
-      input_text: '이걸로 기록할게',
-      response_payload: {
-        chat_category: 'feedback',
-        feedback: {
-          menus: [{ menu_id: 7, menu_name: '(식약처_음식)닭가슴살' }],
-        },
-      },
-      meal_record: {
-        time: 2,
-        menu_ids: [7],
-        menu_quantities: [120],
-        menu_input_modes: [0],
-      },
-    } as unknown as ChatHistoryEntity;
-
-    const item = service.toConversationSummaryTranscriptItem(history);
-
-    expect(item.confirmed_meal_record).toEqual({
-      time: 2,
-      menus: [
-        {
-          menu_id: 7,
-          menu_name: '닭가슴살',
-          quantity_g: 120,
-        },
-      ],
-    });
-  });
-
-  it('injects session summaries and long-term traits into Gemini context', () => {
-    const service = createService() as any;
-    const lightweightContext = service.toLightweightChatContext({
-      messages: [],
-      session_summaries: [
-        {
-          started_at: '2026-08-20T00:00:00.000Z',
-          ended_at: '2026-08-20T01:00:00.000Z',
-          summary: '사용자는 매운 음식을 피했어.',
-        },
-      ],
-      long_term_profile_traits: '반복적으로 매운 음식을 선호하지 않았어.',
-      recent_meal_records_3_days: [],
-      recent_workout_records_3_days: [],
-      recent_weight_records_7_days: [],
-      recent_step_records_7_days: [],
-      recent_water_intake_records_3_days: [],
-      previous_user_input: null,
-      previous_category: null,
-      previous_recommended_menu_names: [],
-      previous_feedback_menu_names: [],
-      previous_brand: null,
-      previous_category_name: null,
-      previous_meal_time: null,
-    });
-
-    expect(lightweightContext.session_summaries).toHaveLength(1);
-    expect(lightweightContext.long_term_profile_traits).toContain('매운 음식');
-    expect(lightweightContext.recent_meal_records_3_days).toEqual([]);
-    expect(lightweightContext.recent_workout_records_3_days).toEqual([]);
-    expect(lightweightContext.recent_weight_records_7_days).toEqual([]);
-    expect(lightweightContext.recent_step_records_7_days).toEqual([]);
-    expect(lightweightContext.recent_water_intake_records_3_days).toEqual([]);
-    expect(lightweightContext.consumption_interpretation).toContain(
-      '실제 섭취가 아니다',
     );
   });
 });

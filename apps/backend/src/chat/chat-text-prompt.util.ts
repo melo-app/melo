@@ -65,7 +65,7 @@ export const CHAT_RESPONSE_SYSTEM_INSTRUCTION = `
 - 문장 전체를 볼드 처리하지 마세요.
 `.trim();
 
-// 일반 채팅 프롬프트가 읽는 문맥 필드. ChatService의 ChatContextSummary가 이 타입을 포함한다.
+// 일반 채팅 프롬프트가 읽는 문맥 필드. ChatContextSummary(chat-conversation-memory)가 이 타입을 포함한다.
 export type ChatTextPromptContext = {
   messages: ChatContextSummaryItem[];
   session_summaries: ChatSessionSummaryItem[];

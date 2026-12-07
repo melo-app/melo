@@ -2,6 +2,7 @@ import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
+import { ChatConversationMemory } from './chat-conversation-memory';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -81,6 +82,16 @@ describe('ChatService vector search fallback (#39)', () => {
   });
 
   const createService = (menuVectorService?: FakeMenuVectorService): any => {
+    const chatGeminiCaller = new ChatGeminiCaller(
+      new HttpGeminiClient({} as never),
+    );
+    const chatUserRecordReader = new ChatUserRecordReader(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
     const service = new ChatService(
       {} as never,
       {} as never,
@@ -89,16 +100,16 @@ describe('ChatService vector search fallback (#39)', () => {
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
-      {} as never,
-      new ChatGeminiCaller(new HttpGeminiClient({} as never)),
-      new ChatUserRecordReader(
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      ),
+      chatGeminiCaller,
+      chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
+      new ChatConversationMemory(
+        {} as never,
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
+        chatUserRecordReader,
+      ),
       {
         getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
       } as never,
@@ -168,7 +179,7 @@ describe('ChatService vector search fallback (#39)', () => {
         .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
         .mockResolvedValue({ user: { id: 107 } });
       jest
-        .spyOn(service, 'getRecentChatContext')
+        .spyOn(service.chatConversationMemory, 'getRecentChatContext')
         .mockResolvedValue({ messages: [] });
       jest
         .spyOn(service, 'buildGenericMenuCandidateUserContext')
@@ -365,7 +376,9 @@ describe('ChatService vector search fallback (#39)', () => {
         .spyOn(service, 'findMealRecordMenusMentionedExactlyInText')
         .mockResolvedValue([]);
       service.chatHistoryRepository = { create: jest.fn((value) => value) };
-      jest.spyOn(service, 'saveNewChatHistory').mockResolvedValue({ id: 321 });
+      jest
+        .spyOn(service.chatConversationMemory, 'saveNewChatHistory')
+        .mockResolvedValue({ id: 321 });
 
       const response = await service.parseMealRecordFromChatText(
         { id: 107 },

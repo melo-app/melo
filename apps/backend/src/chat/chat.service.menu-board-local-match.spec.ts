@@ -2,6 +2,7 @@ import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
+import { ChatConversationMemory } from './chat-conversation-memory';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -109,6 +110,16 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     const catalog = createCatalogRepository();
     // ChatService가 직접 MySQL에서 메뉴를 읽으면 이 저장소가 불린다. 예전 전체 읽기가 여기였다.
     const chatMenuRepository = { createQueryBuilder: jest.fn() };
+    const chatGeminiCaller = new ChatGeminiCaller(
+      new HttpGeminiClient({} as never),
+    );
+    const chatUserRecordReader = new ChatUserRecordReader(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
     const service = new ChatService(
       {} as never,
       chatMenuRepository as never,
@@ -117,16 +128,16 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
-      {} as never,
-      new ChatGeminiCaller(new HttpGeminiClient({} as never)),
-      new ChatUserRecordReader(
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-        {} as never,
-      ),
+      chatGeminiCaller,
+      chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
+      new ChatConversationMemory(
+        {} as never,
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
+        chatUserRecordReader,
+      ),
       new FoodImageMenuCatalog(catalog.repository as never),
       {} as never,
       menuVectorService as never,
@@ -155,7 +166,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue({ user: { id: USER_ID } });
     jest
-      .spyOn(service, 'getRecentChatContext')
+      .spyOn(service.chatConversationMemory, 'getRecentChatContext')
       .mockResolvedValue({ messages: [] });
     jest
       .spyOn(service, 'buildGenericMenuCandidateUserContext')
