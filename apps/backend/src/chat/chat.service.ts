@@ -970,7 +970,6 @@ export class ChatService {
     intent: ParsedChatIntent;
     candidateMenus: MenuEntity[];
     recognizedCandidates?: MenuRecognitionCandidate[];
-    skipGeneratedDescriptions?: boolean;
     imageUrl?: string;
     imageSummary?: string | null;
     introSource?: ChatIntroMessageSource;

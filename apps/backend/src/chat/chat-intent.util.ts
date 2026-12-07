@@ -483,8 +483,7 @@ export const extractFallbackExcludeConditions = (
 
 // 텍스트에서 브랜드를 뽑지 않는다(항상 null). 브랜드는 Gemini 분석 결과만 쓴다.
 // 이동 전 시그니처를 그대로 두려고 쓰지 않는 인자를 남겼다.
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export const extractBrandKeyword = (input: string): string | null => {
+export const extractBrandKeyword = (_input: string): string | null => {
   return null;
 };
 
