@@ -11,9 +11,7 @@ type MenuSearchRow = {
   canonical_name: string | null;
 };
 
-export class ExpandMenuSearchCanonicalAliases1780600000000
-  implements MigrationInterface
-{
+export class ExpandMenuSearchCanonicalAliases1780600000000 implements MigrationInterface {
   name = 'ExpandMenuSearchCanonicalAliases1780600000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

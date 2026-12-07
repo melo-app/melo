@@ -134,10 +134,9 @@ export class MenuVectorService {
   }
 
   async deleteMenu(menuId: number): Promise<void> {
-    await this.query(
-      'DELETE FROM menu_vector_index WHERE menu_id = $1',
-      [menuId],
-    );
+    await this.query('DELETE FROM menu_vector_index WHERE menu_id = $1', [
+      menuId,
+    ]);
   }
 
   async findIndexedMenuIds(menuIds: number[]): Promise<Set<number>> {
@@ -246,10 +245,12 @@ export class MenuVectorService {
       overfetchLimit,
     );
 
-    return rows.map((row: { menuId: number | string; distance: number | string }) => ({
-      menuId: Number(row.menuId),
-      distance: Number(row.distance),
-    }));
+    return rows.map(
+      (row: { menuId: number | string; distance: number | string }) => ({
+        menuId: Number(row.menuId),
+        distance: Number(row.distance),
+      }),
+    );
   }
 
   // 인덱스가 HNSW(scripts/vector-db/001_create_menu_vector_index.sql)이므로 ivfflat.probes가 아니라
@@ -299,7 +300,9 @@ export class MenuVectorService {
     }
   }
 
-  private normalizeTextFilters(values: Array<string | null | undefined>): string[] {
+  private normalizeTextFilters(
+    values: Array<string | null | undefined>,
+  ): string[] {
     return Array.from(
       new Set(
         values
@@ -352,7 +355,9 @@ export class MenuVectorService {
       await queryRunner.query(
         `SET hnsw.ef_search = ${this.getHnswEfSearch(requiredRowCount)}`,
       );
-      await queryRunner.query(`SET enable_seqscan = ${forceIndex ? 'off' : 'on'}`);
+      await queryRunner.query(
+        `SET enable_seqscan = ${forceIndex ? 'off' : 'on'}`,
+      );
       await queryRunner.query(
         `SET enable_bitmapscan = ${forceIndex ? 'off' : 'on'}`,
       );

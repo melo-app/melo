@@ -31,7 +31,7 @@ export class CustomHttpExceptionFilter implements ExceptionFilter {
         : HttpStatus.INTERNAL_SERVER_ERROR;
 
     // 기본 에러 메시지
-    let message =
+    const message =
       exception instanceof HttpException
         ? exception.getResponse()['message']
         : exception.message || 'An unexpected error occurred';

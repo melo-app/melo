@@ -120,7 +120,8 @@ export class RegisterUserInfoRequestDto {
 
   @ApiProperty({
     type: [Number],
-    description: '탄단지 비율. 각 값은 소수 1자리까지 허용되며 합은 100이어야 합니다.',
+    description:
+      '탄단지 비율. 각 값은 소수 1자리까지 허용되며 합은 100이어야 합니다.',
     example: [65.5, 9.5, 25],
   })
   @IsNotEmpty()
@@ -194,8 +195,8 @@ export class RegisterUserInfoRequestDto {
   @Transform(({ value, obj }) =>
     obj?.job_type === WORKER_JOB_TYPE ? value : null,
   )
-  @ValidateIf((dto: RegisterUserInfoRequestDto) =>
-    dto.job_type === WORKER_JOB_TYPE,
+  @ValidateIf(
+    (dto: RegisterUserInfoRequestDto) => dto.job_type === WORKER_JOB_TYPE,
   )
   @IsNotEmpty()
   @IsInt()

@@ -214,8 +214,8 @@ export class ChatMealFeedbackBuilder {
       });
     };
 
-    let validatedMatchedMenus = matchedMenus;
-    let feedback = buildFeedbackPayload(validatedMatchedMenus);
+    const validatedMatchedMenus = matchedMenus;
+    const feedback = buildFeedbackPayload(validatedMatchedMenus);
     const combinationNutrition = this.sumFeedbackNutrition(
       validatedMatchedMenus,
     );

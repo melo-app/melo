@@ -27,7 +27,8 @@ export class ProfileRatioSumTo100Constraint implements ValidatorConstraintInterf
 export class UpdateTargetRatioRequestDto {
   @ApiProperty({
     type: [Number],
-    description: '탄단지 비율. 각 값은 소수 1자리까지 허용되며 합은 100이어야 합니다.',
+    description:
+      '탄단지 비율. 각 값은 소수 1자리까지 허용되며 합은 100이어야 합니다.',
     example: [45.5, 29.5, 25],
   })
   @IsNotEmpty()

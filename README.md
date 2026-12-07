@@ -52,7 +52,7 @@ make backend-deps-check   # 루트 package.json overrides가 package-lock.json�
 make api-types-typecheck  # packages/api-types 보조 타입 검사
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
-make backend-lint    # 백엔드 lint 검사만(--fix 없음). 기존 오류가 있어 make check에는 없다
+make backend-lint    # 백엔드 lint 검사만(--fix 없음, make check에 포함)
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
 make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)

@@ -209,7 +209,7 @@ export class ChatRecommendationCandidateFinder {
   }
 
   private shouldUseDefaultRecommendationMenuScope(
-    intent: ParsedChatIntent,
+    _intent: ParsedChatIntent,
   ): boolean {
     return false;
   }

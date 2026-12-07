@@ -52,7 +52,8 @@ export class ChatHistoryItemResponseDto {
   @ApiProperty({
     type: ChatMealRecordResponseDto,
     nullable: true,
-    description: '해당 채팅에서 식사 기록을 진행한 경우 저장되는 식사 기록 메타데이터',
+    description:
+      '해당 채팅에서 식사 기록을 진행한 경우 저장되는 식사 기록 메타데이터',
   })
   meal_record: ChatMealRecordResponseDto | null;
 

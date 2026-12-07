@@ -64,5 +64,4 @@ export class ChatRecommendItemResponseDto {
     example: 84.6,
   })
   score: number;
-
 }

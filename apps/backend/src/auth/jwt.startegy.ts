@@ -39,7 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException('Invalid or expired accessToken');
       }
       return member;
-    } catch (err) {
+    } catch {
       throw new UnauthorizedException('Invalid or expired accessToken');
     }
   }

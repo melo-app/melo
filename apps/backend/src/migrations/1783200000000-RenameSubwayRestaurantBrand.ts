@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class RenameSubwayRestaurantBrand1783200000000
-  implements MigrationInterface
-{
+export class RenameSubwayRestaurantBrand1783200000000 implements MigrationInterface {
   name = 'RenameSubwayRestaurantBrand1783200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

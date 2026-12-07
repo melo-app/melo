@@ -75,9 +75,7 @@ export const FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS = [
 ] as const;
 
 const normalizeFoodImageMatchText = (value: string): string =>
-  (value ?? '')
-    .toLowerCase()
-    .replace(/[^\w가-힣]/g, '');
+  (value ?? '').toLowerCase().replace(/[^\w가-힣]/g, '');
 
 type FoodImageScoringCandidate = {
   name: string;
