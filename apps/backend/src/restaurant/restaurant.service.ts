@@ -802,6 +802,7 @@ export class RestaurantService {
     return true;
   }
 
+  // restaurant-recommendation-ranking.util에 같은 본문의 numberValue가 있다(#68). 바꾸면 함께 바꾼다.
   private numberValue(value: number | string | null | undefined): number {
     const converted = Number(value);
     return Number.isFinite(converted) ? converted : 0;

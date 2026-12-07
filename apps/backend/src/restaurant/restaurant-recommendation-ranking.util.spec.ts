@@ -1,4 +1,5 @@
 import {
+  RestaurantRankingMenu,
   assignRecommendations,
   fallbackRankings,
 } from './restaurant-recommendation-ranking.util';
@@ -15,22 +16,20 @@ import {
 // - 값이 null·숫자가 아닌 문자열이면 0으로 본다. DB decimal 문자열('500')은 숫자로 바꾼다.
 // - 모든 기준이 같으면 입력 순서를 지킨다(Array.prototype.sort는 안정 정렬).
 
-type Menu = {
-  id: number;
-  calories: number | string | null;
-  carbs: number | string | null;
-  protein: number | string | null;
-  fat: number | string | null;
-};
+// DB decimal 컬럼은 실행 중 문자열로 올 수 있어 영양값에 string·null도 받는다.
+// 필드 이름은 RestaurantRankingMenu에서 가져오므로 util 입력 타입의 필드가 바뀌면 이 spec이 컴파일되지 않는다.
+type NutritionValue = number | string | null;
+type Menu = { [K in keyof RestaurantRankingMenu]: NutritionValue };
 
 function menu(
   id: number,
-  calories: Menu['calories'],
-  carbs: Menu['carbs'],
-  protein: Menu['protein'],
-  fat: Menu['fat'],
-): Menu {
-  return { id, calories, carbs, protein, fat };
+  calories: NutritionValue,
+  carbs: NutritionValue,
+  protein: NutritionValue,
+  fat: NutritionValue,
+): RestaurantRankingMenu {
+  const value: Menu = { id, calories, carbs, protein, fat };
+  return value as RestaurantRankingMenu;
 }
 
 // 기본 메뉴 4개. 탄단지 칼로리와 균형 거리:
@@ -52,7 +51,7 @@ describe('fallbackRankings', () => {
     // 저칼로리: 200(3) < 350(4) < 500(1) < 600(2)
     // 단백질: 40(3) > 30(1) = 30(2) > 0(4, null). 1·2는 단백질이 같아 칼로리 500 < 600으로 1이 앞
     // 균형: 거리 0(2) < 0.2(1) < 1.2(3) < 탄단지 없음(4)
-    expect(fallbackRankings(baseMenus as never)).toEqual({
+    expect(fallbackRankings(baseMenus)).toEqual({
       저칼로리: [3, 4, 1, 2],
       단백질: [3, 1, 2, 4],
       균형: [2, 1, 3, 4],
@@ -81,7 +80,7 @@ describe('fallbackRankings', () => {
       menu(12, 300, 30, 10, 10),
     ];
 
-    expect(fallbackRankings(menus as never)).toEqual({
+    expect(fallbackRankings(menus)).toEqual({
       저칼로리: [12, 11, 10],
       단백질: [11, 10, 12],
       균형: [12, 11, 10],
@@ -94,7 +93,7 @@ describe('fallbackRankings', () => {
     // 거리가 같아 칼로리 300(21) < 650(20)으로 21이 앞
     const menus = [menu(20, 650, 75, 30, 20), menu(21, 300, 37.5, 15, 10)];
 
-    expect(fallbackRankings(menus as never).균형).toEqual([21, 20]);
+    expect(fallbackRankings(menus).균형).toEqual([21, 20]);
   });
 
   it('reads decimal strings as numbers and missing values as zero', () => {
@@ -109,7 +108,7 @@ describe('fallbackRankings', () => {
       menu(32, 300, null, null, null),
     ];
 
-    const rankings = fallbackRankings(menus as never);
+    const rankings = fallbackRankings(menus);
 
     expect(rankings.저칼로리).toEqual([31, 32, 30]);
     expect(rankings.단백질).toEqual([30, 31, 32]);
@@ -173,8 +172,10 @@ describe('assignRecommendations', () => {
     // 저칼로리: 3·4 → [3, 4]. 가져간 메뉴 {3,4}
     // 단백질: 3·4를 빼면 1·2 → [1, 2]. 가져간 메뉴 {1,2,3,4}
     // 균형: 남은 메뉴가 없어 순위 앞 2·1로 채움 → [2, 1]
-    expect(
-      assignRecommendations(fallbackRankings(baseMenus as never), 2),
-    ).toEqual({ 저칼로리: [3, 4], 단백질: [1, 2], 균형: [2, 1] });
+    expect(assignRecommendations(fallbackRankings(baseMenus), 2)).toEqual({
+      저칼로리: [3, 4],
+      단백질: [1, 2],
+      균형: [2, 1],
+    });
   });
 });

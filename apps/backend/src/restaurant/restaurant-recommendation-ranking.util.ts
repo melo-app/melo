@@ -1,5 +1,5 @@
 import { RestaurantMenuFilter } from './dto/request-dto/restaurant-detail-request-dto';
-import { RestaurantMenuEntity } from './entity/restaurant-menu.entity';
+import type { RestaurantMenuEntity } from './entity/restaurant-menu.entity';
 import type { RestaurantMenuRankings } from '../chat/chat.service';
 
 // 식당 메뉴 추천의 규칙 기반 순위와 필터 간 메뉴 배정(핵심 범위 "식당 메뉴 추천 순위", docs/core-scope.md).
@@ -108,6 +108,7 @@ function balanceDistance(menu: RestaurantRankingMenu): number {
 }
 
 // RestaurantService.numberValue와 같은 본문(서비스는 응답 변환에도 써서 그대로 둔다).
+// 한쪽 변환 규칙을 바꾸면 다른 쪽도 바꾼다. 다르면 순위에 쓴 값과 응답에 보이는 값이 어긋난다.
 function numberValue(value: number | string | null | undefined): number {
   const converted = Number(value);
   return Number.isFinite(converted) ? converted : 0;
