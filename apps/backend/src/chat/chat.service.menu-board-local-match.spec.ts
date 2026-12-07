@@ -157,7 +157,6 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     const service = new ChatService(
       chatMenuRepository as never,
       {} as never,
-      {} as never,
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),

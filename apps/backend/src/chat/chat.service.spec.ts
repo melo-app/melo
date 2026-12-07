@@ -54,7 +54,6 @@ describe('ChatService conversation memory', () => {
     return new ChatService(
       {} as never,
       {} as never,
-      {} as never,
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(fileStorage),

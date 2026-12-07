@@ -22,6 +22,7 @@ import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
+import { ChatRestaurantMenuRanker } from './chat-restaurant-menu-ranker';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
 import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
@@ -76,8 +77,10 @@ dotenv.config();
     ChatManagementContextBuilder,
     ChatRecommendationPresenter,
     ChatMealFeedbackBuilder,
+    ChatRestaurantMenuRanker,
     JwtStrategy,
   ],
-  exports: [ChatService, JwtModule, PassportModule],
+  // RestaurantModule이 식당 메뉴 추천 순위를 쓰려고 ChatRestaurantMenuRanker를 가져간다(#68).
+  exports: [ChatService, ChatRestaurantMenuRanker, JwtModule, PassportModule],
 })
 export class ChatModule {}

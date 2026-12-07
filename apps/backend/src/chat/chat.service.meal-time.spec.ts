@@ -26,7 +26,6 @@ const createService = (geminiIntent: Record<string, unknown>): any => {
   const service = new ChatService(
     {} as never,
     {} as never,
-    {} as never,
     chatGeminiCaller as never,
     {} as never,
     {} as never,

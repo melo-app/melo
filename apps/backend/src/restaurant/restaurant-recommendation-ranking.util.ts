@@ -1,6 +1,6 @@
 import { RestaurantMenuFilter } from './dto/request-dto/restaurant-detail-request-dto';
 import type { RestaurantMenuEntity } from './entity/restaurant-menu.entity';
-import type { RestaurantMenuRankings } from '../chat/chat.service';
+import type { RestaurantMenuRankings } from '../chat/chat-restaurant-menu-ranker';
 
 // 식당 메뉴 추천의 규칙 기반 순위와 필터 간 메뉴 배정(핵심 범위 "식당 메뉴 추천 순위", docs/core-scope.md).
 // #68에서 RestaurantService private 메서드를 본문 그대로 옮긴 순수 함수다(DB·Gemini 없이 입력 → 출력).
