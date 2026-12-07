@@ -35,7 +35,6 @@ import {
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
 import {
   asNonEmptyString,
-  asNullableNumber,
   firstDefined,
   inferDominantValue,
   mergeMenusById,
@@ -51,8 +50,6 @@ import {
   buildFallbackIntent,
   emptyIntentConditionGroup,
   emptyNutritionConstraints,
-  extractBrandKeyword,
-  extractCategoryKeyword,
   extractFeedbackMenuNamesFallback,
   getContextMenuNames,
   hasFoodOrMealCardSignal,
@@ -74,8 +71,6 @@ import {
   MEAL_TIME_SHARE_MAP,
   ScoreBreakdown,
   buildRecommendationBasis,
-  getEffectiveCarbs,
-  getEffectiveFat,
   normalizeTargetRatio,
   scoreMenu,
 } from './chat-recommendation-score.util';
@@ -179,8 +174,6 @@ export type RestaurantRecommendationUserContext = {
 export class ChatService {
   private readonly mealTimeShareMap = MEAL_TIME_SHARE_MAP;
   constructor(
-    @InjectRepository(UserEntity)
-    private readonly userRepository: Repository<UserEntity>,
     @InjectRepository(MenuEntity)
     private readonly menuRepository: Repository<MenuEntity>,
     @InjectRepository(ChatHistoryEntity)
@@ -2031,14 +2024,6 @@ ${JSON.stringify(params.menus)}
     return normalizeTargetRatio(targetRatio);
   }
 
-  private getEffectiveCarbs(menu: MenuEntity): number {
-    return getEffectiveCarbs(menu);
-  }
-
-  private getEffectiveFat(menu: MenuEntity): number {
-    return getEffectiveFat(menu);
-  }
-
   private scoreMenu(
     menu: MenuEntity,
     intent: ParsedChatIntent,
@@ -2309,14 +2294,6 @@ ${input}
     return buildFallbackIntent(input);
   }
 
-  private extractBrandKeyword(input: string): string | null {
-    return extractBrandKeyword(input);
-  }
-
-  private extractCategoryKeyword(input: string): string | null {
-    return extractCategoryKeyword(input);
-  }
-
   private normalizeCategoryKeyword(input: string | null): string | null {
     return normalizeCategoryKeyword(input);
   }
@@ -2467,11 +2444,6 @@ ${JSON.stringify({
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private asNonEmptyString(value: unknown): string | null {
     return asNonEmptyString(value);
-  }
-
-  // 본문은 chat-value.util로 옮겼다. 여러 묶음의 this.asNullableNumber 호출부를 그대로 두려고 남긴 위임.
-  private asNullableNumber(value: unknown): number | null {
-    return asNullableNumber(value);
   }
 
   private firstDefined(...values: unknown[]): unknown {

@@ -132,7 +132,6 @@ describe('ChatService vector search fallback (#39)', () => {
       {} as never,
       {} as never,
       {} as never,
-      {} as never,
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),

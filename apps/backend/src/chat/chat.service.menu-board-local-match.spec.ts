@@ -155,7 +155,6 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       chatRecommendationCandidateFinder,
     );
     const service = new ChatService(
-      {} as never,
       chatMenuRepository as never,
       {} as never,
       {} as never,
