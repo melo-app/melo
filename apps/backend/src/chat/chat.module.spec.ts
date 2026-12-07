@@ -9,8 +9,12 @@ import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
+import { ChatManagementContextBuilder } from './chat-management-context-builder';
+import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import { ChatController } from './chat.controller';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
+import { FoodImageMenuMatcher } from '../food-image/food-image-menu-matcher';
 import { MenuVectorService } from '../vector/menu-vector.service';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { MenuSetEntity } from '../home/entity/menu-set.entity';
@@ -28,7 +32,7 @@ import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
 import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
 import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50, #59).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50, #59, #60).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
@@ -165,5 +169,53 @@ describe('ChatModule', () => {
     expect(matcher.foodImageMenuCatalog).toBe(service.foodImageMenuCatalog);
     expect(matcher.menuVectorService).toBe(moduleRef.get(MenuVectorService));
     expect(finder.menuVectorService).toBe(matcher.menuVectorService);
+  });
+
+  it('injects ChatImageAnalyzer into ChatService and ChatController', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const controller = moduleRef.get(ChatController) as any;
+    const analyzer = moduleRef.get(ChatImageAnalyzer) as any;
+
+    expect(analyzer).toBeInstanceOf(ChatImageAnalyzer);
+    // 이미지 흐름 진입 메서드(ChatService에 남음)와 영양성분표 메뉴 등록 라우트(컨트롤러)가 같은 싱글턴을 쓴다(#60 결정).
+    expect(service.chatImageAnalyzer).toBe(analyzer);
+    expect(controller.chatImageAnalyzer).toBe(analyzer);
+    // 음식 사진 매칭은 이 provider로 옮겨 ChatService는 FoodImageMenuMatcher를 주입받지 않는다.
+    expect(service.foodImageMenuMatcher).toBeUndefined();
+    expect(analyzer.foodImageMenuMatcher).toBe(
+      moduleRef.get(FoodImageMenuMatcher),
+    );
+    expect(analyzer.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    expect(analyzer.menuRepository.entity).toBe(MenuEntity);
+    expect(analyzer.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+    expect(analyzer.chatConversationMemory).toBe(
+      moduleRef.get(ChatConversationMemory),
+    );
+    // 메뉴판 후보 생성이 부르는 일반 메뉴 후보 정규화(묶음 11)도 같은 싱글턴이다.
+    expect(analyzer.chatGenericMenuMatcher).toBe(
+      moduleRef.get(ChatGenericMenuMatcher),
+    );
+  });
+
+  it('injects ChatManagementContextBuilder with the menstrual cycle repository into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const builder = moduleRef.get(ChatManagementContextBuilder) as any;
+
+    expect(builder).toBeInstanceOf(ChatManagementContextBuilder);
+    // 개인화 관리·30일 패턴 분석 진입(ChatService에 남음)과 채팅 추천의 생리주기 문맥이 같은 싱글턴을 쓴다(#60 결정).
+    expect(service.chatManagementContextBuilder).toBe(builder);
+    // 생리 기록 저장소는 이 provider로 옮겨 ChatService는 주입받지 않는다.
+    expect(service.menstrualCycleRepository).toBeUndefined();
+    expect(builder.menstrualCycleRepository.entity).toBe(MenstrualCycleEntity);
+    expect(builder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    // 30일 패턴의 걸음 소모 칼로리 추정은 ChatService와 같은 기록 조회 provider를 쓴다.
+    expect(builder.chatUserRecordReader).toBe(
+      moduleRef.get(ChatUserRecordReader),
+    );
+    expect(builder.chatUserRecordReader).toBe(service.chatUserRecordReader);
   });
 });

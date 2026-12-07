@@ -2,12 +2,21 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 
 // FileStorage 테스트("ChatService with FileStorage")는 chat-image-uploader.spec.ts로 옮겼다(#48).
 function createService() {
   const gemini = new FakeGeminiClient();
   const service = Object.create(ChatService.prototype) as any;
+  service.chatGeminiCaller = new ChatGeminiCaller(gemini);
+  return { service, gemini };
+}
+
+// 메뉴판 rematch는 이미지 흐름 단계 provider로 옮겼다(#60).
+function createImageAnalyzer() {
+  const gemini = new FakeGeminiClient();
+  const service = Object.create(ChatImageAnalyzer.prototype) as any;
   service.chatGeminiCaller = new ChatGeminiCaller(gemini);
   return { service, gemini };
 }
@@ -29,7 +38,7 @@ describe('ChatService with GeminiClient', () => {
     const candidates = [{ id: 1, name: '아메리카노' }];
 
     it('uses the Gemini selection when it succeeds', async () => {
-      const { service, gemini } = createService();
+      const { service, gemini } = createImageAnalyzer();
       gemini.respondJson({ candidate_menu_ids: [1, 99] });
 
       await expect(
@@ -38,7 +47,7 @@ describe('ChatService with GeminiClient', () => {
     });
 
     it('returns no menus when every Gemini model fails or times out', async () => {
-      const { service, gemini } = createService();
+      const { service, gemini } = createImageAnalyzer();
       gemini.failUnavailable();
 
       await expect(
@@ -47,7 +56,7 @@ describe('ChatService with GeminiClient', () => {
     });
 
     it('rethrows request cancellation instead of falling back', async () => {
-      const { service, gemini } = createService();
+      const { service, gemini } = createImageAnalyzer();
       const canceled = Object.assign(new Error('canceled'), {
         name: 'CanceledError',
       });

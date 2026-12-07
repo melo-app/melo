@@ -2,14 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from '../auth/entity/user/user.entity';
 import { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
 import { MenuEntity } from '../home/entity/menu.entity';
-import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import {
   roundNullableToOneDecimal,
   roundToOneDecimal,
@@ -28,38 +26,15 @@ import { ChatFeedbackMenuResponseDto } from './dto/response-dto/chat-feedback-me
 import { ChatMenuBoardRecommendResponseDto } from './dto/response-dto/chat-menu-board-recommend-response-dto';
 import { ChatFoodImageFeedbackResponseDto } from './dto/response-dto/chat-food-image-feedback-response-dto';
 import { ChatNutritionLabelFeedbackResponseDto } from './dto/response-dto/chat-nutrition-label-feedback-response-dto';
-import { ChatNutritionLabelMenuRegisterResponseDto } from './dto/response-dto/chat-nutrition-label-menu-register-response-dto';
-import { ChatFoodImageRecognizedMenuResponseDto } from './dto/response-dto/chat-food-image-recognized-menu-response-dto';
-import { ChatFoodImagePositionResponseDto } from './dto/response-dto/chat-food-image-position-response-dto';
 import { NutritionLabelRecognitionResponseDto } from '../home/dto/response-dto/nutrition-label-recognition-response-dto';
 import { ChatMealFeedbackRequestDto } from './dto/request-dto/chat-meal-feedback-request-dto';
-import { ChatNutritionLabelMenuRegisterRequestDto } from './dto/request-dto/chat-nutrition-label-menu-register-request-dto';
 import { VectorSearchFailedError } from '../vector/vector-search-failure';
-import {
-  canonicalizeMenuSearchName,
-  normalizeMenuSearchName,
-  stripPublicMenuSourcePrefix,
-} from '../utils/menu-name.util';
-import {
-  SUGAR_ALTERNATIVE_PROMPT_SECTION,
-  isGramUnitText,
-} from '../utils/nutrition-label.util';
-import {
-  FOOD_IMAGE_CORE_DETECTION_PROMPT_RULES,
-  FOOD_IMAGE_DISH_GROUPING_PROMPT_RULES,
-} from '../utils/food-image-recognition.util';
+import { stripPublicMenuSourcePrefix } from '../utils/menu-name.util';
 import {
   isRequestCancellationError,
   throwIfRequestAborted,
 } from '../utils/request-abort.util';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
-import { FoodImageMenuMatcher } from '../food-image/food-image-menu-matcher';
-import {
-  FoodImageMatchPrediction,
-  FoodImageMenuCandidate,
-  FoodImageMenuMatch,
-} from '../food-image/food-image.types';
-import { calculateMifflinStJeorBmr } from '../utils/bmr.util';
 import {
   asNonEmptyString,
   asNullableNumber,
@@ -109,13 +84,6 @@ import {
   scoreMenu,
 } from './chat-recommendation-score.util';
 import {
-  FoodImageDimensions,
-  FoodImagePosition,
-  getImageDimensions,
-  normalizeFoodImagePosition,
-  roundNormalizedCoordinate,
-} from './food-image-geometry.util';
-import {
   CHAT_RECORD_CONTEXT_DAYS,
   CHAT_STEPS_CONTEXT_DAYS,
   ChatRecordContextDays,
@@ -136,7 +104,11 @@ import {
   ChatContextSummary,
   ChatConversationMemory,
 } from './chat-conversation-memory';
-import { formatKoreaDateTime } from './chat-korea-date.util';
+import {
+  addDateOnlyDays,
+  formatKoreaDate,
+  formatKoreaDateTime,
+} from './chat-korea-date.util';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import {
   ChatGenericMenuMatcher,
@@ -144,29 +116,22 @@ import {
   GenericMenuCandidatePlan,
   GenericMenuCandidateUserContext,
 } from './chat-generic-menu-matcher';
-
-const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
-  LOW_IMAGE_QUALITY: 'food image quality is too low',
-  FOOD_TOO_SMALL: 'food in image is too small',
-  TOO_BLURRY: 'food image is too blurry',
-  POOR_LIGHTING: 'food image lighting is too poor',
-  FOOD_OCCLUDED: 'food is occluded or cut off',
-  NO_FOOD_DETECTED: 'no food detected in image',
-  NO_MATCHING_MENU: 'no recognizable menu matched candidates',
-} as const;
+import {
+  ChatImageAnalyzer,
+  FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES,
+  MenuRecognitionCandidate,
+  RecognizedFoodImageMenu,
+} from './chat-image-analyzer';
+import {
+  ChatManagementContextBuilder,
+  PERSONALIZED_MANAGEMENT_INPUT,
+} from './chat-management-context-builder';
 const RESTAURANT_RECOMMENDATION_RANKING_SIZE = 10;
 const PERSONALIZED_MANAGEMENT_MEAL_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_WORKOUT_CONTEXT_DAYS = 7;
 const PERSONALIZED_MANAGEMENT_WEIGHT_CONTEXT_DAYS = 30;
-const PERSONALIZED_MANAGEMENT_INPUT = '나에게 맞는 관리법을 알려줘';
 const MANAGEMENT_PATTERN_ANALYSIS_INPUT = '나의 최근 30일 관리 패턴을 분석해줘';
 const MANAGEMENT_PATTERN_ANALYSIS_CONTEXT_DAYS = 30;
-const PERSONALIZED_MANAGEMENT_PREVIOUS_FEEDBACK_LIMIT = 3;
-const DEFAULT_MENSTRUAL_CYCLE_DAYS = 28;
-const MIN_NORMAL_MENSTRUAL_CYCLE_DAYS = 14;
-const MAX_NORMAL_MENSTRUAL_CYCLE_DAYS = 45;
-const MIN_PERSONALIZED_CYCLE_INTERVAL_COUNT = 2;
-const MAX_PERSONALIZED_CYCLE_INTERVAL_COUNT = 6;
 
 type ChatIntroMessageSource =
   | 'text_recommendation'
@@ -174,27 +139,6 @@ type ChatIntroMessageSource =
   | 'menu_board_recommendation'
   | 'food_image_feedback'
   | 'nutrition_label_feedback';
-type NutritionLabelRecognitionValue = {
-  unit: number;
-  weight: number;
-  calories: number;
-  carbs: number | null;
-  sugars: number | null;
-  sugar_alchol: number | null;
-  dietary_fiber: number | null;
-  protein: number | null;
-  fat: number | null;
-  sat_fat: number | null;
-  trans_fat: number | null;
-  un_sat_fat: number | null;
-  sodium: number | null;
-  caffeine: number | null;
-  potassium: number | null;
-  cholesterol: number | null;
-  alcohol: number | null;
-};
-type FoodImageRecognitionFailureReason =
-  keyof typeof FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES;
 
 type ChatAnalysis = {
   classification: ChatClassification;
@@ -238,50 +182,6 @@ type MealFeedbackMacroScoreItem = {
   grade: '적절' | '약간 불균형' | '불균형' | '심한 불균형';
   score: number;
   max_score: number;
-};
-
-type MenstrualPhaseDateRange = {
-  start_date: string;
-  end_date: string;
-};
-
-type MenstrualPhaseName = '월경기' | '난포기' | '배란기' | '황체기';
-
-type MenstrualPhaseContext = MenstrualPhaseDateRange & {
-  phase: MenstrualPhaseName;
-};
-
-type MenstrualCycleManagementContextItem = {
-  cycle_number: number;
-  recording_status: 'ongoing' | 'completed';
-  end_date_confirmed: boolean;
-  recorded_menstrual_period: MenstrualPhaseDateRange;
-  menstrual_phase: MenstrualPhaseDateRange;
-  follicular_phase: MenstrualPhaseDateRange | null;
-  ovulation_phase: MenstrualPhaseDateRange | null;
-  luteal_phase: MenstrualPhaseDateRange | null;
-};
-
-type MenstrualManagementContext = {
-  reference_date: string;
-  data_available: boolean;
-  recorded_cycle_count: number;
-  cycle_length_days: number | null;
-  cycle_length_source: 'recent_average' | 'default_28_days' | null;
-  normal_cycle_intervals_used: number[];
-  cycles: MenstrualCycleManagementContextItem[];
-  latest_cycle_ongoing: boolean;
-  latest_cycle_end_date_confirmed: boolean | null;
-  current_phase: MenstrualPhaseContext | null;
-  current_phase_starts_today: boolean;
-  next_phase: MenstrualPhaseContext | null;
-  next_phase_starts_today: boolean;
-  next_expected_menstrual_date: string | null;
-};
-
-type PreviousPersonalizedManagementFeedback = {
-  created_at: string;
-  intro_message: string;
 };
 
 export type RestaurantRecommendationFilter = '균형' | '저칼로리' | '단백질';
@@ -332,43 +232,12 @@ type RankedMenu = {
   score: ScoreBreakdown;
 };
 
-type MenuRecognitionCandidate = {
-  id: number;
-  name: string;
-  brand: string | null;
-  category: string | null;
-  unit?: number;
-  ownerUserId?: number | null;
-  frequentRank?: number;
-};
-
 type ComparisonMenuMatch = {
   inputMenuName: string;
   menu: MenuEntity;
   estimatedQuantity?: number | null;
   estimatedQuantityUnit?: 'g' | 'ml' | null;
   quantityConfidence?: number | null;
-};
-
-type MenuBoardRecognitionResult = {
-  recognizedTexts: string[];
-  inferredBrand: string | null;
-  inferredCategory: string | null;
-};
-
-type FoodImagePrediction = FoodImageMatchPrediction & {
-  position: FoodImagePosition;
-  estimatedQuantityUnit: 'g' | 'ml' | null;
-};
-
-type RecognizedFoodImageMenu = FoodImageMenuMatch & {
-  position: FoodImagePosition;
-};
-
-type FoodImageMenuRecognitionResult = {
-  introMessage: string | null;
-  imageSummary: string | null;
-  foods: RecognizedFoodImageMenu[];
 };
 
 @Injectable()
@@ -379,8 +248,6 @@ export class ChatService {
     private readonly userRepository: Repository<UserEntity>,
     @InjectRepository(MenuEntity)
     private readonly menuRepository: Repository<MenuEntity>,
-    @InjectRepository(MenstrualCycleEntity)
-    private readonly menstrualCycleRepository: Repository<MenstrualCycleEntity>,
     @InjectRepository(ChatHistoryEntity)
     private readonly chatHistoryRepository: Repository<ChatHistoryEntity>,
     @InjectRepository(ChatUserMemoryEntity)
@@ -392,7 +259,8 @@ export class ChatService {
     private readonly chatRecommendationCandidateFinder: ChatRecommendationCandidateFinder,
     private readonly chatGenericMenuMatcher: ChatGenericMenuMatcher,
     private readonly foodImageMenuCatalog: FoodImageMenuCatalog,
-    private readonly foodImageMenuMatcher: FoodImageMenuMatcher,
+    private readonly chatImageAnalyzer: ChatImageAnalyzer,
+    private readonly chatManagementContextBuilder: ChatManagementContextBuilder,
   ) {}
 
   async recommend(
@@ -433,13 +301,15 @@ export class ChatService {
     const [userInfo, chatContext, menstrualContext] = await Promise.all([
       this.chatUserRecordReader.getRequiredUserInfo(user.id),
       this.chatConversationMemory.getRecentChatContext(user.id),
-      this.getMenstrualManagementContext(user.id),
+      this.chatManagementContextBuilder.getMenstrualManagementContext(user.id),
     ]);
     const generatedAnswer = await this.callGeminiText(
       input,
       chatContext,
       userInfo,
-      this.buildMenstrualChatRequestContext(menstrualContext),
+      this.chatManagementContextBuilder.buildMenstrualChatRequestContext(
+        menstrualContext,
+      ),
       true,
     );
     const answer = this.sanitizeGeneralChatAnswer(generatedAnswer);
@@ -480,14 +350,17 @@ export class ChatService {
         CHAT_RECENT_TURN_LIMIT,
         recordContextDays,
       ),
-      this.getMenstrualManagementContext(user.id),
-      this.getRecentPersonalizedManagementFeedback(user.id),
+      this.chatManagementContextBuilder.getMenstrualManagementContext(user.id),
+      this.chatManagementContextBuilder.getRecentPersonalizedManagementFeedback(
+        user.id,
+      ),
     ]);
-    const requestContext = this.buildPersonalizedManagementRequestContext(
-      chatContext,
-      menstrualContext,
-      previousManagementFeedbacks,
-    );
+    const requestContext =
+      this.chatManagementContextBuilder.buildPersonalizedManagementRequestContext(
+        chatContext,
+        menstrualContext,
+        previousManagementFeedbacks,
+      );
     const answer = await this.callGeminiText(
       PERSONALIZED_MANAGEMENT_INPUT,
       chatContext,
@@ -528,11 +401,12 @@ export class ChatService {
       ),
     ]);
     const referenceDate = this.formatKoreaDate(new Date());
-    const requestContext = this.buildManagementPatternAnalysisRequestContext(
-      chatContext,
-      userInfo,
-      referenceDate,
-    );
+    const requestContext =
+      this.chatManagementContextBuilder.buildManagementPatternAnalysisRequestContext(
+        chatContext,
+        userInfo,
+        referenceDate,
+      );
     const answer = await this.callGeminiText(
       MANAGEMENT_PATTERN_ANALYSIS_INPUT,
       chatContext,
@@ -552,119 +426,6 @@ export class ChatService {
     );
 
     return response;
-  }
-
-  private buildManagementPatternAnalysisRequestContext(
-    chatContext: ChatContextSummary,
-    userInfo: UserInfoEntity,
-    referenceDate: string,
-  ): string {
-    const intakeByDate = new Map<string, number>();
-    chatContext.recent_meal_records_3_days.forEach((record) => {
-      intakeByDate.set(
-        record.date,
-        (intakeByDate.get(record.date) ?? 0) +
-          Number(record.nutrition_totals.calories ?? 0),
-      );
-    });
-
-    const weightByDate = new Map<string, number>();
-    chatContext.recent_weight_records_7_days.forEach((record) => {
-      weightByDate.set(record.date, Number(record.weight_kg));
-    });
-
-    const stepsByDate = new Map<string, number>();
-    chatContext.recent_step_records_7_days.forEach((record) => {
-      stepsByDate.set(record.date, Number(record.steps));
-    });
-
-    const workoutByDate = new Map<string, number>();
-    chatContext.recent_workout_records_3_days.forEach((record) => {
-      workoutByDate.set(
-        record.date,
-        (workoutByDate.get(record.date) ?? 0) +
-          Number(record.burned_calories ?? 0),
-      );
-    });
-
-    const burnedDates = Array.from(
-      new Set([...stepsByDate.keys(), ...workoutByDate.keys()]),
-    ).sort();
-    const burnedCalories = burnedDates.map((date) => {
-      const stepsBurned = this.chatUserRecordReader.estimateStepBurnedCalories(
-        stepsByDate.get(date) ?? 0,
-        userInfo.weight,
-      );
-      const workoutBurned = roundToOneDecimal(workoutByDate.get(date) ?? 0);
-      return {
-        date,
-        total_burned_calories: roundToOneDecimal(stepsBurned + workoutBurned),
-        steps_burned_calories: stepsBurned,
-        workout_burned_calories: workoutBurned,
-      };
-    });
-    const burnedByDate = new Map(
-      burnedCalories.map((record) => [
-        record.date,
-        record.total_burned_calories,
-      ]),
-    );
-    const bmr = this.calculateManagementPatternBmr(userInfo, referenceDate);
-    const intakeCalories = Array.from(intakeByDate.entries())
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([date, calories]) => ({
-        date,
-        intake_calories: roundToOneDecimal(calories),
-      }));
-    const weights = Array.from(weightByDate.entries())
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([date, weight]) => ({
-        date,
-        weight: roundToOneDecimal(weight),
-      }));
-    const calorieDeficits = intakeCalories.map((record) => ({
-      date: record.date,
-      calorie_deficit: roundToOneDecimal(
-        record.intake_calories - bmr - (burnedByDate.get(record.date) ?? 0),
-      ),
-    }));
-
-    return `[최근 30일 관리 패턴 분석 요청]
-- 조회 기간: ${this.addDateOnlyDays(referenceDate, -29)} ~ ${referenceDate} (Asia/Seoul, 양 끝 날짜 포함)
-- 사용자가 기록하지 않은 날짜는 각 배열에서 생략되어 있어. 누락된 날짜의 값을 0으로 가정하거나 만들어내지 마.
-- 칼로리 적자 계산식: 섭취 칼로리 - (기초대사량 + 걸음 소모 칼로리 + 운동 소모 칼로리)
-- 칼로리 적자 값이 음수면 섭취량이 위 기준 소모량보다 적다는 뜻이고, 양수면 많다는 뜻이야.
-- 걸음 소모 칼로리는 걸음 수 × 사용자 체중(kg) × 0.0005로 추정한 값이므로 확정값처럼 표현하지 마.
-- 기록이 있는 날짜와 구체적인 수치를 근거로 섭취·체중·활동·칼로리 적자의 흐름과 반복 패턴을 종합해줘.
-- 데이터가 일부만 있으면 존재하는 데이터만 분석하고, 기록이 부족하다는 말로 끝내지 말고 지금 실천할 수 있는 구체적인 관리 방법을 제안해줘.
-- 같은 내용을 반복하지 말고 사용자가 이해하기 쉬운 표현을 사용해줘.
-
-분석 데이터:
-${JSON.stringify({
-  reference_date: referenceDate,
-  basal_metabolic_rate: bmr,
-  intake_calories: intakeCalories,
-  weights,
-  burned_calories: burnedCalories,
-  calorie_deficits: calorieDeficits,
-})}`;
-  }
-
-  private calculateManagementPatternBmr(
-    userInfo: UserInfoEntity,
-    referenceDate: string,
-  ): number {
-    const referenceYear = Number(referenceDate.slice(0, 4));
-    const age = referenceYear - userInfo.birthYear - 1;
-
-    return roundToOneDecimal(
-      calculateMifflinStJeorBmr({
-        weight: Number(userInfo.weight),
-        height: Number(userInfo.height),
-        age,
-        gender: userInfo.gender,
-      }),
-    );
   }
 
   async mealFeedback(
@@ -889,13 +650,14 @@ ${JSON.stringify({
       userInfo,
       baseIntent,
     );
-    const menuBoardPlan = await this.generateMenuBoardCandidatePlanWithGemini(
-      file,
-      baseIntent,
-      userContext,
-      chatContext,
-      timing,
-    );
+    const menuBoardPlan =
+      await this.chatImageAnalyzer.generateMenuBoardCandidatePlanWithGemini(
+        file,
+        baseIntent,
+        userContext,
+        chatContext,
+        timing,
+      );
     timing.mark('menu_board_gemini_candidates_generated', {
       generatedCount: menuBoardPlan.candidates.length,
     });
@@ -1044,14 +806,15 @@ ${JSON.stringify({
         throw new BadRequestException('No menus available for feedback');
       }
 
-      const foodImageRecognition = await this.recognizeFoodImageMenusWithGemini(
-        user.id,
-        file,
-        availableMenus,
-        userContext,
-        chatContext,
-        timing,
-      );
+      const foodImageRecognition =
+        await this.chatImageAnalyzer.recognizeFoodImageMenusWithGemini(
+          user.id,
+          file,
+          availableMenus,
+          userContext,
+          chatContext,
+          timing,
+        );
       throwIfRequestAborted();
       const recognizedFoods = foodImageRecognition.foods;
       timing.mark('food_image_recognition_completed', {
@@ -1133,7 +896,7 @@ ${JSON.stringify({
       }
 
       response.recognized_foods = recognizedFoods.map((food) =>
-        this.toFoodImageRecognizedMenuResponse(food),
+        this.chatImageAnalyzer.toFoodImageRecognizedMenuResponse(food),
       );
       response.image_summary = foodImageRecognition.imageSummary ?? undefined;
       response.image_url = await this.chatImageUploader.uploadChatImage(
@@ -1251,17 +1014,20 @@ ${JSON.stringify({
       );
       timing.mark('nutrition_label_user_context_loaded');
 
-      const recognition = await this.recognizeNutritionLabelWithGemini(
-        file,
-        userContext,
-        chatContext,
-      );
+      const recognition =
+        await this.chatImageAnalyzer.recognizeNutritionLabelWithGemini(
+          file,
+          userContext,
+          chatContext,
+        );
       timing.mark('nutrition_label_recognition_completed');
       const response = new ChatNutritionLabelFeedbackResponseDto();
       response.chat_category = 'feedback';
       response.intro_message =
         recognition.introMessage ??
-        this.buildNutritionLabelFallbackIntro(recognition.nutrition);
+        this.chatImageAnalyzer.buildNutritionLabelFallbackIntro(
+          recognition.nutrition,
+        );
       response.image_summary = recognition.imageSummary ?? undefined;
       response.recognized_nutrition = new NutritionLabelRecognitionResponseDto(
         recognition.nutrition,
@@ -1293,158 +1059,6 @@ ${JSON.stringify({
       );
       throw error;
     }
-  }
-
-  async registerNutritionLabelMenu(
-    user: UserEntity,
-    dto: ChatNutritionLabelMenuRegisterRequestDto,
-  ): Promise<ChatNutritionLabelMenuRegisterResponseDto> {
-    const name = this.asNonEmptyString(dto.name);
-    const brand = this.asNonEmptyString(dto.brand);
-
-    if (!name) {
-      throw new BadRequestException('name must not be empty');
-    }
-
-    const menu = await this.createNutritionLabelPersonalMenu(
-      user,
-      name,
-      brand,
-      {
-        unit: dto.unit,
-        weight: dto.weight,
-        calories: dto.calories,
-        carbs: dto.carbs,
-        sugars: dto.sugars,
-        sugar_alchol: dto.sugar_alchol,
-        dietary_fiber: dto.dietary_fiber,
-        protein: dto.protein,
-        fat: dto.fat,
-        sat_fat: dto.sat_fat,
-        trans_fat: dto.trans_fat,
-        un_sat_fat: dto.un_sat_fat,
-        sodium: dto.sodium,
-        caffeine: dto.caffeine,
-        potassium: dto.potassium,
-        cholesterol: dto.cholesterol,
-        alcohol: dto.alcohol,
-      },
-    );
-
-    const response = new ChatNutritionLabelMenuRegisterResponseDto(menu);
-    await this.attachNutritionLabelRegisteredMenuToHistory(user, menu);
-
-    return response;
-  }
-
-  private async attachNutritionLabelRegisteredMenuToHistory(
-    user: UserEntity,
-    menu: MenuEntity,
-  ): Promise<void> {
-    const registeredMenuPayload = {
-      menu_id: menu.id,
-      menu_name: menu.name,
-      brand: menu.brand ?? null,
-      registered_nutrition: new NutritionLabelRecognitionResponseDto({
-        unit: menu.unit,
-        weight: menu.weight,
-        calories: menu.calories,
-        carbs: menu.carbs,
-        sugars: menu.sugars,
-        sugar_alchol: menu.sugar_alchol,
-        dietary_fiber: menu.dietary_fiber,
-        protein: menu.protein,
-        fat: menu.fat,
-        sat_fat: menu.sat_fat,
-        trans_fat: menu.trans_fat,
-        un_sat_fat: menu.un_sat_fat,
-        sodium: menu.sodium,
-        caffeine: menu.caffeine,
-        potassium: menu.potassium,
-        cholesterol: menu.cholesterol,
-        alcohol: menu.alcohol,
-      }),
-    };
-    const recentHistories = await this.chatHistoryRepository.find({
-      where: { user: { id: user.id } },
-      order: {
-        createdAt: 'DESC',
-        id: 'DESC',
-      },
-      take: 20,
-    });
-    const nutritionLabelHistory = recentHistories.find((history) =>
-      this.isNutritionLabelFeedbackHistory(history),
-    );
-
-    if (nutritionLabelHistory) {
-      nutritionLabelHistory.response_payload = {
-        ...nutritionLabelHistory.response_payload,
-        registered_menu: registeredMenuPayload,
-      };
-      await this.chatHistoryRepository.save(nutritionLabelHistory);
-      return;
-    }
-
-    await this.chatConversationMemory.saveNewChatHistory(
-      this.chatHistoryRepository.create({
-        input_text: `영양성분표 인식값 기반 개인 메뉴 등록: ${menu.name}`,
-        response_payload: {
-          chat_category: 'feedback',
-          action: 'nutrition_label_menu_registered',
-          registered_menu: registeredMenuPayload,
-        },
-        user,
-      }),
-    );
-  }
-
-  private isNutritionLabelFeedbackHistory(history: ChatHistoryEntity): boolean {
-    const payload = history.response_payload;
-
-    return (
-      payload?.chat_category === 'feedback' &&
-      payload?.recognized_nutrition !== undefined &&
-      !payload?.registered_menu
-    );
-  }
-
-  private async createNutritionLabelPersonalMenu(
-    user: UserEntity,
-    name: string,
-    brand: string | null,
-    nutrition: NutritionLabelRecognitionValue,
-  ): Promise<MenuEntity> {
-    const menu = this.menuRepository.create({
-      data_source: 1,
-      is_deleted: 0,
-      name,
-      search_name: normalizeMenuSearchName(name),
-      canonical_name: canonicalizeMenuSearchName(name),
-      brand,
-      category: null,
-      unit: nutrition.unit,
-      weight: roundToOneDecimal(nutrition.weight),
-      unit_quantity: '인분',
-      calories: roundToOneDecimal(nutrition.calories),
-      carbs: roundNullableToOneDecimal(nutrition.carbs),
-      sugars: roundNullableToOneDecimal(nutrition.sugars),
-      sugar_alchol: roundNullableToOneDecimal(nutrition.sugar_alchol),
-      dietary_fiber: roundNullableToOneDecimal(nutrition.dietary_fiber),
-      protein: roundNullableToOneDecimal(nutrition.protein),
-      fat: roundNullableToOneDecimal(nutrition.fat),
-      sat_fat: roundNullableToOneDecimal(nutrition.sat_fat),
-      trans_fat: roundNullableToOneDecimal(nutrition.trans_fat),
-      un_sat_fat: roundNullableToOneDecimal(nutrition.un_sat_fat),
-      sodium: roundNullableToOneDecimal(nutrition.sodium),
-      caffeine: roundNullableToOneDecimal(nutrition.caffeine),
-      potassium: roundNullableToOneDecimal(nutrition.potassium),
-      cholesterol: roundNullableToOneDecimal(nutrition.cholesterol),
-      alcohol: roundNullableToOneDecimal(nutrition.alcohol),
-      user,
-    });
-
-    return await this.menuRepository.save(menu);
   }
 
   private async recommendWithPreparedContext(params: {
@@ -2547,29 +2161,17 @@ ${JSON.stringify(params.menus)}
     return startOfDay;
   }
 
+  // 타임존 묶음 위임(#49 결정, formatKoreaDate·addDateOnlyDays는 #60). 본문은 chat-korea-date.util에 있다.
   private formatKoreaDate(date = new Date()): string {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'Asia/Seoul',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(date);
-    const values = Object.fromEntries(
-      parts.map((part) => [part.type, part.value]),
-    );
-
-    return `${values.year}-${values.month}-${values.day}`;
+    return formatKoreaDate(date);
   }
 
-  // 타임존 묶음 위임(#49 결정). 본문은 chat-korea-date.util에 있다.
   private formatKoreaDateTime(date = new Date()): string {
     return formatKoreaDateTime(date);
   }
 
   private addDateOnlyDays(date: string, amount: number): string {
-    const parsed = new Date(`${date}T00:00:00.000Z`);
-    parsed.setUTCDate(parsed.getUTCDate() + amount);
-    return parsed.toISOString().slice(0, 10);
+    return addDateOnlyDays(date, amount);
   }
 
   private getKoreanWeekday(date: string): string {
@@ -2585,353 +2187,6 @@ ${JSON.stringify(params.menus)}
     const parsed = new Date(`${date}T00:00:00.000Z`);
 
     return weekdayNames[parsed.getUTCDay()];
-  }
-
-  private async getRecentPersonalizedManagementFeedback(
-    userId: number,
-  ): Promise<PreviousPersonalizedManagementFeedback[]> {
-    const histories = await this.chatHistoryRepository.find({
-      where: {
-        user: { id: userId },
-        input_text: PERSONALIZED_MANAGEMENT_INPUT,
-      },
-      order: {
-        createdAt: 'DESC',
-        id: 'DESC',
-      },
-      take: PERSONALIZED_MANAGEMENT_PREVIOUS_FEEDBACK_LIMIT,
-    });
-
-    return histories.flatMap((history) => {
-      const introMessage = this.asNonEmptyString(
-        history.response_payload?.intro_message,
-      );
-
-      return introMessage
-        ? [
-            {
-              created_at: this.formatKoreaDateTime(history.createdAt),
-              intro_message: introMessage.slice(0, 2000),
-            },
-          ]
-        : [];
-    });
-  }
-
-  private async getMenstrualManagementContext(
-    userId: number,
-    referenceDate = this.formatKoreaDate(new Date()),
-  ): Promise<MenstrualManagementContext> {
-    const recordedCycles = await this.menstrualCycleRepository.find({
-      where: { user: { id: userId } },
-      order: { startDate: 'ASC', id: 'ASC' },
-    });
-
-    if (recordedCycles.length === 0) {
-      return {
-        reference_date: referenceDate,
-        data_available: false,
-        recorded_cycle_count: 0,
-        cycle_length_days: null,
-        cycle_length_source: null,
-        normal_cycle_intervals_used: [],
-        cycles: [],
-        latest_cycle_ongoing: false,
-        latest_cycle_end_date_confirmed: null,
-        current_phase: null,
-        current_phase_starts_today: false,
-        next_phase: null,
-        next_phase_starts_today: false,
-        next_expected_menstrual_date: null,
-      };
-    }
-
-    const normalIntervals = recordedCycles
-      .slice(1)
-      .map((cycle, index) =>
-        this.getDateOnlyDifferenceInDays(
-          cycle.startDate,
-          recordedCycles[index].startDate,
-        ),
-      )
-      .filter(
-        (days) =>
-          days >= MIN_NORMAL_MENSTRUAL_CYCLE_DAYS &&
-          days <= MAX_NORMAL_MENSTRUAL_CYCLE_DAYS,
-      )
-      .slice(-MAX_PERSONALIZED_CYCLE_INTERVAL_COUNT);
-    const hasPersonalizedCycleLength =
-      normalIntervals.length >= MIN_PERSONALIZED_CYCLE_INTERVAL_COUNT;
-    const cycleLengthDays = hasPersonalizedCycleLength
-      ? Math.round(
-          normalIntervals.reduce((sum, days) => sum + days, 0) /
-            normalIntervals.length,
-        )
-      : DEFAULT_MENSTRUAL_CYCLE_DAYS;
-    const latestRecordedCycleIndex = recordedCycles.length - 1;
-    const latestRecordedCycle = recordedCycles[latestRecordedCycleIndex];
-    const latestCycleOngoing =
-      latestRecordedCycle.isEnd === false ||
-      latestRecordedCycle.endDate === referenceDate;
-    const cycles = recordedCycles.map((cycle, index) =>
-      this.buildMenstrualCycleManagementContextItem(
-        cycle.startDate,
-        cycle.endDate,
-        cycleLengthDays,
-        index + 1,
-        index === latestRecordedCycleIndex && latestCycleOngoing,
-      ),
-    );
-    const latestCycle = cycles[cycles.length - 1];
-    const currentPhase = this.findCurrentMenstrualPhase(
-      latestCycle,
-      referenceDate,
-    );
-    const nextPhase = this.findNextMenstrualPhase(latestCycle, referenceDate);
-
-    return {
-      reference_date: referenceDate,
-      data_available: true,
-      recorded_cycle_count: cycles.length,
-      cycle_length_days: cycleLengthDays,
-      cycle_length_source: hasPersonalizedCycleLength
-        ? 'recent_average'
-        : 'default_28_days',
-      normal_cycle_intervals_used: normalIntervals,
-      cycles,
-      latest_cycle_ongoing: latestCycleOngoing,
-      latest_cycle_end_date_confirmed: !latestCycleOngoing,
-      current_phase: currentPhase,
-      current_phase_starts_today: currentPhase?.start_date === referenceDate,
-      next_phase: nextPhase,
-      next_phase_starts_today: nextPhase?.start_date === referenceDate,
-      next_expected_menstrual_date: this.addDateOnlyDays(
-        latestCycle.recorded_menstrual_period.start_date,
-        cycleLengthDays,
-      ),
-    };
-  }
-
-  private buildMenstrualCycleManagementContextItem(
-    startDate: string,
-    endDate: string,
-    cycleLengthDays: number,
-    cycleNumber: number,
-    isOngoing = false,
-  ): MenstrualCycleManagementContextItem {
-    const menstrualDays =
-      this.getDateOnlyDifferenceInDays(endDate, startDate) + 1;
-    const remainingDays = cycleLengthDays - menstrualDays;
-    let follicularPhase: MenstrualPhaseDateRange | null = null;
-    let ovulationPhase: MenstrualPhaseDateRange | null = null;
-    let lutealPhase: MenstrualPhaseDateRange | null = null;
-
-    if (!isOngoing && remainingDays >= 16) {
-      const follicularDays = remainingDays - 16;
-      follicularPhase = this.buildPhaseDateRange(
-        startDate,
-        menstrualDays,
-        follicularDays,
-      );
-      ovulationPhase = this.buildPhaseDateRange(
-        startDate,
-        menstrualDays + follicularDays,
-        3,
-      );
-      lutealPhase = this.buildPhaseDateRange(
-        startDate,
-        cycleLengthDays - 13,
-        13,
-      );
-    } else if (!isOngoing && remainingDays > 0) {
-      lutealPhase = this.buildPhaseDateRange(
-        startDate,
-        menstrualDays,
-        remainingDays,
-      );
-    }
-
-    const recordedMenstrualPeriod = {
-      start_date: startDate,
-      end_date: endDate,
-    };
-
-    return {
-      cycle_number: cycleNumber,
-      recording_status: isOngoing ? 'ongoing' : 'completed',
-      end_date_confirmed: !isOngoing,
-      recorded_menstrual_period: recordedMenstrualPeriod,
-      menstrual_phase: recordedMenstrualPeriod,
-      follicular_phase: follicularPhase,
-      ovulation_phase: ovulationPhase,
-      luteal_phase: lutealPhase,
-    };
-  }
-
-  private buildPhaseDateRange(
-    cycleStartDate: string,
-    startOffsetDays: number,
-    durationDays: number,
-  ): MenstrualPhaseDateRange | null {
-    if (durationDays <= 0) {
-      return null;
-    }
-
-    return {
-      start_date: this.addDateOnlyDays(cycleStartDate, startOffsetDays),
-      end_date: this.addDateOnlyDays(
-        cycleStartDate,
-        startOffsetDays + durationDays - 1,
-      ),
-    };
-  }
-
-  private findCurrentMenstrualPhase(
-    cycle: MenstrualCycleManagementContextItem,
-    referenceDate: string,
-  ): MenstrualManagementContext['current_phase'] {
-    const phases: Array<{
-      phase: NonNullable<MenstrualManagementContext['current_phase']>['phase'];
-      range: MenstrualPhaseDateRange | null;
-    }> = [
-      { phase: '월경기', range: cycle.menstrual_phase },
-      { phase: '난포기', range: cycle.follicular_phase },
-      { phase: '배란기', range: cycle.ovulation_phase },
-      { phase: '황체기', range: cycle.luteal_phase },
-    ];
-    const current = phases.find(
-      ({ range }) =>
-        range &&
-        range.start_date <= referenceDate &&
-        referenceDate <= range.end_date,
-    );
-
-    return current?.range
-      ? {
-          phase: current.phase,
-          start_date: current.range.start_date,
-          end_date: current.range.end_date,
-        }
-      : null;
-  }
-
-  private findNextMenstrualPhase(
-    cycle: MenstrualCycleManagementContextItem,
-    referenceDate: string,
-  ): MenstrualManagementContext['next_phase'] {
-    const phases: Array<{
-      phase: MenstrualPhaseName;
-      range: MenstrualPhaseDateRange | null;
-    }> = [
-      { phase: '월경기', range: cycle.menstrual_phase },
-      { phase: '난포기', range: cycle.follicular_phase },
-      { phase: '배란기', range: cycle.ovulation_phase },
-      { phase: '황체기', range: cycle.luteal_phase },
-    ];
-    const next = phases.find(
-      ({ range }) => range && range.start_date > referenceDate,
-    );
-
-    return next?.range
-      ? {
-          phase: next.phase,
-          start_date: next.range.start_date,
-          end_date: next.range.end_date,
-        }
-      : null;
-  }
-
-  private getDateOnlyDifferenceInDays(laterDate: string, earlierDate: string) {
-    const later = new Date(`${laterDate}T00:00:00.000Z`).getTime();
-    const earlier = new Date(`${earlierDate}T00:00:00.000Z`).getTime();
-
-    return Math.round((later - earlier) / (24 * 60 * 60 * 1000));
-  }
-
-  private buildPersonalizedManagementRequestContext(
-    chatContext: ChatContextSummary,
-    menstrualContext: MenstrualManagementContext,
-    previousManagementFeedbacks: PreviousPersonalizedManagementFeedback[],
-  ): string {
-    const referenceDate = menstrualContext.reference_date;
-    const previousDate = this.addDateOnlyDays(referenceDate, -1);
-    const buildDailyRecords = (date: string) => ({
-      date,
-      meals: chatContext.recent_meal_records_3_days.filter(
-        (record) => record.date === date,
-      ),
-      workouts: chatContext.recent_workout_records_3_days.filter(
-        (record) => record.date === date,
-      ),
-      weights: chatContext.recent_weight_records_7_days.filter(
-        (record) => record.date === date,
-      ),
-      steps: chatContext.recent_step_records_7_days.filter(
-        (record) => record.date === date,
-      ),
-    });
-
-    return `나에게 맞는 관리법 기능 전용 요청이야.
-
-데이터 존재 여부:
-${JSON.stringify({
-  menstrual_cycles: menstrualContext.data_available,
-  meals: chatContext.recent_meal_records_3_days.length > 0,
-  workouts: chatContext.recent_workout_records_3_days.length > 0,
-  weights: chatContext.recent_weight_records_7_days.length > 0,
-})}
-
-서버가 서비스 정책에 따라 계산한 월경 주기 정보:
-${JSON.stringify(menstrualContext)}
-
-오늘과 어제의 상세 기록 비교:
-${JSON.stringify({
-  today: buildDailyRecords(referenceDate),
-  yesterday: buildDailyRecords(previousDate),
-})}
-
-최근에 이 기능으로 제공한 관리 피드백:
-${JSON.stringify(previousManagementFeedbacks)}
-
-[개인화 관리법 생성 규칙]
-- 제공된 데이터가 없는 경우 절대 추측하거나 만들어내지 마.
-- 각 데이터의 존재 여부를 먼저 확인하되, 내부 필드명이나 데이터 점검 과정을 답변에 나열하지 마.
-- 데이터가 충분하면 월경 주기, 체중, 식단, 운동 정보를 종합해 현재 시점에 실천할 수 있는 개인화된 피드백을 제공해.
-- 일부 데이터만 있으면 존재하는 데이터만 연결해서 피드백해.
-- 월경 주기만 있으면 현재 단계에 일반적으로 도움이 될 수 있는 식단과 운동 관리법을 먼저 제공해.
-- 식단 기록이 있으면 총칼로리만 말하지 말고 실제 기록된 음식명을 최소 하나 이상 언급하면서 어떤 영양소 섭취에 영향을 줬는지 연결해. 메뉴별 consumed_nutrition은 서버 계산값이므로 그대로 근거로 사용해.
-- 운동 기록이 있으면 막연히 활동량만 말하지 말고 실제 운동명, 시간, 강도, 소모 칼로리 중 확인되는 구체 정보를 활용해.
-- 체중이나 걸음 수를 언급할 때도 실제 날짜와 수치를 바탕으로 말하고, 장기 추세를 단정하지 마.
-- 데이터가 부족하다는 말로 끝내지 말고, 현재 확인되는 기록을 기준으로 실천할 관리법을 먼저 제시한 뒤 식단·운동·체중을 더 기록하면 개인화 수준이 높아진다는 점을 자연스럽게 안내해.
-- 최근에 이 기능으로 제공한 관리 피드백이 있으면 같은 단계 설명, 같은 음식·운동 제안, 같은 문장 구성을 거의 그대로 반복하지 마.
-- 같은 월경 주기 단계가 이어지더라도 오늘과 어제의 상세 기록 차이를 먼저 찾아 오늘 기록에 맞는 새 초점을 선택해.
-- 오늘 기록이 어제와 같거나 새 기록이 부족하면 이전 피드백을 길게 반복하지 말고, 이전에 제시하지 않은 구체적인 실행 방법 하나를 더 깊게 설명해.
-- 건강상 꼭 필요한 주의사항을 다시 말해야 한다면 한 문장으로 짧게 상기시키고 나머지는 새로운 피드백으로 구성해.
-- 답변은 확인되는 데이터에 맞춰 3~4개 항목으로 구성하고, 각 항목에서 실제 기록과 실행 방법을 1~2문장으로 연결해. 이 기능의 답변은 구체성을 위해 총 6~8문장까지 작성해도 돼.
-- current_phase가 null이면 현재 월경 단계를 임의로 정하지 말고, 다음 월경 예상일이 과거라면 날짜가 지났다는 사실만 바탕으로 새 월경 기록이 필요한지 안내해.
-- latest_cycle_ongoing이 true이면 recorded_menstrual_period.end_date는 입력 가능한 범위에서 사용자가 마지막으로 기록한 날짜이지 실제 월경 종료일이 아니야.
-- latest_cycle_end_date_confirmed가 false이면 "월경 마지막 날", "월경이 끝났다", "내일부터 난포기"처럼 종료나 다음 단계 시작을 단정하지 마. 현재 월경 기록이 진행 중이고 종료일은 아직 확정되지 않았다고 해석해.
-- reference_date는 이 요청에서 사용하는 확정된 오늘 날짜야.
-- current_phase는 reference_date 당일의 현재 단계이고, next_phase는 그 이후에 시작하는 다음 단계야. next_phase를 현재 단계처럼 표현하지 마.
-- "오늘부터"라는 표현은 current_phase_starts_today가 true일 때만 사용해. false이면 현재 단계가 오늘 시작했다고 말하지 마.
-- next_phase_starts_today가 false이면 next_phase가 오늘 시작한다고 말하지 말고, 반드시 start_date를 기준으로 미래 시점이라고 표현해.
-- 월경 단계와 다음 월경 예상일은 서버가 계산한 값을 그대로 사용하고 직접 다시 계산하거나 다른 날짜로 바꾸지 마.`;
-  }
-
-  private buildMenstrualChatRequestContext(
-    menstrualContext: MenstrualManagementContext,
-  ): string {
-    return `일반 채팅에 제공되는 사용자의 월경 기록 정보야.
-
-서버가 전체 기록을 기준으로 계산한 주기별 월경기·난포기·배란기·황체기와 다음 월경 예상일:
-${JSON.stringify(menstrualContext)}
-
-[월경 기록 활용 규칙]
-- cycles에는 기록된 모든 월경 회차가 있고, 각 회차의 menstrual_phase, follicular_phase, ovulation_phase, luteal_phase가 각각 월경기, 난포기, 배란기, 황체기야.
-- next_expected_menstrual_date는 서버가 계산한 다음 월경 예상일이므로 날짜를 다시 계산하거나 바꾸지 마.
-- 데이터가 없거나 null인 단계는 추측해서 채우지 마.
-- latest_cycle_ongoing이 true이거나 latest_cycle_end_date_confirmed가 false이면 마지막 기록일을 실제 월경 종료일로 해석하지 말고, 다음 단계가 시작됐다고 단정하지 마.
-- 사용자의 질문과 관련 있을 때만 이 정보를 자연스럽게 활용하고, 관련 없는 질문에 월경 정보를 불필요하게 언급하지 마.`;
   }
 
   private buildMealFeedbackScoreContext(
@@ -3143,529 +2398,9 @@ ${JSON.stringify(feedbackContext)}
 - 첫 문장에 선택 날짜와 현재 점수를 알려주고, 이어서 점수에 영향을 준 음식과 개선 방법을 4~5개의 짧은 문장이나 불렛으로 정리해.`;
   }
 
-  private async recognizeNutritionLabelWithGemini(
-    file: Express.Multer.File,
-    userContext: GenericMenuCandidateUserContext,
-    chatContext: ChatContextSummary,
-  ): Promise<{
-    introMessage: string | null;
-    imageSummary: string | null;
-    nutrition: NutritionLabelRecognitionValue;
-  }> {
-    const prompt = `
-영양성분표 사진을 분석해서 사용자에게 보낼 피드백과 인식한 영양성분 값을 JSON으로 반환해.
-반드시 JSON object만 반환하고 마크다운, 설명, 코드펜스는 금지.
-
-작성 규칙:
-- intro_message는 영양성분표 내용과 사용자 식사 목표/오늘 실제 식사 기록을 보고 가장 자연스럽게 작성해
-- intro_message 작성 시 메뉴 카드나 DB 매칭 가능성은 의식하지 마
-- 특정 브랜드명/제품명은 직접 언급하지 말고 "이 제품은", "이 구성은"처럼 표현해
-- 사용자 식사 정보의 todayLoggedMealSummary와 최근 대화 맥락의 recent_meal_records_3_days만 실제로 기록된 섭취 메뉴야
-- 최근 대화 맥락의 recommendation_card_menu_names_not_consumed, feedback_card_menu_names_not_consumed는 이전 답변 카드/후보일 뿐이며 사용자가 먹은 음식으로 간주하지 마
-- 이전 대화는 주어가 생략된 후속 질문의 맥락을 이해하는 용도로만 사용해
-- 사용자가 직접 말하지 않은 시간대/날짜/남은 하루를 추정하거나 언급하지 마
-- 단, 사용자가 입력이나 사진 맥락에서 시간 관련 표현을 직접 언급한 경우 그 표현은 그대로 반영해도 돼
-- target_meal_calories 같은 서비스 내부 계산 기준이나 "이번 끼니 목표 칼로리" 표현은 사용자에게 말하지 마
-- intro_message에는 영양성분표에서 읽은 정확한 숫자를 길게 나열하지 마
-- 숫자 설명이 필요하면 recognized_nutrition에만 담고, intro_message는 "단백질은 괜찮은 편", "나트륨 부담이 있는 편"처럼 정성적으로 말해
-- image_summary는 이후 대화에서 원본 사진 없이도 맥락을 이해할 수 있게 1~2문장으로 요약해
-- 제품명/음식명과 브랜드명은 자동 등록에 사용하지 않으니 반환하지 마
-- 영양성분표에 없는 값은 null로 반환해
-- unit은 g 기준이면 0, ml 기준이면 1로 반환해
-- weight와 calories는 숫자로 반환해. 1회 제공량 또는 표기 기준량을 우선 사용하고, 중량을 확인할 수 없으면 weight는 0으로 반환해
-
-${SUGAR_ALTERNATIVE_PROMPT_SECTION}
-
-반환 shape:
-{
-  "intro_message": "단백질은 챙기기 좋지만 나트륨과 지방 부담은 있는 편이야. 오늘 실제 식사 흐름에 맞춰 양을 조절해서 먹어.",
-  "image_summary": "영양성분표에는 1회 제공량, 열량, 탄수화물, 단백질, 지방, 나트륨 정보가 표시되어 있어.",
-  "nutrition": {
-    "unit": 0,
-    "weight": 100,
-    "calories": 210,
-    "carbs": 14,
-    "sugars": 5,
-    "sugar_alchol": null,
-    "dietary_fiber": 3,
-    "protein": 24,
-    "fat": 7,
-    "sat_fat": 1.5,
-    "trans_fat": 0,
-    "un_sat_fat": null,
-    "sodium": 420,
-    "caffeine": null,
-    "potassium": null,
-    "cholesterol": 45,
-    "alcohol": null
-  }
-}
-
-사용자 식사 정보:
-${JSON.stringify(userContext, null, 2)}
-
-최근 대화 맥락:
-${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContext), null, 2)}
-`;
-
-    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
-      prompt,
-      file,
-    );
-    const nutrition = this.normalizeNutritionLabelRecognition(
-      data?.nutrition ?? data,
-    );
-
-    return {
-      introMessage: this.asNonEmptyString(data?.intro_message),
-      imageSummary: this.asNonEmptyString(data?.image_summary),
-      nutrition,
-    };
-  }
-
-  private async recognizeFoodImageMenusWithGemini(
-    userId: number,
-    file: Express.Multer.File,
-    menus: FoodImageMenuCandidate[],
-    userContext: GenericMenuCandidateUserContext,
-    chatContext: ChatContextSummary,
-    timing?: ChatTimingLogger,
-  ): Promise<FoodImageMenuRecognitionResult> {
-    const prompt = `
-음식 사진을 보고, 먼저 사용자에게 보낼 자연스러운 intro_message를 작성하고,
-사진 내용을 이후 대화에서 참고할 수 있도록 image_summary로 요약하고,
-사진에 실제로 포함된 음식명을 detected_foods로 반환해.
-
-규칙:
-- 반드시 JSON object만 반환하고 마크다운, 설명, 코드펜스는 금지
-${FOOD_IMAGE_CORE_DETECTION_PROMPT_RULES}
-- intro_message는 사진 속 음식과 사용자 식사 피드백 맥락을 보고 가장 자연스럽다고 느끼는 답변을 먼저 작성해
-- intro_message 작성 시 DB 매칭 가능성, 메뉴 카드 노출 가능성, 후보 추출 가능성을 의식하지 마
-- image_summary는 이후 대화에서 원본 사진 없이도 맥락을 이해할 수 있게 사진 속 음식 구성, 식사 형태, 눈에 띄는 특징을 1~2문장으로 요약해
-- image_summary에는 확실히 보이는 내용만 쓰고, 구체적인 영양 수치는 쓰지 마
-- intro_message에는 특정 브랜드명/매장명을 직접 언급하지 마. 브랜드 단서가 있어도 "이 구성은", "사진 속 메뉴는"처럼 표현해
-- 단, 사용자 목표, 오늘 실제 기록된 식사, 남은 섭취 여유, 이전 채팅 맥락은 판단에 적극 반영해
-- 사용자 식사 정보의 todayLoggedMealSummary와 최근 대화 맥락의 recent_meal_records_3_days만 실제로 기록된 섭취 메뉴야
-- 최근 대화 맥락의 recommendation_card_menu_names_not_consumed, feedback_card_menu_names_not_consumed는 이전 답변 카드/후보일 뿐이며 사용자가 먹은 음식으로 간주하지 마
-- 단, recent_messages의 discussed_food_names_not_consumed와 previous_discussed_food_names_not_consumed는 실제 섭취 기록은 아니지만 사용자가 "그거", "이거", "거기에", "같이", "반찬 없이", "밥이랑만"처럼 주어를 생략한 후속 질문을 할 때 현재 대화 주제 음식으로 참고해
-- 이 대화 주제 음식은 답변 맥락 해석에만 사용하고, 사용자가 먹었다고 단정하지 마
-- 사용자가 직접 "먹었어", "먹은 것", "오늘 먹은"처럼 말했거나 todayLoggedMealSummary 또는 recent_meal_records_3_days에 있는 메뉴만 섭취했다고 판단해
-- 사용자의 실제 현재 시각을 알 수 없으니 사용자가 직접 말하지 않은 시간대/날짜/남은 하루를 추정하거나 언급하지 마
-- 단, 사용자가 입력이나 사진/메뉴판 맥락에서 시간 관련 표현을 직접 언급한 경우 그 표현은 그대로 반영해도 돼
-- target_meal_calories 같은 서비스 내부 계산 기준이나 "이번 끼니 목표 칼로리" 표현은 사용자에게 말하지 마
-- intro_message에는 칼로리, 탄수화물 g, 단백질 g, 지방 g, 나트륨 mg, 비율 % 같은 구체적인 영양 수치를 절대 쓰지 마
-- 영양 설명이 필요하면 "단백질을 챙기기 좋아", "부담이 적어", "지방이 높은 편이야"처럼 정성적으로만 말해
-- image_summary에 음식명으로 언급한 항목은 가능한 한 detected_foods에도 포함해
-${FOOD_IMAGE_DISH_GROUPING_PROMPT_RULES}
-- 고기나 채소를 찍어 먹는 흰 결정 형태의 소금이 별도 종지에 보이면 food_name을 "소금"으로 detected_foods에 포함해. 액체 기름장이나 다른 양념장은 소금으로 단정하지 마
-- 음식명이 완전히 확정되지 않더라도 사진에서 음식 종류가 충분히 보이면 가장 가까운 일반 음식명으로 반환해
-- 사진 속에서 같은 메뉴로 보이는 음식이 여러 개 있어도 detected_foods에는 1개만 반환해
-- 같은 메뉴가 여러 개 보이면 가장 선명하거나 대표적인 1개의 위치만 반환해
-- food_name에는 제품명과 구분되는 일반 음식명이나 완성 요리명을 넣어. 예: 펩시 콜라 -> food_name은 "콜라", brand는 "펩시"
-- 병/캔/포장/로고/라벨에서 브랜드를 확실히 읽을 수 있으면 brand에 넣어. 불확실하면 null로 반환해
-- 브랜드가 확실히 보이는 포장식품/음료는 food_name과 brand를 함께 반환해야 DB 매칭이 정확해져
-- 포장에 제품명이 선명하게 읽히면 브랜드를 제외한 정확한 제품명을 product_name에 넣어. 예: food_name은 "요거트", product_name은 "요거톡 스타볼"
-- 제품명이 불확실하거나 일반 음식이면 product_name은 null로 반환해
-- 각 음식이 사진에 보이는 전체 양을 estimated_quantity로 추정해. 고형 음식은 g, 음료·국물처럼 액체는 ml 단위를 사용해
-- 소금의 estimated_quantity는 종지에 담긴 전체 양이 아니라 실제로 찍어 먹을 것으로 보이는 섭취량을 g 단위로 보수적으로 추정해
-- 같은 음식이 여러 조각 보이면 한 조각이 아니라 사진에 보이는 전체 양을 합산해서 추정해
-- 접시, 수저, 포장 용량처럼 크기를 판단할 단서가 있으면 적극 활용하고, 단서가 부족하면 일반적인 1인분 크기를 기준으로 보수적으로 추정해
-- quantity_confidence는 음식 양 추정의 신뢰도를 0~1로 반환해. 음식명 인식 confidence와 별도로 판단해
-- 각 음식의 position은 이미지 전체 기준 0~1 정규화 중심 좌표로 반환해
-- position.x는 음식 중심의 가로 좌표야. 왼쪽 끝이 0, 오른쪽 끝이 1이야
-- position.y는 음식 중심의 세로 좌표야. 위쪽 끝이 0, 아래쪽 끝이 1이야
-- position은 순위나 줄 번호가 아니라 실제 음식 중심 좌표야
-- 음식 중심이 이미지 아래쪽 끝에 붙어있지 않다면 position.y에 1을 쓰지 마
-- 사진 문제로 인식이 어렵다면 아래 failure_reason 중 가장 가까운 값을 하나 선택해
-- 사진 문제로 실패한 경우 recognition_status는 "failed", detected_foods는 빈 배열로 반환해
-- 음식은 보이지만 이름을 특정하기 어렵다면 failure_reason은 "NO_MATCHING_MENU"로 반환해
-
-반환 shape:
-{
-  "intro_message": "string",
-  "image_summary": "사진에는 밥, 국, 김치, 고기 반찬이 함께 보이는 한식 식사 구성이 담겨 있어.",
-  "recognition_status": "recognized",
-  "failure_reason": null,
-  "detected_foods": [
-    {
-      "food_name": "버거",
-      "product_name": "싸이버거",
-      "brand": "맘스터치",
-      "confidence": 0.86,
-      "estimated_quantity": 230,
-      "quantity_unit": "g",
-      "quantity_confidence": 0.65,
-      "position": {
-        "x": 0.29,
-        "y": 0.45
-      }
-    }
-  ]
-}
-
-failure_reason enum:
-- LOW_IMAGE_QUALITY: 사진의 해상도/화질이 너무 낮음
-- FOOD_TOO_SMALL: 사진에서 음식이 너무 작게 보임
-- TOO_BLURRY: 사진이 흔들렸거나 초점이 맞지 않음
-- POOR_LIGHTING: 사진이 너무 어둡거나 밝아 음식 구분이 어려움
-- FOOD_OCCLUDED: 음식이 가려졌거나 잘려서 판단이 어려움
-- NO_FOOD_DETECTED: 사진에서 음식을 찾을 수 없음
-- NO_MATCHING_MENU: 음식은 보이지만 후보 메뉴와 매칭할 수 없음
-
-사용자 식사 정보:
-${JSON.stringify(userContext)}
-
-이전 채팅 맥락:
-${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContext))}
-`.trim();
-
-    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
-      prompt,
-      file,
-    );
-    timing?.mark('food_image_gemini_primary_completed');
-    this.assertFoodImageRecognizable(data);
-    const introMessage =
-      this.asNonEmptyString(data?.intro_message)?.slice(0, 300) ?? null;
-    const imageSummary =
-      this.asNonEmptyString(data?.image_summary)?.slice(0, 500) ?? null;
-    const imageDimensions = getImageDimensions(file.buffer);
-    if (imageDimensions) {
-      timing?.mark('food_image_dimensions_detected', imageDimensions);
-    }
-
-    const detectedFoods: unknown[] = Array.isArray(data?.detected_foods)
-      ? data.detected_foods
-      : [];
-    let predictions = detectedFoods
-      .map((value) => this.normalizeFoodImagePrediction(value, imageDimensions))
-      .filter((food): food is FoodImagePrediction => food !== null);
-    console.log('[CHAT] food image Gemini detected foods', {
-      introMessage,
-      imageSummary,
-      foods: predictions.map((prediction) => ({
-        foodName: prediction.foodName,
-        productName: prediction.productName,
-        brand: prediction.brand,
-        confidence: prediction.confidence,
-        position: prediction.position,
-        estimatedQuantity: prediction.estimatedQuantity,
-        estimatedQuantityUnit: prediction.estimatedQuantityUnit,
-        quantityConfidence: prediction.quantityConfidence,
-      })),
-    });
-
-    if (this.hasSuspiciousFoodImagePositions(predictions)) {
-      predictions = await this.repairFoodImagePredictionPositionsWithGemini(
-        file,
-        predictions,
-        imageDimensions,
-        timing,
-      );
-      throwIfRequestAborted();
-    }
-
-    timing?.mark('food_image_predictions_normalized', {
-      predictionCount: predictions.length,
-    });
-    const matches = await this.foodImageMenuMatcher.match({
-      userId,
-      predictions,
-      menus,
-      requestRematchJson: (rematchPrompt) =>
-        this.chatGeminiCaller.callGeminiJsonWithImage(rematchPrompt, file),
-      logPrefix: '[CHAT]',
-      timing,
-    });
-    const uniqueRecognizedFoods: RecognizedFoodImageMenu[] = matches.map(
-      (match) => ({
-        ...match,
-        position: predictions[match.foodIndex].position,
-      }),
-    );
-
-    if (uniqueRecognizedFoods.length === 0) {
-      throw new BadRequestException(
-        FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES.NO_MATCHING_MENU,
-      );
-    }
-
-    return {
-      introMessage,
-      imageSummary,
-      foods: uniqueRecognizedFoods,
-    };
-  }
-
-  private normalizeFoodImagePrediction(
-    value: unknown,
-    imageDimensions: FoodImageDimensions | null = null,
-  ): FoodImagePrediction | null {
-    if (!value || typeof value !== 'object') {
-      return null;
-    }
-
-    const item = value as Record<string, unknown>;
-    const foodName = this.asNonEmptyString(item.food_name);
-    const productName =
-      this.asNonEmptyString(item.product_name)?.slice(0, 160) ?? null;
-    const brand = this.asNonEmptyString(item.brand)?.slice(0, 80) ?? null;
-    const rawEstimatedQuantity = this.asNullableNumber(
-      item.estimated_quantity ?? item.quantity,
-    );
-    const rawQuantityUnit = this.asNonEmptyString(
-      item.quantity_unit ?? item.estimated_quantity_unit,
-    )?.toLowerCase();
-    const estimatedQuantityUnit =
-      rawQuantityUnit === 'g' || rawQuantityUnit === 'ml'
-        ? rawQuantityUnit
-        : null;
-    const rawQuantityConfidence = this.asNullableNumber(
-      item.quantity_confidence,
-    );
-    const position =
-      normalizeFoodImagePosition(item.position, imageDimensions) ??
-      normalizeFoodImagePosition(item.bounding_box, imageDimensions) ??
-      normalizeFoodImagePosition(item.bbox, imageDimensions);
-
-    if (!foodName || !position) {
-      return null;
-    }
-
-    const confidence = this.asNullableNumber(item.confidence);
-
-    return {
-      foodName,
-      productName,
-      brand,
-      confidence:
-        confidence === null ? null : roundNormalizedCoordinate(confidence),
-      position,
-      estimatedQuantity:
-        rawEstimatedQuantity !== null && rawEstimatedQuantity > 0
-          ? roundToOneDecimal(Math.min(rawEstimatedQuantity, 5000))
-          : null,
-      estimatedQuantityUnit,
-      quantityConfidence:
-        rawQuantityConfidence === null
-          ? null
-          : roundNormalizedCoordinate(rawQuantityConfidence),
-    };
-  }
-
-  private hasSuspiciousFoodImagePositions(
-    predictions: FoodImagePrediction[],
-  ): boolean {
-    if (predictions.length < 2) {
-      return false;
-    }
-
-    const yValues = predictions.map((prediction) => prediction.position.y);
-    const uniqueYValues = new Set(yValues);
-
-    return (
-      uniqueYValues.size === 1 && (uniqueYValues.has(0) || uniqueYValues.has(1))
-    );
-  }
-
-  private async repairFoodImagePredictionPositionsWithGemini(
-    file: Express.Multer.File,
-    predictions: FoodImagePrediction[],
-    imageDimensions: FoodImageDimensions | null = null,
-    timing?: ChatTimingLogger,
-  ): Promise<FoodImagePrediction[]> {
-    const prompt = `
-음식 사진과 1차 인식 음식 목록을 보고, 각 음식의 실제 중심 좌표만 다시 계산해서 JSON object로 반환해.
-
-규칙:
-- 반드시 JSON object만 반환하고 마크다운, 설명, 코드펜스는 금지
-- food_index는 입력 음식 목록의 index 값을 그대로 사용해
-- position.x는 왼쪽 0, 오른쪽 1 기준의 음식 중심 좌표야
-- position.y는 위쪽 0, 아래쪽 1 기준의 음식 중심 좌표야
-- position은 순위, 행 번호, 라벨 위치가 아니라 사진 속 음식 자체의 중심 좌표야
-- 음식 중심이 이미지 아래쪽 끝에 붙어있지 않다면 y에 1을 쓰지 마
-- 확실하지 않더라도 보이는 음식의 중심을 최대한 추정해
-
-입력 음식 목록:
-${JSON.stringify(
-  predictions.map((prediction, index) => ({
-    index,
-    food_name: prediction.foodName,
-    product_name: prediction.productName ?? null,
-    brand: prediction.brand,
-  })),
-)}
-
-반환 shape:
-{
-  "positions": [
-    {
-      "food_index": 0,
-      "position": {
-        "x": 0.29,
-        "y": 0.45
-      }
-    }
-  ]
-}
-`.trim();
-
-    try {
-      const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
-        prompt,
-        file,
-      );
-      const positions: unknown[] = Array.isArray(data?.positions)
-        ? data.positions
-        : [];
-      const positionMap = new Map<number, FoodImagePosition>();
-
-      positions.forEach((value) => {
-        if (!value || typeof value !== 'object') {
-          return;
-        }
-
-        const item = value as Record<string, unknown>;
-        const foodIndex = this.asNullableNumber(item.food_index);
-        const position = normalizeFoodImagePosition(
-          item.position,
-          imageDimensions,
-        );
-
-        if (
-          foodIndex === null ||
-          !Number.isInteger(foodIndex) ||
-          foodIndex < 0 ||
-          foodIndex >= predictions.length ||
-          !position
-        ) {
-          return;
-        }
-
-        positionMap.set(foodIndex, position);
-      });
-
-      const repairedPredictions = predictions.map((prediction, index) => ({
-        ...prediction,
-        position: positionMap.get(index) ?? prediction.position,
-      }));
-
-      timing?.mark('food_image_position_repair_completed', {
-        repairedCount: positionMap.size,
-      });
-
-      return repairedPredictions;
-    } catch (error) {
-      if (isRequestCancellationError(error)) {
-        throw error;
-      }
-      console.warn('[CHAT] food image position repair failed', {
-        message: error instanceof Error ? error.message : String(error),
-      });
-      timing?.mark('food_image_position_repair_failed');
-
-      return predictions;
-    }
-  }
-
-  private async rematchMenuBoardCandidatesWithGemini(
-    recognition: MenuBoardRecognitionResult,
-    candidates: MenuRecognitionCandidate[],
-    timing?: ChatTimingLogger,
-  ): Promise<MenuRecognitionCandidate[]> {
-    if (recognition.recognizedTexts.length === 0 || candidates.length === 0) {
-      timing?.mark('menu_board_gemini_rematch_skipped', {
-        recognizedTextCount: recognition.recognizedTexts.length,
-        candidateCount: candidates.length,
-      });
-      return [];
-    }
-
-    const prompt = `
-메뉴판 OCR 결과와 서버가 추린 후보 메뉴만 보고 최종 매칭되는 메뉴 id를 골라 JSON object로 반환해.
-
-규칙:
-- 반드시 JSON object만 반환하고 마크다운, 설명, 코드펜스는 금지
-- 후보 목록에 없는 메뉴 id는 절대 반환하지 마
-- OCR 텍스트와 후보 메뉴명이 같은 메뉴를 우선 선택해
-- 브랜드/카테고리는 보조 정보로만 사용해
-- 확실하지 않은 후보는 제외해
-- candidate_menu_ids는 중복 없이 최대 30개까지만 반환해
-
-OCR 결과:
-${JSON.stringify(recognition)}
-
-후보 메뉴:
-${JSON.stringify(candidates)}
-
-반환 shape:
-{
-  "candidate_menu_ids": [1, 2, 3]
-}
-`.trim();
-
-    try {
-      const data = await this.chatGeminiCaller.callGeminiJson(prompt);
-      timing?.mark('menu_board_gemini_rematch_request_completed', {
-        candidateCount: candidates.length,
-      });
-      const candidateIds: unknown[] = Array.isArray(data?.candidate_menu_ids)
-        ? data.candidate_menu_ids
-        : [];
-      const candidateMap = new Map(candidates.map((menu) => [menu.id, menu]));
-
-      return Array.from(
-        new Set(
-          candidateIds
-            .map((value) => Number(value))
-            .filter((id) => Number.isInteger(id) && candidateMap.has(id)),
-        ),
-      )
-        .map((id) => candidateMap.get(id)!)
-        .slice(0, 30);
-    } catch (error) {
-      if (isRequestCancellationError(error)) {
-        throw error;
-      }
-      timing?.mark('menu_board_gemini_rematch_failed', {
-        candidateCount: candidates.length,
-      });
-      return [];
-    }
-  }
-
   // 텍스트 유사도 묶음(#40)은 menu-text-similarity.util로 옮겼다. 아래 위임들은 this.X 호출부를 그대로 두려고 남겼다.
   private normalizeCompactText(value: string): string {
     return normalizeCompactText(value);
-  }
-
-  private assertFoodImageRecognizable(value: any): void {
-    const failureReason = this.asFoodImageRecognitionFailureReason(
-      value?.failure_reason,
-    );
-    const isFailed = value?.recognition_status === 'failed';
-
-    if (!isFailed && !failureReason) {
-      return;
-    }
-
-    throw new BadRequestException(
-      failureReason
-        ? FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES[failureReason]
-        : 'food image could not be recognized',
-    );
-  }
-
-  private asFoodImageRecognitionFailureReason(
-    value: unknown,
-  ): FoodImageRecognitionFailureReason | null {
-    if (typeof value !== 'string') {
-      return null;
-    }
-
-    return value in FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES
-      ? (value as FoodImageRecognitionFailureReason)
-      : null;
   }
 
   // 추천 후보 조회(묶음 03)의 조립 흐름. 단계는 ChatRecommendationCandidateFinder(03)·ChatGenericMenuMatcher(11)로 옮겼고,
@@ -4049,112 +2784,6 @@ ${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContex
     };
   }
 
-  private async generateMenuBoardCandidatePlanWithGemini(
-    file: Express.Multer.File,
-    intent: ParsedChatIntent,
-    userContext: GenericMenuCandidateUserContext,
-    chatContext: ChatContextSummary,
-    timing?: ChatTimingLogger,
-  ): Promise<GenericMenuCandidatePlan> {
-    const prompt = `
-메뉴판 사진을 보고, 먼저 사용자에게 보낼 자연스러운 intro_message를 작성하고,
-메뉴판 내용을 이후 대화에서 참고할 수 있도록 image_summary로 요약하고,
-그 intro_message 안에 실제로 언급한 메뉴/음식/브랜드/카테고리 후보만 menu_candidates로 추출해줘.
-반드시 JSON만 반환하고 코드펜스는 쓰지 마.
-
-작성 규칙:
-- intro_message는 사진 속 메뉴판과 사용자 식사 정보를 보고 가장 자연스럽다고 느끼는 답변을 먼저 작성해
-- intro_message 작성 시 DB 매칭 가능성, 메뉴 카드 노출 가능성, 후보 추출 가능성을 의식하지 마
-- image_summary는 이후 대화에서 원본 메뉴판 없이도 맥락을 이해할 수 있게 메뉴판 종류, 확인된 주요 메뉴, 브랜드/업종 단서를 1~2문장으로 요약해
-- image_summary에는 확실히 보이는 내용만 쓰고, 구체적인 영양 수치는 쓰지 마
-- intro_message에는 특정 브랜드명/매장명을 직접 언급하지 마. 브랜드 단서가 있어도 "이 메뉴판에서는", "이 구성에서는"처럼 표현해
-- 가격, 원산지, 알레르기 안내, 광고 문구, 주류/음료 메뉴는 음식 추천에 필요할 때가 아니면 언급하지 마
-- 메뉴판에 보이는 음식 중 사용자에게 추천할 만한 메뉴만 자연스럽게 언급해
-- 사용자 목표, 오늘 실제 기록된 식사, 남은 섭취 여유, 이전 채팅 맥락은 판단에 적극 반영해
-- 사용자 식사 정보의 todayLoggedMealSummary와 최근 대화 맥락의 recent_meal_records_3_days만 실제로 기록된 섭취 메뉴야
-- 최근 대화 맥락의 recommendation_card_menu_names_not_consumed, feedback_card_menu_names_not_consumed는 이전 답변 카드/후보일 뿐이며 사용자가 먹은 음식으로 간주하지 마
-- 단, recent_messages의 discussed_food_names_not_consumed와 previous_discussed_food_names_not_consumed는 실제 섭취 기록은 아니지만 사용자가 "그거", "이거", "거기에", "같이", "반찬 없이", "밥이랑만"처럼 주어를 생략한 후속 질문을 할 때 현재 대화 주제 음식으로 참고해
-- 이 대화 주제 음식은 답변 맥락 해석에만 사용하고, 사용자가 먹었다고 단정하지 마
-- 사용자가 직접 "먹었어", "먹은 것", "오늘 먹은"처럼 말했거나 todayLoggedMealSummary 또는 recent_meal_records_3_days에 있는 메뉴만 섭취했다고 판단해
-- 사용자의 실제 현재 시각을 알 수 없으니 사용자가 직접 말하지 않은 시간대/날짜/남은 하루를 추정하거나 언급하지 마
-- 단, 메뉴판 이미지나 이전 채팅 맥락에서 시간 관련 표현이 직접 제공된 경우 그 표현은 그대로 반영해도 돼
-- target_meal_calories 같은 서비스 내부 계산 기준이나 "이번 끼니 목표 칼로리" 표현은 사용자에게 말하지 마
-- intro_message에는 칼로리, 탄수화물 g, 단백질 g, 지방 g, 나트륨 mg, 비율 % 같은 구체적인 영양 수치를 절대 쓰지 마
-- 영양 설명이 필요하면 "단백질을 챙기기 좋아", "부담이 적어", "지방이 높은 편이야"처럼 정성적으로만 말해
-- menu_candidates는 intro_message 안에 실제로 등장한 특정 메뉴/음식/브랜드/카테고리만 추출해
-- intro_message에 메뉴가 명확히 등장하지 않으면 menu_candidates는 빈 배열로 둬
-- intro_message에서 직접 말하지 않은 메뉴를 menu_candidates에 새로 만들지 마
-- 각 후보는 name, brand, category만 작성해
-- name은 메뉴판/intro_message에 등장한 메뉴명을 DB 매칭에 좋은 대표 음식명으로 정제해서 작성해
-- name에서 세트, 정식, 단품, 메뉴, 인기, 추천, BEST, 1인, 2인, 증정 같은 판매 형태/홍보 표현은 제거해
-- name에서 괄호 속 구성 설명이나 "+ 밥 + 샐러드" 같은 부가 구성은 제거하고 핵심 음식명만 남겨
-- 예: "돈카츠 세트" -> "돈카츠", "필라프 정식" -> "필라프", "[1인 스파게티 증정] 생선카츠 정식 세트" -> "생선카츠"
-- brand는 메뉴판에서 명확할 때만 넣어. 불명확하면 null
-- category는 명확할 때만 넣어. 불명확하면 null
-- 후보는 intro_message에 언급된 순서와 중요도 기준으로 최대 10개
-- 아래 사용자 식사 정보는 후보 생성과 답변 개인화를 위한 내부 참고 정보야
-
-정규화 의도:
-${JSON.stringify(intent)}
-
-사용자 식사 정보:
-${JSON.stringify(userContext)}
-
-이전 채팅 맥락:
-${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContext))}
-
-반환 shape:
-{
-  "intro_message": "string",
-  "image_summary": "중식 메뉴판으로 보이며 소고기건두부볶음, 유린기, 꿔바로우, 고기만두 같은 메뉴가 확인돼.",
-  "menu_candidates": [
-    {
-      "name": "꿔바로우",
-      "brand": null,
-      "category": "중식"
-    }
-  ]
-}
-`.trim();
-
-    const data = await this.chatGeminiCaller.callGeminiJsonWithImage(
-      prompt,
-      file,
-    );
-    timing?.mark('menu_board_gemini_plan_completed');
-    const candidates = Array.isArray(data?.menu_candidates)
-      ? data.menu_candidates
-      : [];
-    const normalizedCandidates = candidates
-      .map((candidate) =>
-        this.chatGenericMenuMatcher.normalizeGenericMenuCandidate(candidate),
-      )
-      .filter((candidate): candidate is GenericMenuCandidate => !!candidate)
-      .slice(
-        0,
-        this.chatGenericMenuMatcher.getGeminiGenericMenuCandidateLimit(),
-      );
-    const introMessage =
-      this.asNonEmptyString(data?.intro_message)?.slice(0, 300) ?? null;
-    const imageSummary =
-      this.asNonEmptyString(data?.image_summary)?.slice(0, 500) ?? null;
-
-    console.log('[CHAT] menu board Gemini plan', {
-      introMessage,
-      imageSummary,
-      candidates: normalizedCandidates,
-    });
-    timing?.mark('menu_board_gemini_candidate_names_logged', {
-      generatedCount: normalizedCandidates.length,
-    });
-
-    return {
-      introMessage,
-      imageSummary,
-      candidates: normalizedCandidates,
-    };
-  }
-
   // 값 정규화 묶음(#40)은 chat-value.util로 옮겼다.
   private mergeMenusById(...menuGroups: MenuEntity[][]): MenuEntity[] {
     return mergeMenusById(...menuGroups);
@@ -4364,26 +2993,6 @@ ${JSON.stringify(this.chatConversationMemory.toLightweightChatContext(chatContex
     response.menu = stripPublicMenuSourcePrefix(candidate.name);
     response.brand = candidate.brand;
     response.category = candidate.category;
-    return response;
-  }
-
-  private toFoodImageRecognizedMenuResponse(
-    food: RecognizedFoodImageMenu,
-  ): ChatFoodImageRecognizedMenuResponseDto {
-    const position = new ChatFoodImagePositionResponseDto();
-    position.x = food.position.x;
-    position.y = food.position.y;
-
-    const response = new ChatFoodImageRecognizedMenuResponseDto();
-    response.menu_id = food.id;
-    response.menu_name = stripPublicMenuSourcePrefix(food.name);
-    response.brand = food.brand;
-    response.category = food.category;
-    response.confidence = food.confidence;
-    response.estimated_quantity = food.estimatedQuantity;
-    response.estimated_quantity_unit = food.estimatedQuantityUnit;
-    response.quantity_confidence = food.quantityConfidence;
-    response.position = position;
     return response;
   }
 
@@ -5406,127 +4015,6 @@ ${JSON.stringify(candidates)}
   // 값 정규화 묶음(#40) 위임. 본문은 chat-value.util에 있다.
   private asNonEmptyString(value: unknown): string | null {
     return asNonEmptyString(value);
-  }
-
-  private normalizeNutritionLabelRecognition(
-    value: any,
-  ): NutritionLabelRecognitionValue {
-    const weightRaw = value?.weight;
-    const weight = this.asNullableNumber(weightRaw) ?? 0;
-    let unit = 0;
-
-    try {
-      unit = this.asNutritionUnit(value?.unit, weightRaw);
-    } catch (error) {
-      if (weight > 0) {
-        throw error;
-      }
-    }
-
-    return {
-      unit,
-      weight: roundToOneDecimal(weight),
-      calories: this.asRequiredNutritionNumber(value?.calories, 'calories'),
-      carbs: roundNullableToOneDecimal(this.asNullableNumber(value?.carbs)),
-      sugars: roundNullableToOneDecimal(this.asNullableNumber(value?.sugars)),
-      sugar_alchol: roundNullableToOneDecimal(
-        this.asNullableNumber(
-          this.firstDefined(
-            value?.sugar_alchol,
-            value?.sugar_alcohol,
-            value?.alternative_sweetener,
-            value?.alternative_sweeteners,
-            value?.sweetener,
-            value?.sweeteners,
-            value?.sugar_substitute,
-            value?.sugar_substitutes,
-          ),
-        ),
-      ),
-      dietary_fiber: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.dietary_fiber),
-      ),
-      protein: roundNullableToOneDecimal(this.asNullableNumber(value?.protein)),
-      fat: roundNullableToOneDecimal(this.asNullableNumber(value?.fat)),
-      sat_fat: roundNullableToOneDecimal(this.asNullableNumber(value?.sat_fat)),
-      trans_fat: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.trans_fat),
-      ),
-      un_sat_fat: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.un_sat_fat),
-      ),
-      sodium: roundNullableToOneDecimal(this.asNullableNumber(value?.sodium)),
-      caffeine: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.caffeine),
-      ),
-      potassium: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.potassium),
-      ),
-      cholesterol: roundNullableToOneDecimal(
-        this.asNullableNumber(value?.cholesterol),
-      ),
-      alcohol: roundNullableToOneDecimal(this.asNullableNumber(value?.alcohol)),
-    };
-  }
-
-  private asNutritionUnit(value: unknown, ...hints: unknown[]): number {
-    if (value === 0 || value === '0') {
-      return 0;
-    }
-
-    if (value === 1 || value === '1') {
-      return 1;
-    }
-
-    const texts = [value, ...hints]
-      .filter((item): item is string => typeof item === 'string')
-      .map((item) => item.toLowerCase());
-
-    if (texts.some((text) => text.includes('ml'))) {
-      return 1;
-    }
-
-    if (texts.some((text) => isGramUnitText(text))) {
-      return 0;
-    }
-
-    throw new ServiceUnavailableException(
-      'Nutrition label recognition returned invalid unit',
-    );
-  }
-
-  private asRequiredNutritionNumber(value: unknown, fieldName: string): number {
-    const parsed = this.asNullableNumber(value);
-
-    if (parsed === null) {
-      throw new ServiceUnavailableException(
-        `Nutrition label recognition returned invalid ${fieldName}`,
-      );
-    }
-
-    return roundToOneDecimal(parsed);
-  }
-
-  private buildNutritionLabelFallbackIntro(
-    nutrition: NutritionLabelRecognitionValue,
-  ): string {
-    const protein = nutrition.protein ?? 0;
-    const sodium = nutrition.sodium ?? 0;
-    const fat = nutrition.fat ?? 0;
-
-    if (protein >= 15 && sodium >= 600) {
-      return '단백질은 챙기기 좋지만 나트륨 부담은 있는 편이야. 다른 끼니는 조금 담백하게 맞춰봐.';
-    }
-
-    if (fat >= 15) {
-      return '지방이 높은 편이라 양 조절이 중요해. 든든하게 먹되 다른 메뉴는 가볍게 붙이는 게 좋아.';
-    }
-
-    if (protein >= 10) {
-      return '단백질을 챙기기 괜찮은 구성이야. 오늘 실제 식사 흐름에 맞춰 부담 없는 양으로 먹어.';
-    }
-
-    return '영양성분표 기준으로 보면 양 조절만 잘하면 무난하게 먹을 수 있어. 부족한 단백질은 다른 음식으로 보완해.';
   }
 
   // 본문은 chat-value.util로 옮겼다. 여러 묶음의 this.asNullableNumber 호출부를 그대로 두려고 남긴 위임.

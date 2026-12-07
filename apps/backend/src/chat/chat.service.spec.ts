@@ -5,6 +5,8 @@ import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
+import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -34,11 +36,17 @@ describe('ChatService conversation memory', () => {
     );
     const chatRecommendationCandidateFinder =
       new ChatRecommendationCandidateFinder({} as never);
+    const chatGenericMenuMatcher = new ChatGenericMenuMatcher(
+      {} as never,
+      chatGeminiCaller,
+      chatConversationMemory,
+      chatRecommendationCandidateFinder,
+      {} as never,
+    );
 
     return new ChatService(
       {} as never,
       {} as never,
-      { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
       chatGeminiCaller,
@@ -46,15 +54,22 @@ describe('ChatService conversation memory', () => {
       new ChatImageUploader(fileStorage),
       chatConversationMemory,
       chatRecommendationCandidateFinder,
-      new ChatGenericMenuMatcher(
+      chatGenericMenuMatcher,
+      {} as never,
+      new ChatImageAnalyzer(
+        {} as never,
         {} as never,
         chatGeminiCaller,
         chatConversationMemory,
-        chatRecommendationCandidateFinder,
+        chatGenericMenuMatcher,
         {} as never,
       ),
-      {} as never,
-      {} as never,
+      // 개인화 관리·생리주기 문맥 단계 provider(#60). 생리 기록 저장소는 ChatService에서 옮겼다.
+      new ChatManagementContextBuilder(
+        {} as never,
+        { find: jest.fn().mockResolvedValue([]) } as never,
+        chatUserRecordReader,
+      ),
     );
   };
 
@@ -62,7 +77,7 @@ describe('ChatService conversation memory', () => {
     const service = createService() as any;
 
     expect(
-      service.normalizeNutritionLabelRecognition({
+      service.chatImageAnalyzer.normalizeNutritionLabelRecognition({
         unit: null,
         weight: null,
         calories: 120,
@@ -108,7 +123,7 @@ describe('ChatService conversation memory', () => {
       .spyOn(service.chatConversationMemory, 'getRecentChatContext')
       .mockResolvedValue(context);
     const menstrualContext = jest.spyOn(
-      service,
+      service.chatManagementContextBuilder,
       'getMenstrualManagementContext',
     );
     jest
@@ -316,7 +331,10 @@ describe('ChatService conversation memory', () => {
       .spyOn(service.chatConversationMemory, 'getRecentChatContext')
       .mockResolvedValue(chatContext);
     jest
-      .spyOn(service, 'getMenstrualManagementContext')
+      .spyOn(
+        service.chatManagementContextBuilder,
+        'getMenstrualManagementContext',
+      )
       .mockResolvedValue(menstrualContext);
     const callGemini = jest
       .spyOn(service, 'callGeminiText')
@@ -468,10 +486,16 @@ describe('ChatService conversation memory', () => {
       .spyOn(service.chatUserRecordReader, 'getRequiredUserInfo')
       .mockResolvedValue(userInfo);
     jest
-      .spyOn(service, 'getMenstrualManagementContext')
+      .spyOn(
+        service.chatManagementContextBuilder,
+        'getMenstrualManagementContext',
+      )
       .mockResolvedValue(menstrualContext);
     jest
-      .spyOn(service, 'getRecentPersonalizedManagementFeedback')
+      .spyOn(
+        service.chatManagementContextBuilder,
+        'getRecentPersonalizedManagementFeedback',
+      )
       .mockResolvedValue([
         {
           created_at: '2026-09-09T10:00:00+09:00',
@@ -808,7 +832,7 @@ describe('ChatService conversation memory', () => {
 
   it('calculates all menstrual phases and the next expected date', async () => {
     const service = createService() as any;
-    service.menstrualCycleRepository = {
+    service.chatManagementContextBuilder.menstrualCycleRepository = {
       find: jest.fn().mockResolvedValue([
         { id: 1, startDate: '2026-01-01', endDate: '2026-01-05' },
         { id: 2, startDate: '2026-01-29', endDate: '2026-02-02' },
@@ -816,10 +840,11 @@ describe('ChatService conversation memory', () => {
       ]),
     };
 
-    const context = await service.getMenstrualManagementContext(
-      42,
-      '2026-03-13',
-    );
+    const context =
+      await service.chatManagementContextBuilder.getMenstrualManagementContext(
+        42,
+        '2026-03-13',
+      );
 
     expect(context.cycle_length_days).toBe(29);
     expect(context.reference_date).toBe('2026-03-13');
@@ -870,7 +895,7 @@ describe('ChatService conversation memory', () => {
 
   it('treats a cycle recorded through today as ongoing, not ending today', async () => {
     const service = createService() as any;
-    service.menstrualCycleRepository = {
+    service.chatManagementContextBuilder.menstrualCycleRepository = {
       find: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -881,10 +906,11 @@ describe('ChatService conversation memory', () => {
       ]),
     };
 
-    const context = await service.getMenstrualManagementContext(
-      42,
-      '2026-09-10',
-    );
+    const context =
+      await service.chatManagementContextBuilder.getMenstrualManagementContext(
+        42,
+        '2026-09-10',
+      );
 
     expect(context.reference_date).toBe('2026-09-10');
     expect(context.current_phase).toEqual({
@@ -904,7 +930,7 @@ describe('ChatService conversation memory', () => {
 
   it('keeps an explicitly ongoing cycle unconfirmed after its last recorded day', async () => {
     const service = createService() as any;
-    service.menstrualCycleRepository = {
+    service.chatManagementContextBuilder.menstrualCycleRepository = {
       find: jest.fn().mockResolvedValue([
         {
           id: 1,
@@ -915,10 +941,11 @@ describe('ChatService conversation memory', () => {
       ]),
     };
 
-    const context = await service.getMenstrualManagementContext(
-      42,
-      '2026-09-15',
-    );
+    const context =
+      await service.chatManagementContextBuilder.getMenstrualManagementContext(
+        42,
+        '2026-09-15',
+      );
 
     expect(context.current_phase).toBeNull();
     expect(context.cycles[0].recording_status).toBe('ongoing');
@@ -931,7 +958,7 @@ describe('ChatService conversation memory', () => {
 
   it('marks a phase as starting today only on its exact start date', async () => {
     const service = createService() as any;
-    service.menstrualCycleRepository = {
+    service.chatManagementContextBuilder.menstrualCycleRepository = {
       find: jest
         .fn()
         .mockResolvedValue([
@@ -939,10 +966,11 @@ describe('ChatService conversation memory', () => {
         ]),
     };
 
-    const context = await service.getMenstrualManagementContext(
-      42,
-      '2026-09-10',
-    );
+    const context =
+      await service.chatManagementContextBuilder.getMenstrualManagementContext(
+        42,
+        '2026-09-10',
+      );
 
     expect(context.current_phase).toEqual({
       phase: '난포기',
@@ -1257,7 +1285,7 @@ describe('ChatService conversation memory', () => {
   it('normalizes Gemini food-image quantity estimates', () => {
     const service = createService() as any;
 
-    const result = service.normalizeFoodImagePrediction({
+    const result = service.chatImageAnalyzer.normalizeFoodImagePrediction({
       food_name: '밥',
       brand: null,
       confidence: 0.9,
