@@ -1,26 +1,7 @@
-import { IsNull } from 'typeorm';
 import { ChatService } from './chat.service';
 
+// 열린 대화 세션을 IS NULL로 찾는 테스트는 chat-conversation-memory.spec.ts로 옮겼다(#49).
 describe('ChatService data bug fixes', () => {
-  it('looks up the open conversation session with IS NULL', async () => {
-    const service = Object.create(ChatService.prototype) as any;
-    const stop = new Error('stop after session lookup');
-    service.reconcileConversationSessions = jest
-      .fn()
-      .mockResolvedValue(undefined);
-    service.conversationSessionRepository = {
-      findOne: jest.fn().mockRejectedValue(stop),
-    };
-
-    await expect(service.getRecentChatContext(3)).rejects.toBe(stop);
-
-    expect(service.conversationSessionRepository.findOne).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { userId: 3, closedAt: IsNull() },
-      }),
-    );
-  });
-
   it('recognizes a gram unit written right after the number', () => {
     const service = Object.create(ChatService.prototype) as any;
 

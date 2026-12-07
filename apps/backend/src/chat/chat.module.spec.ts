@@ -5,6 +5,10 @@ import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
+import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatHistoryEntity } from './entity/chat-history.entity';
+import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
+import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
 import { GeminiClient } from '../gemini/gemini-client';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FileStorage } from '../storage/file-storage';
@@ -15,7 +19,7 @@ import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
 import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
 import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
@@ -78,5 +82,25 @@ describe('ChatModule', () => {
     expect(reader.workoutRecordRepository.entity).toBe(WorkoutRecordEntity);
     expect(reader.weightStepsRepository.entity).toBe(WeightStepsEntity);
     expect(reader.waterIntakeRepository.entity).toBe(WaterIntakeEntity);
+  });
+
+  it('injects ChatConversationMemory with its repositories and the shared providers into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const memory = moduleRef.get(ChatConversationMemory) as any;
+
+    expect(memory).toBeInstanceOf(ChatConversationMemory);
+    expect(service.chatConversationMemory).toBe(memory);
+    expect(memory.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    expect(memory.conversationSessionRepository.entity).toBe(
+      ChatConversationSessionEntity,
+    );
+    expect(memory.chatUserMemoryRepository.entity).toBe(ChatUserMemoryEntity);
+    // 세션 요약·조회는 ChatService와 같은 싱글턴 provider를 쓴다.
+    expect(memory.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+    expect(memory.chatUserRecordReader).toBe(
+      moduleRef.get(ChatUserRecordReader),
+    );
   });
 });

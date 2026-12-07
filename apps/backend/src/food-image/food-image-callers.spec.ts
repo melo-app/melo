@@ -150,7 +150,9 @@ describe('food image pipeline callers', () => {
       const catalog = createCatalog([rice, cola]);
       const service = Object.create(ChatService.prototype) as any;
       service.chatGeminiCaller = new ChatGeminiCaller(gemini);
-      service.toLightweightChatContext = () => ({});
+      service.chatConversationMemory = {
+        toLightweightChatContext: () => ({}),
+      };
       service.foodImageMenuMatcher = new FoodImageMenuMatcher(
         catalog as any,
         mealMenuRepository(),

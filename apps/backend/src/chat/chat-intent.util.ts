@@ -54,7 +54,7 @@ export type NutritionConstraints = {
   caffeine_allowed: boolean | null;
 };
 
-// 의도 판정이 읽는 직전 대화 문맥. ChatService의 ChatContextSummary가 이 타입을 포함(&)하므로
+// 의도 판정이 읽는 직전 대화 문맥. ChatContextSummary(chat-conversation-memory)가 이 타입을 포함(&)하므로
 // 이 필드들의 정의는 여기 한 곳이다.
 export type ChatIntentContext = {
   previous_user_input: string | null;

@@ -1,6 +1,7 @@
 import type { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
 import type { MenuEntity } from '../home/entity/menu.entity';
 import { ChatService } from './chat.service';
+import { ChatConversationMemory } from './chat-conversation-memory';
 
 // #51 회귀 테스트: Gemini 의도 분석의 meal_time이 0~4 정수가 아니면 잘못된 값으로 보고
 // 입력 문장의 끼니 단어 → 서버 시각(inferMealTimeFromClock) 순으로 대체한다.
@@ -30,10 +31,17 @@ const createService = (geminiIntent: Record<string, unknown>): any => {
     {} as never,
     {} as never,
     {} as never,
-    {} as never,
     chatGeminiCaller as never,
     {} as never,
     {} as never,
+    // 의도 분석 프롬프트가 toLightweightChatContext(대화 기억 provider)를 거친다.
+    new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      chatGeminiCaller as never,
+      {} as never,
+    ),
     {} as never,
     {} as never,
   ) as any;

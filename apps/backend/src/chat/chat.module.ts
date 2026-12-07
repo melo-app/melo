@@ -14,6 +14,7 @@ import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
+import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
 import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
@@ -60,6 +61,7 @@ dotenv.config();
     ChatGeminiCaller,
     ChatUserRecordReader,
     ChatImageUploader,
+    ChatConversationMemory,
     JwtStrategy,
   ],
   exports: [ChatService, JwtModule, PassportModule],

@@ -1,6 +1,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
+import { ChatConversationMemory } from './chat-conversation-memory';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 
 // FileStorage 테스트("ChatService with FileStorage")는 chat-image-uploader.spec.ts로 옮겼다(#48).
@@ -129,6 +130,14 @@ describe('ChatService restaurant menu rankings', () => {
     service.chatUserMemoryRepository = {
       findOneBy: jest.fn().mockResolvedValue(null),
     };
+    // 장기 성향 출처 검사(normalizeVerifiedProfileTraits)는 대화 기억 provider에 있다(#49).
+    service.chatConversationMemory = new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
 
     const context = await service.getRestaurantRecommendationUserContext(7);
 
