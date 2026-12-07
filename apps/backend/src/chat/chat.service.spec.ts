@@ -5,6 +5,7 @@ import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { buildNormalizedMenuNameSqlExpression } from './chat-meal-record-menu-name.util';
 import { of } from 'rxjs';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
@@ -34,6 +35,13 @@ describe('ChatService conversation memory', () => {
     );
     const chatRecommendationCandidateFinder =
       new ChatRecommendationCandidateFinder({} as never);
+    const chatGenericMenuMatcher = new ChatGenericMenuMatcher(
+      {} as never,
+      chatGeminiCaller,
+      chatConversationMemory,
+      chatRecommendationCandidateFinder,
+      {} as never,
+    );
 
     return new ChatService(
       {} as never,
@@ -46,15 +54,16 @@ describe('ChatService conversation memory', () => {
       new ChatImageUploader(fileStorage),
       chatConversationMemory,
       chatRecommendationCandidateFinder,
-      new ChatGenericMenuMatcher(
+      chatGenericMenuMatcher,
+      {} as never,
+      new ChatImageAnalyzer(
+        {} as never,
         {} as never,
         chatGeminiCaller,
         chatConversationMemory,
-        chatRecommendationCandidateFinder,
+        chatGenericMenuMatcher,
         {} as never,
       ),
-      {} as never,
-      {} as never,
     );
   };
 
@@ -62,7 +71,7 @@ describe('ChatService conversation memory', () => {
     const service = createService() as any;
 
     expect(
-      service.normalizeNutritionLabelRecognition({
+      service.chatImageAnalyzer.normalizeNutritionLabelRecognition({
         unit: null,
         weight: null,
         calories: 120,
@@ -1257,7 +1266,7 @@ describe('ChatService conversation memory', () => {
   it('normalizes Gemini food-image quantity estimates', () => {
     const service = createService() as any;
 
-    const result = service.normalizeFoodImagePrediction({
+    const result = service.chatImageAnalyzer.normalizeFoodImagePrediction({
       food_name: '밥',
       brand: null,
       confidence: 0.9,

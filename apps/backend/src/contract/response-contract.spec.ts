@@ -39,6 +39,7 @@ import { ProfileResponseDto } from '../profile/dto/response-dto/profile-response
 import { ChatController } from '../chat/chat.controller';
 import { ChatService } from '../chat/chat.service';
 import { ChatMealRecorder } from '../chat/chat-meal-recorder';
+import { ChatImageAnalyzer } from '../chat/chat-image-analyzer';
 import { ChatHistoryEntity } from '../chat/entity/chat-history.entity';
 import { ChatHistoryResponseDto } from '../chat/dto/response-dto/chat-history-response-dto';
 import { ChatHistoryItemResponseDto } from '../chat/dto/response-dto/chat-history-item-response-dto';
@@ -191,6 +192,9 @@ const chatMealRecorder = {
   searchUserMenusForChat: jest.fn(),
   parseMealRecordFromChatText: jest.fn(),
 };
+// 영양성분표 메뉴 등록 라우트의 응답 계약 케이스를 더할 때 mockResolvedValue로 값을 넣는다.
+// registerNutritionLabelMenu는 #60에서 ChatService에서 옮겼다.
+const chatImageAnalyzer = { registerNutritionLabelMenu: jest.fn() };
 const menstrualService = { getRecords: jest.fn() };
 const restaurantService = {
   getRestaurantDetail: jest.fn(),
@@ -234,6 +238,8 @@ describe('API response contract', () => {
         { provide: ChatService, useValue: chatService },
         // ChatController가 주입받는 식사 기록 provider(#50). 지금은 이 라우트들을 부르지 않는다.
         { provide: ChatMealRecorder, useValue: chatMealRecorder },
+        // ChatController가 주입받는 이미지 흐름 단계 provider(#60). 지금은 이 라우트를 부르지 않는다.
+        { provide: ChatImageAnalyzer, useValue: chatImageAnalyzer },
         { provide: MenstrualService, useValue: menstrualService },
         { provide: RestaurantService, useValue: restaurantService },
       ],

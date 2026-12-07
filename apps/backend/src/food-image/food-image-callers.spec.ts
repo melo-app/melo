@@ -1,5 +1,5 @@
 import { HomeService } from '../home/home.service';
-import { ChatService } from '../chat/chat.service';
+import { ChatImageAnalyzer } from '../chat/chat-image-analyzer';
 import { ChatGeminiCaller } from '../chat/chat-gemini-caller';
 import { ChatGenericMenuMatcher } from '../chat/chat-generic-menu-matcher';
 import { ChatRecommendationCandidateFinder } from '../chat/chat-recommendation-candidate-finder';
@@ -146,11 +146,12 @@ describe('food image pipeline callers', () => {
     });
   });
 
-  describe('ChatService.recognizeFoodImageMenusWithGemini', () => {
+  // #60에서 ChatService에서 이미지 흐름 단계 provider(ChatImageAnalyzer)로 옮겼다.
+  describe('ChatImageAnalyzer.recognizeFoodImageMenusWithGemini', () => {
     it('passes predictions to the shared matcher and keeps the detected positions', async () => {
       const gemini = new FakeGeminiClient();
       const catalog = createCatalog([rice, cola]);
-      const service = Object.create(ChatService.prototype) as any;
+      const service = Object.create(ChatImageAnalyzer.prototype) as any;
       service.chatGeminiCaller = new ChatGeminiCaller(gemini);
       service.chatConversationMemory = {
         toLightweightChatContext: () => ({}),

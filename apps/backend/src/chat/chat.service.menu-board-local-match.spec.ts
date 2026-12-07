@@ -5,6 +5,7 @@ import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -110,8 +111,8 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
 
   const createService = (menuVectorService?: unknown) => {
     const catalog = createCatalogRepository();
-    // ChatService(와 #59에서 옮긴 추천 후보 조회·일반 메뉴 후보 매칭 provider)가 직접 MySQL에서 메뉴를 읽으면
-    // 이 저장소가 불린다. 예전 전체 읽기가 여기였다. 세 곳에 같은 MenuEntity 저장소를 넣는다(ChatModule과 같음).
+    // ChatService(와 #59에서 옮긴 추천 후보 조회·일반 메뉴 후보 매칭 provider, #60에서 옮긴 이미지 흐름 단계 provider)가
+    // 직접 MySQL에서 메뉴를 읽으면 이 저장소가 불린다. 예전 전체 읽기가 여기였다. 네 곳에 같은 MenuEntity 저장소를 넣는다(ChatModule과 같음).
     const chatMenuRepository = { createQueryBuilder: jest.fn() };
     const chatGeminiCaller = new ChatGeminiCaller(
       new HttpGeminiClient({} as never),
@@ -138,6 +139,14 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         chatMenuRepository as never,
         menuVectorService as never,
       );
+    const chatGenericMenuMatcher = new ChatGenericMenuMatcher(
+      chatMenuRepository as never,
+      chatGeminiCaller,
+      chatConversationMemory,
+      chatRecommendationCandidateFinder,
+      foodImageMenuCatalog,
+      menuVectorService as never,
+    );
     const service = new ChatService(
       {} as never,
       chatMenuRepository as never,
@@ -149,16 +158,16 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       new ChatImageUploader(new FakeFileStorage()),
       chatConversationMemory,
       chatRecommendationCandidateFinder,
-      new ChatGenericMenuMatcher(
+      chatGenericMenuMatcher,
+      foodImageMenuCatalog,
+      new ChatImageAnalyzer(
+        {} as never,
         chatMenuRepository as never,
         chatGeminiCaller,
         chatConversationMemory,
-        chatRecommendationCandidateFinder,
-        foodImageMenuCatalog,
-        menuVectorService as never,
+        chatGenericMenuMatcher,
+        {} as never,
       ),
-      foodImageMenuCatalog,
-      {} as never,
     ) as any;
 
     // 고른 메뉴의 MenuEntity 읽기(id 지정, 최대 개수)만 막는다.
@@ -190,7 +199,10 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       .spyOn(service, 'buildGenericMenuCandidateUserContext')
       .mockResolvedValue({});
     jest
-      .spyOn(service, 'generateMenuBoardCandidatePlanWithGemini')
+      .spyOn(
+        service.chatImageAnalyzer,
+        'generateMenuBoardCandidatePlanWithGemini',
+      )
       .mockResolvedValue({
         introMessage: '메뉴판 소개',
         imageSummary: '한식 메뉴판',

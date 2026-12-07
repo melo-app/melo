@@ -6,6 +6,7 @@ import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatMealRecorder } from './chat-meal-recorder';
 import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
 import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -132,7 +133,15 @@ describe('ChatService vector search fallback (#39)', () => {
       chatRecommendationCandidateFinder,
       chatGenericMenuMatcher,
       foodImageMenuCatalog as never,
-      {} as never,
+      // 이미지 흐름 단계 provider(#60). 메뉴판 후보 생성은 아래 stub이 가로챈다.
+      new ChatImageAnalyzer(
+        {} as never,
+        {} as never,
+        chatGeminiCaller,
+        chatConversationMemory,
+        chatGenericMenuMatcher,
+        {} as never,
+      ),
     ) as any;
 
     // DB 접근만 막는다. 매칭 판단(문자열 유사도·결과 조합)은 실제 코드가 돈다.
@@ -215,7 +224,10 @@ describe('ChatService vector search fallback (#39)', () => {
         .spyOn(service, 'buildGenericMenuCandidateUserContext')
         .mockResolvedValue({});
       jest
-        .spyOn(service, 'generateMenuBoardCandidatePlanWithGemini')
+        .spyOn(
+          service.chatImageAnalyzer,
+          'generateMenuBoardCandidatePlanWithGemini',
+        )
         .mockResolvedValue({
           introMessage: '메뉴판 소개',
           imageSummary: '한식 메뉴판',

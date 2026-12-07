@@ -28,6 +28,7 @@ import { NullApiResponse } from '../decorators/null-api-response-decorator';
 import { UserEntity } from '../auth/entity/user/user.entity';
 import { ChatService } from './chat.service';
 import { ChatMealRecorder } from './chat-meal-recorder';
+import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatRecommendRequestDto } from './dto/request-dto/chat-recommend-request-dto';
 import { ChatMealRecordRequestDto } from './dto/request-dto/chat-meal-record-request-dto';
 import { ChatMealRecordParseRequestDto } from './dto/request-dto/chat-meal-record-parse-request-dto';
@@ -54,6 +55,7 @@ export class ChatController {
   constructor(
     private readonly chatService: ChatService,
     private readonly chatMealRecorder: ChatMealRecorder,
+    private readonly chatImageAnalyzer: ChatImageAnalyzer,
   ) {}
 
   private logChatApiError(
@@ -602,7 +604,7 @@ export class ChatController {
     @Body() dto: ChatNutritionLabelMenuRegisterRequestDto,
   ): Promise<ChatNutritionLabelMenuRegisterResponseDto> {
     try {
-      return await this.chatService.registerNutritionLabelMenu(user, dto);
+      return await this.chatImageAnalyzer.registerNutritionLabelMenu(user, dto);
     } catch (error) {
       this.logChatApiError(
         'POST /chat/nutrition-label-feedback/register-menu',
