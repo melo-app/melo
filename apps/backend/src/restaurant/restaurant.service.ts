@@ -8,10 +8,7 @@ import {
   RestaurantRecommendationMenuInput,
   RestaurantRecommendationUserContext,
 } from '../chat/chat.service';
-import {
-  RestaurantDetailRequestDto,
-  RestaurantMenuFilter,
-} from './dto/request-dto/restaurant-detail-request-dto';
+import { RestaurantDetailRequestDto } from './dto/request-dto/restaurant-detail-request-dto';
 import { RestaurantSearchRequestDto } from './dto/request-dto/restaurant-search-request-dto';
 import { RestaurantBrandsRequestDto } from './dto/request-dto/restaurant-brands-request-dto';
 import { RestaurantPlaceRequestDto } from './dto/request-dto/restaurant-place-request-dto';
@@ -45,17 +42,16 @@ import {
   getRequestAbortSignal,
   isRequestCancellationError,
 } from '../utils/request-abort.util';
+import {
+  FilterRecommendations,
+  RESTAURANT_FILTER_PRIORITY,
+} from './restaurant-recommendation-ranking.util';
+// 대체 순위·배정 함수(#68에서 이 서비스의 private 메서드를 옮김). computeFilterRecommendations의
+// 지역 변수 fallbackRankings와 이름이 겹치지 않게 네임스페이스로 부른다.
+import * as recommendationRanking from './restaurant-recommendation-ranking.util';
 
-// 같은 메뉴가 여러 필터에 걸리면 앞선 필터에 남긴다(3hyeonS/menu-ranker#34 결정).
-const RESTAURANT_FILTER_PRIORITY = [
-  RestaurantMenuFilter.LOW_CALORIE,
-  RestaurantMenuFilter.PROTEIN,
-  RestaurantMenuFilter.BALANCED,
-] as const;
 const RECOMMENDATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const RECOMMENDATION_CACHE_MAX_ENTRIES = 10_000;
-
-type FilterRecommendations = Record<RestaurantMenuFilter, number[]>;
 
 // 추천·응답에 쓰는 메뉴 필드. 브랜드 공식 메뉴(RestaurantMenuEntity)와 개인 식당 추정 메뉴(3hyeonS/menu-ranker#41)가 같이 쓴다.
 type DetailMenu = Pick<
@@ -530,8 +526,8 @@ export class RestaurantService {
         userId,
         error,
       );
-      return this.assignRecommendations(
-        this.fallbackRankings(candidates),
+      return recommendationRanking.assignRecommendations(
+        recommendationRanking.fallbackRankings(candidates),
         limit,
       );
     }
@@ -603,7 +599,7 @@ export class RestaurantService {
     userId: number,
     limit: number,
   ): Promise<{ value: FilterRecommendations; cacheable: boolean }> {
-    const fallbackRankings = this.fallbackRankings(candidates);
+    const fallbackRankings = recommendationRanking.fallbackRankings(candidates);
     let geminiRankings: RestaurantMenuRankings;
     try {
       geminiRankings = await this.chatService.rankRestaurantMenusByFilter({
@@ -624,7 +620,10 @@ export class RestaurantService {
         error,
       );
       return {
-        value: this.assignRecommendations(fallbackRankings, limit),
+        value: recommendationRanking.assignRecommendations(
+          fallbackRankings,
+          limit,
+        ),
         cacheable: false,
       };
     }
@@ -662,45 +661,9 @@ export class RestaurantService {
     }
 
     return {
-      value: this.assignRecommendations(rankings, limit),
+      value: recommendationRanking.assignRecommendations(rankings, limit),
       cacheable,
     };
-  }
-
-  // 우선순위가 높은 필터부터 메뉴를 차지한다. 겹치지 않는 메뉴로 limit을 못 채우면
-  // 그 필터 순위에서 다른 필터가 가져간 메뉴로 채우고, 결과는 그 필터의 순위 순서로 둔다.
-  private assignRecommendations(
-    rankings: RestaurantMenuRankings,
-    limit: number,
-  ): FilterRecommendations {
-    const assignedIds = new Set<number>();
-    const recommendations = {} as FilterRecommendations;
-
-    for (const filter of RESTAURANT_FILTER_PRIORITY) {
-      const ranking = rankings[filter];
-      const unique = ranking.filter((id) => !assignedIds.has(id));
-      const picked = new Set(unique.slice(0, limit));
-      for (const id of ranking) {
-        if (picked.size >= limit) {
-          break;
-        }
-        picked.add(id);
-      }
-
-      recommendations[filter] = ranking.filter((id) => picked.has(id));
-      recommendations[filter].forEach((id) => assignedIds.add(id));
-    }
-
-    return recommendations;
-  }
-
-  private fallbackRankings(menus: DetailMenu[]): RestaurantMenuRankings {
-    return Object.fromEntries(
-      RESTAURANT_FILTER_PRIORITY.map((filter) => [
-        filter,
-        this.fallbackRecommendations(menus, filter).map((menu) => menu.id),
-      ]),
-    ) as RestaurantMenuRankings;
   }
 
   private logRecommendationFallback(
@@ -719,53 +682,6 @@ export class RestaurantService {
             ? error.message
             : String(error),
     });
-  }
-
-  private fallbackRecommendations(
-    menus: DetailMenu[],
-    filter: RestaurantMenuFilter,
-  ): DetailMenu[] {
-    const sorted = [...menus];
-
-    if (filter === RestaurantMenuFilter.LOW_CALORIE) {
-      return sorted.sort(
-        (a, b) => this.numberValue(a.calories) - this.numberValue(b.calories),
-      );
-    }
-
-    if (filter === RestaurantMenuFilter.PROTEIN) {
-      return sorted.sort((a, b) => {
-        const proteinDifference =
-          this.numberValue(b.protein) - this.numberValue(a.protein);
-        return proteinDifference !== 0
-          ? proteinDifference
-          : this.numberValue(a.calories) - this.numberValue(b.calories);
-      });
-    }
-
-    return sorted.sort((a, b) => {
-      const aDistance = this.balanceDistance(a);
-      const bDistance = this.balanceDistance(b);
-      return aDistance !== bDistance
-        ? aDistance - bDistance
-        : this.numberValue(a.calories) - this.numberValue(b.calories);
-    });
-  }
-
-  private balanceDistance(menu: DetailMenu): number {
-    const carbsCalories = this.numberValue(menu.carbs) * 4;
-    const proteinCalories = this.numberValue(menu.protein) * 4;
-    const fatCalories = this.numberValue(menu.fat) * 9;
-    const macroCalories = carbsCalories + proteinCalories + fatCalories;
-    if (macroCalories <= 0) {
-      return Number.MAX_SAFE_INTEGER;
-    }
-
-    return (
-      Math.abs(carbsCalories / macroCalories - 0.5) +
-      Math.abs(proteinCalories / macroCalories - 0.2) +
-      Math.abs(fatCalories / macroCalories - 0.3)
-    );
   }
 
   private toRecommendationInput(
@@ -886,6 +802,7 @@ export class RestaurantService {
     return true;
   }
 
+  // restaurant-recommendation-ranking.util에 같은 본문의 numberValue가 있다(#68). 바꾸면 함께 바꾼다.
   private numberValue(value: number | string | null | undefined): number {
     const converted = Number(value);
     return Number.isFinite(converted) ? converted : 0;
