@@ -54,20 +54,29 @@ const basis = {
 
 describe('ChatRecommendationPresenter', () => {
   let consoleError: jest.SpyInstance;
-  const originalRerankEnabled = process.env.GEMINI_MENU_RERANK_ENABLED;
+  // 재정렬 on/off와 후보 수는 호출할 때마다 env에서 읽는다. 셸·CI 값과 관계없이 기본값으로 검사한다.
+  const rerankEnvKeys = [
+    'GEMINI_MENU_RERANK_ENABLED',
+    'GEMINI_MENU_RERANK_CANDIDATE_LIMIT',
+  ];
+  const originalEnv = Object.fromEntries(
+    rerankEnvKeys.map((key) => [key, process.env[key]]),
+  );
 
   beforeEach(() => {
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    delete process.env.GEMINI_MENU_RERANK_ENABLED;
+    rerankEnvKeys.forEach((key) => delete process.env[key]);
   });
 
   afterEach(() => {
     consoleError.mockRestore();
-    if (originalRerankEnabled === undefined) {
-      delete process.env.GEMINI_MENU_RERANK_ENABLED;
-    } else {
-      process.env.GEMINI_MENU_RERANK_ENABLED = originalRerankEnabled;
-    }
+    rerankEnvKeys.forEach((key) => {
+      if (originalEnv[key] === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = originalEnv[key];
+      }
+    });
   });
 
   describe('selectFinalRankedMenus', () => {
