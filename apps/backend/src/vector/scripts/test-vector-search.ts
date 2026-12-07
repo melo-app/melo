@@ -22,8 +22,7 @@ const asNullableNumber = (value: string | undefined): number | null => {
 
 const testVectorSearch = async (): Promise<void> => {
   const query =
-    process.env.VECTOR_TEST_QUERY ??
-    '가볍게 먹을만한 버거 메뉴 추천해줘';
+    process.env.VECTOR_TEST_QUERY ?? '가볍게 먹을만한 버거 메뉴 추천해줘';
   const userId = Number(process.env.VECTOR_TEST_USER_ID ?? 0);
   const limit = Number(process.env.VECTOR_TEST_LIMIT ?? 10);
   const brand = process.env.VECTOR_TEST_BRAND ?? null;

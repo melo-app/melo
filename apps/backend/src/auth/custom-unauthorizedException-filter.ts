@@ -17,7 +17,7 @@ export class CustomUnauthorizedExceptionFilter implements ExceptionFilter {
     const status = HttpStatus.UNAUTHORIZED;
 
     // 기본 에러 메시지
-    let message =
+    const message =
       exception.message == 'Unauthorized'
         ? 'No, invalid or expired accessToken'
         : exception.message || 'An unexpected error occurred';

@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class BackfillWorkoutMachineDetails1781210000000
-  implements MigrationInterface
-{
+export class BackfillWorkoutMachineDetails1781210000000 implements MigrationInterface {
   name = 'BackfillWorkoutMachineDetails1781210000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

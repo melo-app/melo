@@ -95,8 +95,7 @@ const indexMenus = async (): Promise<void> => {
   console.log('[VECTOR_INDEX] started', {
     batchSize,
     startAfterId,
-    stopAfterId:
-      stopAfterId === Number.MAX_SAFE_INTEGER ? null : stopAfterId,
+    stopAfterId: stopAfterId === Number.MAX_SAFE_INTEGER ? null : stopAfterId,
     skipExisting,
     retryCount,
     retryDelayMs,

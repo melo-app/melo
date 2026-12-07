@@ -19,7 +19,12 @@ export class ChatHistoryEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'varchar', name: 'input_text', length: 1000, nullable: false })
+  @Column({
+    type: 'varchar',
+    name: 'input_text',
+    length: 1000,
+    nullable: false,
+  })
   input_text: string;
 
   @Column({ type: 'json', name: 'response_payload', nullable: false })

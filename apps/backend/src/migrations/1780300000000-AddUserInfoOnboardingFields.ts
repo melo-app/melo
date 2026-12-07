@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddUserInfoOnboardingFields1780300000000
-  implements MigrationInterface
-{
+export class AddUserInfoOnboardingFields1780300000000 implements MigrationInterface {
   name = 'AddUserInfoOnboardingFields1780300000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

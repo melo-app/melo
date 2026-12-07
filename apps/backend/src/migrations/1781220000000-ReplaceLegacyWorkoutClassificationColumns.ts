@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class ReplaceLegacyWorkoutClassificationColumns1781220000000
-  implements MigrationInterface
-{
+export class ReplaceLegacyWorkoutClassificationColumns1781220000000 implements MigrationInterface {
   name = 'ReplaceLegacyWorkoutClassificationColumns1781220000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

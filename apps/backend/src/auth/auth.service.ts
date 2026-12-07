@@ -565,7 +565,7 @@ export class AuthService {
     const options = {
       clientID: process.env.APPLE_CLIENT_ID, // Apple Client ID
       clientSecret: clientSecret,
-      tokenTypeHint: 'refresh_token' as 'refresh_token',
+      tokenTypeHint: 'refresh_token' as const,
     };
     await appleSignin.revokeAuthorizationToken(appleRefreshToken, options);
   }

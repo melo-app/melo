@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddWorkoutClassifications1781200000000
-  implements MigrationInterface
-{
+export class AddWorkoutClassifications1781200000000 implements MigrationInterface {
   name = 'AddWorkoutClassifications1781200000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {

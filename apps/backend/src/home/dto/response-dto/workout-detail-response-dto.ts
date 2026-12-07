@@ -79,5 +79,4 @@ export class WorkoutDetailResponseDto {
     example: '메디신볼',
   })
   equipment_detail: string | null;
-
 }

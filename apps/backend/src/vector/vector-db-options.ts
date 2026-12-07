@@ -19,7 +19,9 @@ const createSslOptions = (): PostgresConnectionOptions['ssl'] => {
   }
 
   return {
-    rejectUnauthorized: isEnabled(process.env.VECTOR_DB_SSL_REJECT_UNAUTHORIZED),
+    rejectUnauthorized: isEnabled(
+      process.env.VECTOR_DB_SSL_REJECT_UNAUTHORIZED,
+    ),
   };
 };
 

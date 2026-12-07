@@ -117,8 +117,8 @@ describe('food image candidate safeguards', () => {
   it('keeps chicken and chicken radish as strict dish types', () => {
     expect(FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS).toContain('치킨');
     expect(FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS).toContain('치킨무');
-    expect(
-      FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS.indexOf('치킨무'),
-    ).toBeLessThan(FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS.indexOf('치킨'));
+    expect(FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS.indexOf('치킨무')).toBeLessThan(
+      FOOD_IMAGE_STRICT_DISH_TYPE_TOKENS.indexOf('치킨'),
+    );
   });
 });
