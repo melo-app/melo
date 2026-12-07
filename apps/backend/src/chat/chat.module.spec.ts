@@ -6,6 +6,11 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatMealRecorder } from './chat-meal-recorder';
+import { ChatController } from './chat.controller';
+import { MenuEntity } from '../home/entity/menu.entity';
+import { MenuSetEntity } from '../home/entity/menu-set.entity';
+import { MealMenuEntity } from '../home/entity/meal-menu.entity';
 import { ChatHistoryEntity } from './entity/chat-history.entity';
 import { ChatConversationSessionEntity } from './entity/chat-conversation-session.entity';
 import { ChatUserMemoryEntity } from './entity/chat-user-memory.entity';
@@ -19,7 +24,7 @@ import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
 import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
 import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
@@ -102,5 +107,23 @@ describe('ChatModule', () => {
     expect(memory.chatUserRecordReader).toBe(
       moduleRef.get(ChatUserRecordReader),
     );
+  });
+
+  it('injects ChatMealRecorder with its repositories into ChatService and ChatController', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const controller = moduleRef.get(ChatController) as any;
+    const recorder = moduleRef.get(ChatMealRecorder) as any;
+
+    expect(recorder).toBeInstanceOf(ChatMealRecorder);
+    // 컨트롤러 진입점(식사 기록·메뉴 검색)과 ChatService.parseMealRecordFromChatText가 같은 싱글턴을 쓴다(#50 결정).
+    expect(service.chatMealRecorder).toBe(recorder);
+    expect(controller.chatMealRecorder).toBe(recorder);
+    expect(recorder.menuRepository.entity).toBe(MenuEntity);
+    expect(recorder.menuSetRepository.entity).toBe(MenuSetEntity);
+    expect(recorder.mealMenuRepository.entity).toBe(MealMenuEntity);
+    expect(recorder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
+    expect(recorder.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
   });
 });

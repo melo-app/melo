@@ -38,6 +38,7 @@ import { ProfileService } from '../profile/profile.service';
 import { ProfileResponseDto } from '../profile/dto/response-dto/profile-response-dto';
 import { ChatController } from '../chat/chat.controller';
 import { ChatService } from '../chat/chat.service';
+import { ChatMealRecorder } from '../chat/chat-meal-recorder';
 import { ChatHistoryEntity } from '../chat/entity/chat-history.entity';
 import { ChatHistoryResponseDto } from '../chat/dto/response-dto/chat-history-response-dto';
 import { ChatHistoryItemResponseDto } from '../chat/dto/response-dto/chat-history-item-response-dto';
@@ -182,6 +183,12 @@ const homeService = {
 };
 const profileService = { getProfile: jest.fn() };
 const chatService = { getChatHistory: jest.fn() };
+// 식사 기록·메뉴 검색 라우트의 응답 계약 케이스를 더할 때 mockResolvedValue로 값을 넣는다.
+const chatMealRecorder = {
+  recordMealFromChat: jest.fn(),
+  deleteMealRecordFromChat: jest.fn(),
+  searchUserMenusForChat: jest.fn(),
+};
 const menstrualService = { getRecords: jest.fn() };
 const restaurantService = {
   getRestaurantDetail: jest.fn(),
@@ -223,6 +230,8 @@ describe('API response contract', () => {
         { provide: HomeService, useValue: homeService },
         { provide: ProfileService, useValue: profileService },
         { provide: ChatService, useValue: chatService },
+        // ChatController가 주입받는 식사 기록 provider(#50). 지금은 이 라우트들을 부르지 않는다.
+        { provide: ChatMealRecorder, useValue: chatMealRecorder },
         { provide: MenstrualService, useValue: menstrualService },
         { provide: RestaurantService, useValue: restaurantService },
       ],

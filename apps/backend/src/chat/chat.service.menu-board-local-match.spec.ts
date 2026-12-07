@@ -123,8 +123,6 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     const service = new ChatService(
       {} as never,
       chatMenuRepository as never,
-      {} as never,
-      {} as never,
       { find: jest.fn().mockResolvedValue([]) } as never,
       {} as never,
       {} as never,
@@ -138,6 +136,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         chatGeminiCaller,
         chatUserRecordReader,
       ),
+      {} as never,
       new FoodImageMenuCatalog(catalog.repository as never),
       {} as never,
       menuVectorService as never,
