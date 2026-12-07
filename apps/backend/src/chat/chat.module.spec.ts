@@ -7,7 +7,11 @@ import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatMealRecorder } from './chat-meal-recorder';
+import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { ChatController } from './chat.controller';
+import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
+import { MenuVectorService } from '../vector/menu-vector.service';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { MenuSetEntity } from '../home/entity/menu-set.entity';
 import { MealMenuEntity } from '../home/entity/meal-menu.entity';
@@ -24,7 +28,7 @@ import { WorkoutRecordEntity } from '../home/entity/workout-record.entity';
 import { WeightStepsEntity } from '../home/entity/weight-steps.entity';
 import { WaterIntakeEntity } from '../home/entity/water-intake.entity';
 
-// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50).
+// ChatService에서 떼어 낸 provider가 ChatModule providers에 등록돼 ChatService에 주입되는지 검사한다(#42, #48, #49, #50, #59).
 // DB 연결은 만들지 않는다: 모듈 밖에서 오는 의존(TypeORM DataSource 등)은 useMocker로 빈 값을 넣는다.
 // 그래서 provider를 ChatModule에 등록하지 않으면 그 자리에 빈 값이 들어가 아래 instanceof 검사가 실패한다.
 describe('ChatModule', () => {
@@ -125,5 +129,33 @@ describe('ChatModule', () => {
     expect(recorder.mealMenuRepository.entity).toBe(MealMenuEntity);
     expect(recorder.chatHistoryRepository.entity).toBe(ChatHistoryEntity);
     expect(recorder.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+  });
+
+  it('injects ChatRecommendationCandidateFinder and ChatGenericMenuMatcher (11 → 03) into ChatService', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const finder = moduleRef.get(ChatRecommendationCandidateFinder) as any;
+    const matcher = moduleRef.get(ChatGenericMenuMatcher) as any;
+
+    expect(finder).toBeInstanceOf(ChatRecommendationCandidateFinder);
+    expect(matcher).toBeInstanceOf(ChatGenericMenuMatcher);
+    expect(service.chatRecommendationCandidateFinder).toBe(finder);
+    expect(service.chatGenericMenuMatcher).toBe(matcher);
+    expect(finder.menuRepository.entity).toBe(MenuEntity);
+    expect(matcher.menuRepository.entity).toBe(MenuEntity);
+    // 11은 03을 부른다(#59 결정). ChatService와 같은 싱글턴을 받는다.
+    expect(matcher.chatRecommendationCandidateFinder).toBe(finder);
+    expect(matcher.chatGeminiCaller).toBe(moduleRef.get(ChatGeminiCaller));
+    expect(matcher.chatConversationMemory).toBe(
+      moduleRef.get(ChatConversationMemory),
+    );
+    // 로컬 매칭(#52)이 쓰는 공용 메뉴 캐시와 벡터 검색은 ChatService·음식 사진 경로와 같은 인스턴스다.
+    expect(matcher.foodImageMenuCatalog).toBe(
+      moduleRef.get(FoodImageMenuCatalog),
+    );
+    expect(matcher.foodImageMenuCatalog).toBe(service.foodImageMenuCatalog);
+    expect(matcher.menuVectorService).toBe(moduleRef.get(MenuVectorService));
+    expect(finder.menuVectorService).toBe(matcher.menuVectorService);
   });
 });

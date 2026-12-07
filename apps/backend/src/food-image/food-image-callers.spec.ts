@@ -1,6 +1,8 @@
 import { HomeService } from '../home/home.service';
 import { ChatService } from '../chat/chat.service';
 import { ChatGeminiCaller } from '../chat/chat-gemini-caller';
+import { ChatGenericMenuMatcher } from '../chat/chat-generic-menu-matcher';
+import { ChatRecommendationCandidateFinder } from '../chat/chat-recommendation-candidate-finder';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuMatcher } from './food-image-menu-matcher';
@@ -221,13 +223,18 @@ describe('food image pipeline callers', () => {
     });
   });
 
-  describe('ChatService generic menu matching without vector search', () => {
+  // 일반 메뉴 후보 매칭(묶음 11)은 #59에서 ChatGenericMenuMatcher로, 메뉴 id 조회(묶음 03)는
+  // ChatRecommendationCandidateFinder로 옮겼다.
+  describe('ChatGenericMenuMatcher generic menu matching without vector search', () => {
     it('scores the lightweight catalog and loads only the selected menus', async () => {
-      const service = Object.create(ChatService.prototype) as any;
+      const service = Object.create(ChatGenericMenuMatcher.prototype) as any;
       const catalog = createCatalog([rice, cola]);
       const riceEntity = { ...rice, calories: 300 };
       service.foodImageMenuCatalog = catalog;
-      service.getMenusByIds = jest
+      service.chatRecommendationCandidateFinder = Object.create(
+        ChatRecommendationCandidateFinder.prototype,
+      );
+      service.chatRecommendationCandidateFinder.getMenusByIds = jest
         .fn()
         .mockImplementation(async (_userId: number, ids: number[]) =>
           ids.includes(1) ? [riceEntity] : [],
@@ -240,7 +247,9 @@ describe('food image pipeline callers', () => {
       );
 
       expect(catalog.getCandidateMenus).toHaveBeenCalledWith(7);
-      expect(service.getMenusByIds).toHaveBeenCalledWith(7, [1]);
+      expect(
+        service.chatRecommendationCandidateFinder.getMenusByIds,
+      ).toHaveBeenCalledWith(7, [1]);
       expect(result).toEqual([{ inputMenuName: '흰밥', menu: riceEntity }]);
     });
   });

@@ -3,6 +3,8 @@ import { ChatGeminiCaller } from './chat-gemini-caller';
 import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
+import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -108,7 +110,8 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
 
   const createService = (menuVectorService?: unknown) => {
     const catalog = createCatalogRepository();
-    // ChatService가 직접 MySQL에서 메뉴를 읽으면 이 저장소가 불린다. 예전 전체 읽기가 여기였다.
+    // ChatService(와 #59에서 옮긴 추천 후보 조회·일반 메뉴 후보 매칭 provider)가 직접 MySQL에서 메뉴를 읽으면
+    // 이 저장소가 불린다. 예전 전체 읽기가 여기였다. 세 곳에 같은 MenuEntity 저장소를 넣는다(ChatModule과 같음).
     const chatMenuRepository = { createQueryBuilder: jest.fn() };
     const chatGeminiCaller = new ChatGeminiCaller(
       new HttpGeminiClient({} as never),
@@ -120,6 +123,21 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       {} as never,
       {} as never,
     );
+    const chatConversationMemory = new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      chatGeminiCaller,
+      chatUserRecordReader,
+    );
+    const foodImageMenuCatalog = new FoodImageMenuCatalog(
+      catalog.repository as never,
+    );
+    const chatRecommendationCandidateFinder =
+      new ChatRecommendationCandidateFinder(
+        chatMenuRepository as never,
+        menuVectorService as never,
+      );
     const service = new ChatService(
       {} as never,
       chatMenuRepository as never,
@@ -129,22 +147,24 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
-      new ChatConversationMemory(
-        {} as never,
-        {} as never,
-        {} as never,
+      chatConversationMemory,
+      {} as never,
+      chatRecommendationCandidateFinder,
+      new ChatGenericMenuMatcher(
+        chatMenuRepository as never,
         chatGeminiCaller,
-        chatUserRecordReader,
+        chatConversationMemory,
+        chatRecommendationCandidateFinder,
+        foodImageMenuCatalog,
+        menuVectorService as never,
       ),
+      foodImageMenuCatalog,
       {} as never,
-      new FoodImageMenuCatalog(catalog.repository as never),
-      {} as never,
-      menuVectorService as never,
     ) as any;
 
     // 고른 메뉴의 MenuEntity 읽기(id 지정, 최대 개수)만 막는다.
     const getMenusByIds = jest
-      .spyOn(service, 'getMenusByIds')
+      .spyOn(service.chatRecommendationCandidateFinder, 'getMenusByIds')
       .mockImplementation(async (_userId: number, menuIds: number[]) =>
         menuIds
           .map((menuId) => MENU_ROWS.find((menu) => menu.id === menuId))
@@ -201,10 +221,16 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
       });
     // 벡터 경로 앞단의 작은 조회(브랜드 키, 후보 이름 정확 일치)는 #39 테스트처럼 막는다.
     jest
-      .spyOn(service, 'getSupportedGenericCandidateBrandKeys')
+      .spyOn(
+        service.chatGenericMenuMatcher,
+        'getSupportedGenericCandidateBrandKeys',
+      )
       .mockResolvedValue(new Set());
     jest
-      .spyOn(service, 'findGenericCandidateMenuByKeywordFallback')
+      .spyOn(
+        service.chatGenericMenuMatcher,
+        'findGenericCandidateMenuByKeywordFallback',
+      )
       .mockResolvedValue(null);
     const recommend = stubMenuBoardFlow(service);
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -223,7 +249,7 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     expect(catalogLoads.filter((scope) => scope === 'personal')).toHaveLength(
       3,
     );
-    // 대체 경로에서 ChatService가 메뉴 목록을 직접 SQL로 읽지 않는다(예전 `(식약처_음식)` 전체 읽기).
+    // 대체 경로에서 ChatService·provider가 메뉴 목록을 직접 SQL로 읽지 않는다(예전 `(식약처_음식)` 전체 읽기).
     expect(chatMenuRepository.createQueryBuilder).not.toHaveBeenCalled();
     // MenuEntity는 고른 메뉴만 읽는다.
     expect(getMenusByIds.mock.calls.map(([, menuIds]) => menuIds)).toEqual([
@@ -240,23 +266,27 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     process.env.VECTOR_SEARCH_ENABLED = 'false';
     const { service, catalogLoads } = createService();
 
-    const first = await service.matchGenericMenuCandidatesToDbMenusByVector(
-      USER_ID,
-      CANDIDATES,
-      {},
-    );
-    const second = await service.matchGenericMenuCandidatesToDbMenusByVector(
-      USER_ID,
-      CANDIDATES,
-      {},
-    );
+    const first =
+      await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToDbMenusByVector(
+        USER_ID,
+        CANDIDATES,
+        {},
+      );
+    const second =
+      await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToDbMenusByVector(
+        USER_ID,
+        CANDIDATES,
+        {},
+      );
 
     expect(first.map((menu: any) => menu.id)).toEqual([101, 103]);
     expect(second.map((menu: any) => menu.id)).toEqual([101, 103]);
     expect(catalogLoads.filter((scope) => scope === 'public')).toHaveLength(1);
     // 접두어 없는 공용(301)·내 개인(402) 메뉴와 남의 개인 메뉴(501)는 후보가 아니다.
     const candidateIds = (
-      await service.getSqlDefaultScopedCandidateMenus(USER_ID)
+      await service.chatGenericMenuMatcher.getDefaultScopedCatalogCandidateMenus(
+        USER_ID,
+      )
     ).map((menu: any) => menu.id);
     expect(candidateIds).toEqual([101, 102, 103]);
   });
@@ -265,15 +295,16 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
     process.env.GEMINI_GENERIC_MENU_MATCHED_MENU_LIMIT = '2';
     const { service, getMenusByIds } = createService();
 
-    const menus = await service.matchGenericMenuCandidatesToDbMenusLocally(
-      USER_ID,
-      [
-        CANDIDATES[0],
-        CANDIDATES[0],
-        { name: '된장찌개', originalName: null, brand: null, category: null },
-        CANDIDATES[1],
-      ],
-    );
+    const menus =
+      await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToDbMenusLocally(
+        USER_ID,
+        [
+          CANDIDATES[0],
+          CANDIDATES[0],
+          { name: '된장찌개', originalName: null, brand: null, category: null },
+          CANDIDATES[1],
+        ],
+      );
 
     expect(getMenusByIds).toHaveBeenCalledTimes(1);
     expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 102, 103]);
@@ -293,14 +324,15 @@ describe('ChatService 메뉴판 로컬 매칭 캐시 (#52)', () => {
         })),
     );
 
-    const menus = await service.matchGenericMenuCandidatesToDbMenusLocally(
-      USER_ID,
-      [
-        CANDIDATES[0],
-        { name: '된장찌개', originalName: null, brand: null, category: null },
-        CANDIDATES[1],
-      ],
-    );
+    const menus =
+      await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToDbMenusLocally(
+        USER_ID,
+        [
+          CANDIDATES[0],
+          { name: '된장찌개', originalName: null, brand: null, category: null },
+          CANDIDATES[1],
+        ],
+      );
 
     expect(getMenusByIds).toHaveBeenCalledWith(USER_ID, [101, 102, 103]);
     expect(menus.map((menu: any) => menu.id)).toEqual([102, 103]);

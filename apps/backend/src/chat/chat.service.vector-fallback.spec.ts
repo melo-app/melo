@@ -4,6 +4,8 @@ import { ChatImageUploader } from './chat-image-uploader';
 import { ChatUserRecordReader } from './chat-user-record-reader';
 import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatMealRecorder } from './chat-meal-recorder';
+import { ChatRecommendationCandidateFinder } from './chat-recommendation-candidate-finder';
+import { ChatGenericMenuMatcher } from './chat-generic-menu-matcher';
 import { HttpGeminiClient } from '../gemini/http-gemini.client';
 import { FakeFileStorage } from '../storage/fake-file-storage';
 import type {
@@ -93,6 +95,30 @@ describe('ChatService vector search fallback (#39)', () => {
       {} as never,
       {} as never,
     );
+    const chatConversationMemory = new ChatConversationMemory(
+      {} as never,
+      {} as never,
+      {} as never,
+      chatGeminiCaller,
+      chatUserRecordReader,
+    );
+    const foodImageMenuCatalog = {
+      getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
+    };
+    // 추천 후보 조회(묶음 03)·일반 메뉴 후보 매칭(묶음 11) provider(#59). 벡터 Fake는 두 provider에 같은 것을 넣는다.
+    const chatRecommendationCandidateFinder =
+      new ChatRecommendationCandidateFinder(
+        {} as never,
+        menuVectorService as never,
+      );
+    const chatGenericMenuMatcher = new ChatGenericMenuMatcher(
+      {} as never,
+      chatGeminiCaller,
+      chatConversationMemory,
+      chatRecommendationCandidateFinder,
+      foodImageMenuCatalog as never,
+      menuVectorService as never,
+    );
     const service = new ChatService(
       {} as never,
       {} as never,
@@ -102,13 +128,7 @@ describe('ChatService vector search fallback (#39)', () => {
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),
-      new ChatConversationMemory(
-        {} as never,
-        {} as never,
-        {} as never,
-        chatGeminiCaller,
-        chatUserRecordReader,
-      ),
+      chatConversationMemory,
       // 자연어 식사 기록 단계(묶음 13, #50). 이 spec은 Gemini 파싱·정확 일치 조회를 spy로 막는다.
       new ChatMealRecorder(
         {} as never,
@@ -117,32 +137,43 @@ describe('ChatService vector search fallback (#39)', () => {
         {} as never,
         chatGeminiCaller,
       ),
-      {
-        getCandidateMenus: jest.fn().mockResolvedValue(LOCAL_MENUS),
-      } as never,
+      chatRecommendationCandidateFinder,
+      chatGenericMenuMatcher,
+      foodImageMenuCatalog as never,
       {} as never,
-      menuVectorService as never,
     ) as any;
 
     // DB 접근만 막는다. 매칭 판단(문자열 유사도·결과 조합)은 실제 코드가 돈다.
     jest
-      .spyOn(service, 'getMenusByIds')
+      .spyOn(chatRecommendationCandidateFinder as any, 'getMenusByIds')
       .mockImplementation(async (_userId: number, menuIds: number[]) =>
         menuIds
           .map((menuId) => ALL_MENUS.find((item) => item.id === menuId))
           .filter(Boolean),
       );
     jest
-      .spyOn(service, 'getSqlDefaultScopedCandidateMenus')
+      .spyOn(
+        chatGenericMenuMatcher as any,
+        'getDefaultScopedCatalogCandidateMenus',
+      )
       .mockResolvedValue(LOCAL_MENUS);
     jest
-      .spyOn(service, 'getSupportedGenericCandidateBrandKeys')
+      .spyOn(
+        chatGenericMenuMatcher as any,
+        'getSupportedGenericCandidateBrandKeys',
+      )
       .mockResolvedValue(new Set());
     jest
-      .spyOn(service, 'findGenericCandidateMenuByKeywordFallback')
+      .spyOn(
+        chatGenericMenuMatcher as any,
+        'findGenericCandidateMenuByKeywordFallback',
+      )
       .mockResolvedValue(null);
     jest
-      .spyOn(service, 'rematchGenericCandidateMenuWithGemini')
+      .spyOn(
+        chatGenericMenuMatcher as any,
+        'rematchGenericCandidateMenuWithGemini',
+      )
       .mockImplementation(async (_candidate: unknown, menus: any[]) => ({
         completed: true,
         menu: menus[0] ?? null,
@@ -222,7 +253,7 @@ describe('ChatService vector search fallback (#39)', () => {
       const response = await service.recommendFromMenuBoard({ id: 107 }, file);
 
       const expectedMenus = await runWithVectorDisabled<any[]>((disabled) =>
-        disabled.matchGenericMenuCandidatesToDbMenusByVector(
+        disabled.chatGenericMenuMatcher.matchGenericMenuCandidatesToDbMenusByVector(
           107,
           CANDIDATES,
           createIntent(disabled),
@@ -249,7 +280,7 @@ describe('ChatService vector search fallback (#39)', () => {
       const service = createService(vector);
       const recommend = stubMenuBoardFlow(service);
       const localMatch = jest.spyOn(
-        service,
+        service.chatGenericMenuMatcher,
         'matchGenericMenuCandidatesToDbMenusLocally',
       );
 
@@ -270,9 +301,11 @@ describe('ChatService vector search fallback (#39)', () => {
       );
       stubMenuBoardFlow(service);
       const mysqlError = new Error('mysql connection lost');
-      service.getMenusByIds.mockRejectedValue(mysqlError);
+      service.chatRecommendationCandidateFinder.getMenusByIds.mockRejectedValue(
+        mysqlError,
+      );
       const localMatch = jest.spyOn(
-        service,
+        service.chatGenericMenuMatcher,
         'matchGenericMenuCandidatesToDbMenusLocally',
       );
 
@@ -291,14 +324,15 @@ describe('ChatService vector search fallback (#39)', () => {
       );
       const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-      const result = await service.matchGenericMenuCandidatesToFeedbackMenus(
-        107,
-        CANDIDATES,
-        createIntent(service),
-      );
+      const result =
+        await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
+          107,
+          CANDIDATES,
+          createIntent(service),
+        );
 
       const expected = await runWithVectorDisabled((disabled) =>
-        disabled.matchGenericMenuCandidatesToFeedbackMenus(
+        disabled.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
           107,
           CANDIDATES,
           createIntent(disabled),
@@ -328,11 +362,12 @@ describe('ChatService vector search fallback (#39)', () => {
         }),
       );
 
-      const result = await service.matchGenericMenuCandidatesToFeedbackMenus(
-        107,
-        [CANDIDATES[0]],
-        createIntent(service),
-      );
+      const result =
+        await service.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
+          107,
+          [CANDIDATES[0]],
+          createIntent(service),
+        );
 
       expect(result).toEqual([
         { inputMenuName: '김치찌개', menu: VECTOR_MENU },
@@ -352,7 +387,7 @@ describe('ChatService vector search fallback (#39)', () => {
       );
 
       await expect(
-        service.matchGenericMenuCandidatesToFeedbackMenus(
+        service.chatGenericMenuMatcher.matchGenericMenuCandidatesToFeedbackMenus(
           107,
           CANDIDATES,
           createIntent(service),
