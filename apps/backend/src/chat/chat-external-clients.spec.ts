@@ -1,17 +1,9 @@
-import { ServiceUnavailableException } from '@nestjs/common';
-import { ChatService } from './chat.service';
 import { ChatGeminiCaller } from './chat-gemini-caller';
-import { ChatConversationMemory } from './chat-conversation-memory';
 import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { FakeGeminiClient } from '../gemini/fake-gemini.client';
 
 // FileStorage 테스트("ChatService with FileStorage")는 chat-image-uploader.spec.ts로 옮겼다(#48).
-function createService() {
-  const gemini = new FakeGeminiClient();
-  const service = Object.create(ChatService.prototype) as any;
-  service.chatGeminiCaller = new ChatGeminiCaller(gemini);
-  return { service, gemini };
-}
+// 식당 메뉴 추천 순위 테스트("ChatService restaurant menu rankings")는 chat-restaurant-menu-ranker.spec.ts로 옮겼다(#68).
 
 // 메뉴판 rematch는 이미지 흐름 단계 provider로 옮겼다(#60).
 function createImageAnalyzer() {
@@ -66,107 +58,5 @@ describe('ChatService with GeminiClient', () => {
         service.rematchMenuBoardCandidatesWithGemini(recognition, candidates),
       ).rejects.toBe(canceled);
     });
-  });
-});
-
-describe('ChatService restaurant menu rankings', () => {
-  const userContext = {
-    user_profile: { goal: '감량' },
-    long_term_profile_traits: null,
-    recent_meal_records_3_days: [],
-  };
-  const menus = [1, 2, 3].map((id) => ({
-    menu_id: id,
-    menu_name: `메뉴 ${id}`,
-    menu_category: '버거',
-    calories: 100 * id,
-    carbs: null,
-    sugars: null,
-    dietary_fiber: null,
-    protein: null,
-    fat: null,
-    saturated_fat: null,
-    sodium: null,
-    unit: 0,
-    weight: 200,
-    unit_quantity: '1개',
-  }));
-
-  it('ranks all three filters in one deterministic Gemini call', async () => {
-    const { service, gemini } = createService();
-    gemini.respondJson({
-      balanced: [2, 2, 99, '3'],
-      low_calorie: [1, 2],
-      protein: 'invalid',
-    });
-
-    await expect(
-      service.rankRestaurantMenusByFilter({
-        restaurantName: '테스트 버거',
-        restaurantCategory: '버거',
-        userContext,
-        menus,
-      }),
-    ).resolves.toEqual({ 균형: [2, 3], 저칼로리: [1, 2], 단백질: [] });
-
-    expect(gemini.requests).toHaveLength(1);
-    expect(gemini.requests[0].generationConfig.temperature).toBe(0);
-    const [part] = gemini.requests[0].contents[0].parts;
-    const prompt = 'text' in part ? part.text : '';
-    expect(prompt).toContain('"goal":"감량"');
-    expect(prompt).not.toContain('recent_messages');
-    // 소스·토핑 단독 금지는 저칼로리만이 아니라 세 기준 공통 규칙이다(#43).
-    const rulesStart = prompt.indexOf('규칙:');
-    const rulesEnd = prompt.indexOf('식당:');
-    expect(rulesStart).toBeGreaterThanOrEqual(0);
-    expect(rulesEnd).toBeGreaterThan(rulesStart);
-    const rules = prompt.slice(rulesStart, rulesEnd);
-    expect(rules).toContain('세 기준 모두 한 끼로 주문할 메뉴만 골라');
-    expect(rules).toContain('소스·시즈닝·토핑·재료만 따로 고르지 마');
-  });
-
-  it('sorts meal record menus so the recommendation cache key stays stable', async () => {
-    const service = Object.create(ChatService.prototype) as any;
-    service.chatUserRecordReader = {
-      getRequiredUserInfo: jest.fn().mockResolvedValue({ goal: 0 }),
-      getRecentMealRecordContext: jest.fn().mockResolvedValue([
-        {
-          date: '2026-11-01',
-          menus: [{ name: '현미밥' }, { name: '닭가슴살' }],
-        },
-      ]),
-    };
-    service.chatUserMemoryRepository = {
-      findOneBy: jest.fn().mockResolvedValue(null),
-    };
-    // 장기 성향 출처 검사(normalizeVerifiedProfileTraits)는 대화 기억 provider에 있다(#49).
-    service.chatConversationMemory = new ChatConversationMemory(
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-      {} as never,
-    );
-
-    const context = await service.getRestaurantRecommendationUserContext(7);
-
-    expect(context.recent_meal_records_3_days[0].menus).toEqual([
-      { name: '닭가슴살' },
-      { name: '현미밥' },
-    ]);
-  });
-
-  it('propagates Gemini failures so the caller can fall back', async () => {
-    const { service, gemini } = createService();
-    gemini.failUnavailable();
-
-    await expect(
-      service.rankRestaurantMenusByFilter({
-        restaurantName: '테스트 버거',
-        restaurantCategory: '버거',
-        userContext,
-        menus,
-      }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });

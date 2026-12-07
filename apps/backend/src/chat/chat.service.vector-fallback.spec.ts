@@ -131,7 +131,6 @@ describe('ChatService vector search fallback (#39)', () => {
     const service = new ChatService(
       {} as never,
       {} as never,
-      {} as never,
       chatGeminiCaller,
       chatUserRecordReader,
       new ChatImageUploader(new FakeFileStorage()),

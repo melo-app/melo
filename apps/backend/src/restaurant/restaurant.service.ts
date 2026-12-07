@@ -3,11 +3,11 @@ import { createHash } from 'crypto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import {
-  ChatService,
+  ChatRestaurantMenuRanker,
   RestaurantMenuRankings,
   RestaurantRecommendationMenuInput,
   RestaurantRecommendationUserContext,
-} from '../chat/chat.service';
+} from '../chat/chat-restaurant-menu-ranker';
 import { RestaurantDetailRequestDto } from './dto/request-dto/restaurant-detail-request-dto';
 import { RestaurantSearchRequestDto } from './dto/request-dto/restaurant-search-request-dto';
 import { RestaurantBrandsRequestDto } from './dto/request-dto/restaurant-brands-request-dto';
@@ -130,7 +130,7 @@ export class RestaurantService {
     private readonly restaurantRepository: Repository<RestaurantEntity>,
     @InjectRepository(RestaurantMenuEntity)
     private readonly restaurantMenuRepository: Repository<RestaurantMenuEntity>,
-    private readonly chatService: ChatService,
+    private readonly chatRestaurantMenuRanker: ChatRestaurantMenuRanker,
     @InjectRepository(RestaurantBranchEntity)
     private readonly restaurantBranchRepository: Repository<RestaurantBranchEntity>,
     @InjectRepository(RestaurantBranchMenuEntity)
@@ -515,7 +515,9 @@ export class RestaurantService {
     let userContext: RestaurantRecommendationUserContext;
     try {
       userContext =
-        await this.chatService.getRestaurantRecommendationUserContext(userId);
+        await this.chatRestaurantMenuRanker.getRestaurantRecommendationUserContext(
+          userId,
+        );
     } catch (error) {
       if (isRequestCancellationError(error)) {
         throw error;
@@ -602,12 +604,13 @@ export class RestaurantService {
     const fallbackRankings = recommendationRanking.fallbackRankings(candidates);
     let geminiRankings: RestaurantMenuRankings;
     try {
-      geminiRankings = await this.chatService.rankRestaurantMenusByFilter({
-        restaurantName: restaurant.name,
-        restaurantCategory: restaurant.category,
-        userContext,
-        menus,
-      });
+      geminiRankings =
+        await this.chatRestaurantMenuRanker.rankRestaurantMenusByFilter({
+          restaurantName: restaurant.name,
+          restaurantCategory: restaurant.category,
+          userContext,
+          menus,
+        });
     } catch (error) {
       if (isRequestCancellationError(error)) {
         throw error;

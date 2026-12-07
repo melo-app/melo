@@ -13,6 +13,7 @@ import { ChatImageAnalyzer } from './chat-image-analyzer';
 import { ChatManagementContextBuilder } from './chat-management-context-builder';
 import { ChatRecommendationPresenter } from './chat-recommendation-presenter';
 import { ChatMealFeedbackBuilder } from './chat-meal-feedback-builder';
+import { ChatRestaurantMenuRanker } from './chat-restaurant-menu-ranker';
 import { MenstrualCycleEntity } from '../menstrual/entity/menstrual-cycle.entity';
 import { ChatController } from './chat.controller';
 import { FoodImageMenuCatalog } from '../food-image/food-image-menu-catalog';
@@ -258,5 +259,22 @@ describe('ChatModule', () => {
     expect(builder.chatRecommendationPresenter).toBe(
       moduleRef.get(ChatRecommendationPresenter),
     );
+  });
+
+  it('provides ChatRestaurantMenuRanker (06) with the chat user memory repository', async () => {
+    const { moduleRef } = await compileChatModule();
+
+    const service = moduleRef.get(ChatService) as any;
+    const ranker = moduleRef.get(ChatRestaurantMenuRanker) as any;
+
+    expect(ranker).toBeInstanceOf(ChatRestaurantMenuRanker);
+    // 호출자는 RestaurantService뿐이라 ChatService는 이 provider와 장기 기억 저장소를 주입받지 않는다(#68).
+    expect(service.chatRestaurantMenuRanker).toBeUndefined();
+    expect(service.chatUserMemoryRepository).toBeUndefined();
+    expect(ranker.chatUserMemoryRepository.entity).toBe(ChatUserMemoryEntity);
+    // 아래층 provider는 ChatService와 같은 싱글턴이다.
+    expect(ranker.chatGeminiCaller).toBe(service.chatGeminiCaller);
+    expect(ranker.chatUserRecordReader).toBe(service.chatUserRecordReader);
+    expect(ranker.chatConversationMemory).toBe(service.chatConversationMemory);
   });
 });

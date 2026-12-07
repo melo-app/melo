@@ -9,7 +9,8 @@ const userContext = {
   recent_meal_records_3_days: [],
 };
 
-function createChatService(
+// RestaurantService 생성자 세 번째 인자 ChatRestaurantMenuRanker(#68 전에는 ChatService)를 흉내 낸다.
+function createMenuRanker(
   rankings: Partial<Record<'균형' | '저칼로리' | '단백질', number[]>>,
 ) {
   return {
@@ -155,7 +156,7 @@ describe('RestaurantService', () => {
       return new RestaurantService(
         restaurantRepository as never,
         restaurantMenuRepository as never,
-        createChatService({ 균형: [2, 1] }) as never,
+        createMenuRanker({ 균형: [2, 1] }) as never,
         null,
         null,
         null,
@@ -211,13 +212,13 @@ describe('RestaurantService', () => {
     const restaurantMenuRepository = {
       find: jest.fn().mockResolvedValue(menus),
     };
-    const chatService = createChatService({
+    const menuRanker = createMenuRanker({
       저칼로리: menus.map((menu) => menu.id),
     });
     const service = new RestaurantService(
       restaurantRepository as never,
       restaurantMenuRepository as never,
-      chatService as never,
+      menuRanker as never,
       null,
       null,
       null,
@@ -278,11 +279,11 @@ describe('RestaurantService', () => {
     const restaurantMenuRepository = {
       find: jest.fn().mockResolvedValue(menus),
     };
-    const chatService = createChatService({ 저칼로리: [1, 2, 3] });
+    const menuRanker = createMenuRanker({ 저칼로리: [1, 2, 3] });
     const service = new RestaurantService(
       restaurantRepository as never,
       restaurantMenuRepository as never,
-      chatService as never,
+      menuRanker as never,
       null,
       null,
       null,
@@ -293,7 +294,7 @@ describe('RestaurantService', () => {
       1,
     );
 
-    expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledWith(
+    expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledWith(
       expect.objectContaining({
         menus: [
           expect.objectContaining({ menu_id: 2 }),
@@ -327,11 +328,11 @@ describe('RestaurantService', () => {
     const restaurantMenuRepository = {
       find: jest.fn().mockResolvedValue(menus),
     };
-    const chatService = createChatService({ 저칼로리: [1] });
+    const menuRanker = createMenuRanker({ 저칼로리: [1] });
     const service = new RestaurantService(
       restaurantRepository as never,
       restaurantMenuRepository as never,
-      chatService as never,
+      menuRanker as never,
       null,
       null,
       null,
@@ -378,11 +379,11 @@ describe('RestaurantService', () => {
     const restaurantMenuRepository = {
       find: jest.fn().mockResolvedValue(menus),
     };
-    const chatService = createChatService({ 저칼로리: [1, 2] });
+    const menuRanker = createMenuRanker({ 저칼로리: [1, 2] });
     const service = new RestaurantService(
       restaurantRepository as never,
       restaurantMenuRepository as never,
-      chatService as never,
+      menuRanker as never,
       null,
       null,
       null,
@@ -504,7 +505,7 @@ describe('RestaurantService', () => {
 
     function createService(
       menus: RestaurantMenuEntity[],
-      chatService: ReturnType<typeof createChatService>,
+      menuRanker: ReturnType<typeof createMenuRanker>,
     ) {
       return new RestaurantService(
         {
@@ -515,7 +516,7 @@ describe('RestaurantService', () => {
           }),
         } as never,
         { find: jest.fn().mockResolvedValue(menus) } as never,
-        chatService as never,
+        menuRanker as never,
         null,
         null,
         null,
@@ -532,12 +533,12 @@ describe('RestaurantService', () => {
 
     it('removes duplicates across filters in 저칼로리 > 단백질 > 균형 order', async () => {
       const menus = createMenus(15);
-      const chatService = createChatService({
+      const menuRanker = createMenuRanker({
         저칼로리: [1, 2, 3, 4, 5, 6],
         단백질: [1, 2, 7, 8, 9, 10, 11],
         균형: [1, 7, 12, 13, 14, 15, 2],
       });
-      const service = createService(menus, chatService);
+      const service = createService(menus, menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([1, 2, 3, 4, 5]);
       expect(await recommend(service, '단백질')).toEqual([7, 8, 9, 10, 11]);
@@ -546,26 +547,26 @@ describe('RestaurantService', () => {
 
     it('reuses the cached result for the same record and recalculates when it changes', async () => {
       const menus = createMenus(15);
-      const chatService = createChatService({ 저칼로리: [3, 1, 2] });
-      const service = createService(menus, chatService);
+      const menuRanker = createMenuRanker({ 저칼로리: [3, 1, 2] });
+      const service = createService(menus, menuRanker);
 
       const first = await recommend(service, '저칼로리');
       await recommend(service, '단백질');
       await recommend(service, '균형');
       expect(await recommend(service, '저칼로리')).toEqual(first);
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(1);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(1);
 
-      chatService.getRestaurantRecommendationUserContext.mockResolvedValue({
+      menuRanker.getRestaurantRecommendationUserContext.mockResolvedValue({
         ...userContext,
         recent_meal_records_3_days: [{ date: '2026-11-02' }],
       });
       await recommend(service, '저칼로리');
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
     });
 
     it('shares one Gemini call between concurrent filter requests', async () => {
-      const chatService = createChatService({});
-      const service = createService(createMenus(15), chatService);
+      const menuRanker = createMenuRanker({});
+      const service = createService(createMenus(15), menuRanker);
 
       await Promise.all([
         recommend(service, '저칼로리'),
@@ -573,17 +574,17 @@ describe('RestaurantService', () => {
         recommend(service, '균형'),
       ]);
 
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(1);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(1);
     });
 
     it('fills short filters with duplicates when candidates run out', async () => {
       const menus = createMenus(6);
-      const chatService = createChatService({
+      const menuRanker = createMenuRanker({
         저칼로리: [1, 2, 3, 4, 5],
         단백질: [6, 1, 2, 3, 4],
         균형: [2, 6, 1, 3, 5],
       });
-      const service = createService(menus, chatService);
+      const service = createService(menus, menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([1, 2, 3, 4, 5]);
       expect(await recommend(service, '단백질')).toEqual([6, 1, 2, 3, 4]);
@@ -592,53 +593,53 @@ describe('RestaurantService', () => {
 
     it('fills a short Gemini ranking with the rule-based ranking', async () => {
       const menus = createMenus(15);
-      const chatService = createChatService({ 저칼로리: [9, 99] });
-      const service = createService(menus, chatService);
+      const menuRanker = createMenuRanker({ 저칼로리: [9, 99] });
+      const service = createService(menus, menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([9, 1, 2, 3, 4]);
     });
 
     it('uses rule-based rankings without caching when Gemini fails', async () => {
       const menus = createMenus(15);
-      const chatService = createChatService({});
-      chatService.rankRestaurantMenusByFilter.mockRejectedValueOnce(
+      const menuRanker = createMenuRanker({});
+      menuRanker.rankRestaurantMenusByFilter.mockRejectedValueOnce(
         new Error('Gemini unavailable'),
       );
-      const service = createService(menus, chatService);
+      const service = createService(menus, menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([1, 2, 3, 4, 5]);
       expect(await recommend(service, '단백질')).toEqual([6, 7, 8, 9, 10]);
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
     });
 
     it('does not cache a Gemini reply without any usable ranking', async () => {
-      const chatService = createChatService({});
-      const service = createService(createMenus(15), chatService);
+      const menuRanker = createMenuRanker({});
+      const service = createService(createMenus(15), menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([1, 2, 3, 4, 5]);
       await recommend(service, '저칼로리');
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
     });
 
     it('rethrows request cancellation instead of falling back', async () => {
-      const chatService = createChatService({});
+      const menuRanker = createMenuRanker({});
       const canceled = Object.assign(new Error('canceled'), {
         name: 'CanceledError',
       });
-      chatService.rankRestaurantMenusByFilter.mockRejectedValueOnce(canceled);
-      const service = createService(createMenus(15), chatService);
+      menuRanker.rankRestaurantMenusByFilter.mockRejectedValueOnce(canceled);
+      const service = createService(createMenus(15), menuRanker);
 
       await expect(recommend(service, '저칼로리')).rejects.toBe(canceled);
       expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('recalculates when the request that started the shared call is canceled', async () => {
-      const chatService = createChatService({ 저칼로리: [9] });
+      const menuRanker = createMenuRanker({ 저칼로리: [9] });
       const canceled = Object.assign(new Error('canceled'), {
         name: 'CanceledError',
       });
-      chatService.rankRestaurantMenusByFilter.mockRejectedValueOnce(canceled);
-      const service = createService(createMenus(15), chatService);
+      menuRanker.rankRestaurantMenusByFilter.mockRejectedValueOnce(canceled);
+      const service = createService(createMenus(15), menuRanker);
 
       const [first, second] = await Promise.allSettled([
         recommend(service, '저칼로리'),
@@ -651,18 +652,18 @@ describe('RestaurantService', () => {
         status: 'fulfilled',
         value: [5, 6, 7, 8, 10],
       });
-      expect(chatService.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
+      expect(menuRanker.rankRestaurantMenusByFilter).toHaveBeenCalledTimes(2);
     });
 
     it('uses rule-based rankings when the user context cannot be loaded', async () => {
-      const chatService = createChatService({});
-      chatService.getRestaurantRecommendationUserContext.mockRejectedValue(
+      const menuRanker = createMenuRanker({});
+      menuRanker.getRestaurantRecommendationUserContext.mockRejectedValue(
         new Error('User profile is required for recommendation'),
       );
-      const service = createService(createMenus(15), chatService);
+      const service = createService(createMenus(15), menuRanker);
 
       expect(await recommend(service, '저칼로리')).toEqual([1, 2, 3, 4, 5]);
-      expect(chatService.rankRestaurantMenusByFilter).not.toHaveBeenCalled();
+      expect(menuRanker.rankRestaurantMenusByFilter).not.toHaveBeenCalled();
     });
   });
 
@@ -985,7 +986,7 @@ describe('RestaurantService', () => {
       found: unknown,
       branchMenus: unknown[],
       estimates: unknown[],
-      chatService = createChatService({}),
+      menuRanker = createMenuRanker({}),
     ) {
       const restaurantRepository = { findOne: jest.fn() };
       const restaurantBranchRepository = {
@@ -1000,14 +1001,14 @@ describe('RestaurantService', () => {
       const service = new RestaurantService(
         restaurantRepository as never,
         null,
-        chatService as never,
+        menuRanker as never,
         restaurantBranchRepository as never,
         restaurantBranchMenuRepository as never,
         menuNutritionEstimateRepository as never,
       );
       return {
         service,
-        chatService,
+        menuRanker,
         restaurantRepository,
         restaurantBranchRepository,
       };
@@ -1078,7 +1079,7 @@ describe('RestaurantService', () => {
     });
 
     it('recommends estimated meals and excludes drinks and add-ons by name', async () => {
-      const chatService = createChatService({
+      const menuRanker = createMenuRanker({
         저칼로리: [100_000_002, 100_000_001],
         단백질: [100_000_001],
         균형: [100_000_001],
@@ -1103,7 +1104,7 @@ describe('RestaurantService', () => {
           estimate('양념간장', '30'),
           estimate('돼지김치', '600'),
         ],
-        chatService,
+        menuRanker,
       );
 
       const response = await service.getRestaurantDetail(
@@ -1122,7 +1123,7 @@ describe('RestaurantService', () => {
         'estimated',
         'estimated',
       ]);
-      const [params] = chatService.rankRestaurantMenusByFilter.mock.calls[0];
+      const [params] = menuRanker.rankRestaurantMenusByFilter.mock.calls[0];
       expect(params.restaurantName).toBe('옥된장 논현점');
       expect(params.restaurantCategory).toBe('한식 > 찌개,전골');
       // 양념간장(30kcal)은 빠지고 돼지김치(600kcal)는 추정 칼로리 때문에 후보로 남는다.
@@ -1132,7 +1133,7 @@ describe('RestaurantService', () => {
     });
 
     it('returns an empty list when no menu has a displayable estimate', async () => {
-      const { service, chatService } = createService(
+      const { service, menuRanker } = createService(
         branch,
         [{ id: 1, name: '오늘의 메뉴' }],
         [],
@@ -1144,7 +1145,7 @@ describe('RestaurantService', () => {
           1,
         ),
       ).resolves.toEqual({ restaurant_name: '옥된장 논현점', menu_list: [] });
-      expect(chatService.rankRestaurantMenusByFilter).not.toHaveBeenCalled();
+      expect(menuRanker.rankRestaurantMenusByFilter).not.toHaveBeenCalled();
     });
   });
 

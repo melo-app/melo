@@ -11,7 +11,7 @@
 | 섭취 영양 계산 | `apps/backend/src/utils/recorded-nutrition.util.ts` | `getRecordedWeightMultiplier` | 기록량(`meal_menu.quantity`, g/ml) ÷ 메뉴 기준량(`menu.weight`) 배수. weight 0이면 0 |
 | 기본 칼로리·탄단지 | `apps/backend/src/utils/bmr.util.ts` | `calculateMifflinStJeorBmr` | 성별·나이·키·몸무게 → BMR. auth·home·chat이 같이 쓴다 |
 | 식단 점수 피드백 | `apps/backend/src/chat/meal-feedback-score.util.ts` | `buildMealFeedbackScoreContext`, `getMealFeedbackCalorieScore`, `buildMealFeedbackMacroScoreItem` | 목표 대비 칼로리 차이율·탄단지 비율 → 점수 항목. 순수 함수이고, 기록 조회·끼니별 합계는 `ChatService.mealFeedback`이 해서 넘긴다(#66) |
-| 식당 메뉴 추천 순위 | `apps/backend/src/restaurant/restaurant-recommendation-ranking.util.ts` | `fallbackRankings`, `assignRecommendations` (+ `ChatService.rankRestaurantMenusByFilter`) | 저칼로리·단백질·균형 세 필터 순위, Gemini 실패 시 규칙 기반. 규칙 순위·필터 간 배정은 순수 함수이고, Gemini 호출·캐시는 `RestaurantService`가 한다(#68) |
+| 식당 메뉴 추천 순위 | `apps/backend/src/restaurant/restaurant-recommendation-ranking.util.ts` | `fallbackRankings`, `assignRecommendations` (+ `apps/backend/src/chat/chat-restaurant-menu-ranker.ts`의 `ChatRestaurantMenuRanker.rankRestaurantMenusByFilter`) | 저칼로리·단백질·균형 세 필터 순위, Gemini 실패 시 규칙 기반. 규칙 순위·필터 간 배정은 순수 함수이고, Gemini 세 필터 순위는 `ChatRestaurantMenuRanker`, Gemini 호출 결과 합치기·캐시는 `RestaurantService`가 한다(#68) |
 
 ## 2. 핵심 범위의 PR 기준
 
