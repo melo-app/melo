@@ -111,7 +111,7 @@ make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-
 `make backend-db-test`는 로컬 MySQL에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). PostgreSQL 이전(#80)에서도 같은 테스트로 동작이 같은지 확인한다.
 
 - 실행할 때마다 이 이슈의 DB(`DB_NAME`)를 **지우고 다시 만든 뒤** 마이그레이션을 적용한다. 개발 데이터가 있으면 사라진다.
-- 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 `~/.my.cnf`의 `[client]`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
+- 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 메인 체크아웃 개발 DB `melo_dev_0`(main·이슈 번호 없는 브랜치)은 CI에서만 허용하므로 이슈 브랜치 worktree에서 실행한다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 `~/.my.cnf`의 `[client]`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
 - Node는 `TZ=UTC`, MySQL 세션은 `time_zone='+00:00'`으로 고정한다(운영 서버 UTC에 맞춤). 로컬 MySQL 서버 시간대가 KST여도 결과가 같다.
 - `make check`에는 들어 있지 않다. CI는 별도 job(`db-test`, MySQL 8.4 service 컨테이너)으로 돌린다.
 

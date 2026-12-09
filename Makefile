@@ -177,7 +177,9 @@ backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로
 # 계정은 DB_TEST_USERNAME·DB_TEST_PASSWORD 환경변수, 없으면 ~/.my.cnf [client]를 테스트 코드가 읽는다(make에는 비밀번호가 없다).
 # 테스트 코드가 호스트(127.0.0.1·localhost)와 DB 이름(melo_dev_<번호>)을 다시 검사한다. Node는 TZ=UTC(npm run test:db).
 .PHONY: backend-db-test
+# ISSUE=0(main·이슈 번호 없는 브랜치)의 melo_dev_0은 메인 체크아웃 개발 DB라 CI(컨테이너 DB)에서만 허용한다.
 backend-db-test: install ## 백엔드 날짜 통합 테스트(실제 MySQL, DB_NAME을 지우고 다시 만듦. make check 밖)
+	@[ "$(ISSUE)" != 0 ] || [ "$$CI" = true ] || { echo "ISSUE=0($(DB_NAME))은 메인 체크아웃 개발 DB라 지우지 않습니다. 이슈 브랜치에서 실행하거나 ISSUE=N을 지정하세요" >&2; exit 1; }
 	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
 	DB_TEST_HOST=$(LOCAL_DB_HOST) DB_TEST_PORT=$(LOCAL_DB_PORT) DB_TEST_NAME=$(DB_NAME) npm run test:db -w $(BACKEND)
 

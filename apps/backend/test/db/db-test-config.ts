@@ -70,6 +70,12 @@ export function resolveDbTestConnection(): DbTestConnection {
       `DB_TEST_NAME('${database}')이 melo_dev_<번호> 형식이 아닙니다. make backend-db-test로 실행하세요(이슈별 DB 이름을 넘긴다)`,
     );
   }
+  // melo_dev_0은 메인 체크아웃(main) 개발 DB다. 지우면 안 되므로 CI(job 전용 컨테이너 DB)에서만 허용한다.
+  if (database === 'melo_dev_0' && process.env.CI !== 'true') {
+    throw new Error(
+      'melo_dev_0은 메인 체크아웃 개발 DB라 날짜 통합 테스트가 지우지 않습니다. 이슈 브랜치에서 실행하세요',
+    );
+  }
 
   const myCnf =
     process.env.DB_TEST_USERNAME === undefined ? readMyCnfClient() : {};
