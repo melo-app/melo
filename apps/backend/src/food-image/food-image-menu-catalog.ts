@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
+import { quotedAlias } from '../config/db-dialect';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { AsyncTtlCache } from '../utils/async-ttl-cache.util';
 import { parseNullableNumber } from './food-image.util';
 import { FoodImageMenuCandidate } from './food-image.types';
+
+// 결과 키가 PostgreSQL에서도 ownerUserId로 오도록 따옴표로 감싼다(#80, db-dialect.ts quotedAlias).
+const OWNER_USER_ID_ALIAS = quotedAlias('ownerUserId');
 
 type FoodImageMenuRow = {
   ownerUserId: number | null;
@@ -76,7 +80,7 @@ export class FoodImageMenuCatalog {
       .createQueryBuilder('menu')
       .leftJoin('menu.user', 'user')
       .select([
-        'user.id AS ownerUserId',
+        `user.id AS ${OWNER_USER_ID_ALIAS}`,
         'menu.id AS id',
         'menu.name AS name',
         'menu.brand AS brand',
@@ -113,7 +117,7 @@ export class FoodImageMenuCatalog {
       .createQueryBuilder('menu')
       .leftJoin('menu.user', 'user')
       .select([
-        'user.id AS ownerUserId',
+        `user.id AS ${OWNER_USER_ID_ALIAS}`,
         'menu.id AS id',
         'menu.name AS name',
         'menu.brand AS brand',

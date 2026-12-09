@@ -141,6 +141,7 @@ import {
 } from './dto/request-dto/recent-analysis-request-dto';
 import { RecentAnalysisResponseDto } from './dto/response-dto/recent-analysis-response-dto';
 import { RegisteredMenuListRequestDto } from './dto/request-dto/registered-menu-list-request-dto';
+import { dateOf, pessimisticWriteLock } from '../config/db-dialect';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -1910,7 +1911,8 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
             mealSets: true,
           },
           // 같은 끼니 동시 요청이 기존 메뉴를 각자 지우고 각자 추가해 메뉴가 합쳐지지 않게 잠근다.
-          lock: { mode: 'pessimistic_write' },
+          // PostgreSQL은 meal 행만 잠근다(pessimisticWriteLock 설명). 같은 끼니 요청은 같은 meal 행을 먼저 잡으므로 줄이 선다.
+          lock: pessimisticWriteLock('meal'),
         });
         // 재시도 때 첫 시도에서 TypeORM이 채운 상태가 섞이지 않게 시도마다 새 엔티티를 만든다.
         const attemptMealMenus = mealMenus.map(
@@ -2088,14 +2090,15 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
 
     const rows = await this.mealRepository
       .createQueryBuilder('meal')
-      .select('DATE(meal.date)', 'recordedDate')
+      // MySQL은 원래대로 DATE(meal.date), PostgreSQL은 CAST(meal.date AS DATE)(db-dialect.ts).
+      .select(dateOf('meal.date'), 'recordedDate')
       .where('meal.userId = :userId', { userId: user.id })
       .andWhere('meal.date BETWEEN :startOfRange AND :endOfRange', {
         startOfRange,
         endOfRange,
       })
-      .groupBy('DATE(meal.date)')
-      .orderBy('DATE(meal.date)', 'ASC')
+      .groupBy(dateOf('meal.date'))
+      .orderBy(dateOf('meal.date'), 'ASC')
       .getRawMany<{ recordedDate: string | Date }>();
 
     return new MealRecordedDatesResponseDto(

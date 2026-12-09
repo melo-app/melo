@@ -29,6 +29,19 @@ describe('duplicate entry util', () => {
     expect(isDuplicateEntryError(new Error('ER_DUP_ENTRY'))).toBe(false);
   });
 
+  it('detects PostgreSQL unique_violation(23505) and ignores other SQLSTATEs', () => {
+    const pgError = (code: string) =>
+      new QueryFailedError(
+        'INSERT INTO "meal" ...',
+        [],
+        Object.assign(new Error('pg error'), { code }),
+      );
+    expect(isDuplicateEntryError(pgError('23505'))).toBe(true);
+    // 40P01 deadlock_detected, 23503 foreign_key_violation
+    expect(isDuplicateEntryError(pgError('40P01'))).toBe(false);
+    expect(isDuplicateEntryError(pgError('23503'))).toBe(false);
+  });
+
   it('runs the upsert again once after a duplicate-key race', async () => {
     const operation = jest
       .fn()
