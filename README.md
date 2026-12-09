@@ -12,7 +12,7 @@ apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← 
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
 .claude/             Claude Code 하네스(훅·스킬·권한)
-.github/             CI(workflows/ci.yml → make check), 백엔드 배포(workflows/deploy.yml), PR 템플릿
+.github/             CI(workflows/ci.yml → make check + MySQL 날짜 통합 테스트), 백엔드 배포(workflows/deploy.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
 docs/                에이전트 작업 흐름, 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
@@ -53,6 +53,7 @@ make api-types-typecheck  # packages/api-types 보조 타입 검사
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음, make check에 포함)
+make backend-db-test # 백엔드 날짜 통합 테스트(실제 로컬 MySQL, 이 이슈 DB를 지우고 다시 만듦. make check 밖, CI는 별도 job)
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
 make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
@@ -101,9 +102,18 @@ make db-migrate    # 로컬 DB에 TypeORM 마이그레이션 실행(.env의 DB_H
 make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-clean ISSUE=N이 부른다)
 ```
 
-- 테이블은 마이그레이션으로만 만들어진다(`synchronize: false`). `authority`·`sign_with` 시드와 메뉴 데이터는 마이그레이션에 없다(`apps/backend/AGENTS.md` "데이터·스키마 메모").
+- 테이블은 마이그레이션으로만 만들어진다(`synchronize: false`). `authority`·`sign_with` 시드와 메뉴 데이터는 마이그레이션에 없다(`apps/backend/CLAUDE.md` "데이터·스키마 메모").
 - 접속 위치는 `LOCAL_DB_HOST`(기본 127.0.0.1)·`LOCAL_DB_PORT`(기본 3306)로 바꿀 수 있다(예: `make db-create LOCAL_DB_PORT=3307`).
 - 운영 DB에는 이 타깃들을 쓰지 않는다. 운영 DB 작업은 메인 체크아웃에서 사용자가 한다(`CLAUDE.md`).
+
+### 날짜 통합 테스트(실제 MySQL)
+
+`make backend-db-test`는 로컬 MySQL에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). PostgreSQL 이전(#80)에서도 같은 테스트로 동작이 같은지 확인한다.
+
+- 실행할 때마다 이 이슈의 DB(`DB_NAME`)를 **지우고 다시 만든 뒤** 마이그레이션을 적용한다. 개발 데이터가 있으면 사라진다.
+- 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 메인 체크아웃 개발 DB `melo_dev_0`(main·이슈 번호 없는 브랜치)은 CI에서만 허용하므로 이슈 브랜치 worktree에서 실행한다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 `~/.my.cnf`의 `[client]`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
+- Node는 `TZ=UTC`, MySQL 세션은 `time_zone='+00:00'`으로 고정한다(운영 서버 UTC에 맞춤). 로컬 MySQL 서버 시간대가 KST여도 결과가 같다.
+- `make check`에는 들어 있지 않다. CI는 별도 job(`db-test`, MySQL 8.4 service 컨테이너)으로 돌린다.
 
 ## 병렬 작업 포트·DB
 

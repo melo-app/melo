@@ -348,6 +348,8 @@ $ npm run test
 # e2e tests
 $ npm run test:e2e
 
+# 날짜 통합 테스트(실제 MySQL). 루트에서 make backend-db-test로 실행한다(루트 README "날짜 통합 테스트")
+
 # test coverage
 $ npm run test:cov
 ```

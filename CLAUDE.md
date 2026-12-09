@@ -61,7 +61,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 ## 구현 원칙
 
-명령은 `Makefile`에 모은다(`make help`, 처음 설치는 `make setup`). 하네스 타깃은 `Makefile.harness`(include). PR 전에는 `make check`, CI(`.github/workflows/ci.yml`)도 같은 타깃을 호출한다. 디렉터리·명령 설명은 `README.md`. Node는 루트 `.nvmrc`(20.20.1) 하나로 맞춘다.
+명령은 `Makefile`에 모은다(`make help`, 처음 설치는 `make setup`). 하네스 타깃은 `Makefile.harness`(include). PR 전에는 `make check`, CI(`.github/workflows/ci.yml`)도 같은 타깃을 호출한다. 실제 MySQL에 붙는 백엔드 날짜 통합 테스트는 `make check` 밖의 `make backend-db-test`이고 CI는 별도 job으로 돈다(백엔드 날짜·DB 설정을 바꾸면 로컬에서도 돌린다, `apps/backend/CLAUDE.md`). 디렉터리·명령 설명은 `README.md`. Node는 루트 `.nvmrc`(20.20.1) 하나로 맞춘다.
 
 - **API는 백엔드 코드가 원본.** 컨트롤러·DTO와 Swagger 데코레이터 수정 → `make generate`(Nest preview 모드로 DB 연결 없이 `packages/api-types/openapi.json` 추출 → `src/schema.gen.ts` 생성) → 생성물 커밋 → 웹·앱 수정 순서. 생성 파일은 직접 고치지 않고(훅이 막는다, `GENERATED_FILE_PATTERNS`), `make generate-check`(`make check` 맨 앞)가 생성물이 최신인지 검사한다. 패키지 규칙은 `packages/api-types/CLAUDE.md`.
 - **기존 응답 형식을 유지한다.** 성공 `{message, statusCode, data}`(`ResponseTransformInterceptor` + `@ResponseMsg`), 에러 `{message, statusCode, error}`(`CustomHttpExceptionFilter`). 새 API도 같은 형식을 쓴다. 다른 오류 체계로 바꾸려면 강제 업데이트가 갖춰진 뒤 사용자와 정한다.
