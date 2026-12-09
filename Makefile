@@ -172,6 +172,15 @@ backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로
 		printf 'DB_HOST=%s\nDB_PORT=%s\nDB_NAME=%s\n' '$(LOCAL_DB_HOST)' '$(LOCAL_DB_PORT)' '$(DB_NAME)'; } > "$(BACKEND_ENV)"
 	@echo "$(BACKEND_ENV) 생성: DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME)"
 
+# 실제 MySQL에 붙는 날짜 통합 테스트(#79). 실행마다 이 이슈의 DB(DB_NAME)를 지우고 다시 만든 뒤 마이그레이션 전체를 적용한다.
+# make check(CHECK_TARGETS)에는 넣지 않고 CI의 별도 job(db-test, MySQL 8.4 service 컨테이너)이 돈다(#79 결정).
+# 계정은 DB_TEST_USERNAME·DB_TEST_PASSWORD 환경변수, 없으면 ~/.my.cnf [client]를 테스트 코드가 읽는다(make에는 비밀번호가 없다).
+# 테스트 코드가 호스트(127.0.0.1·localhost)와 DB 이름(melo_dev_<번호>)을 다시 검사한다. Node는 TZ=UTC(npm run test:db).
+.PHONY: backend-db-test
+backend-db-test: install ## 백엔드 날짜 통합 테스트(실제 MySQL, DB_NAME을 지우고 다시 만듦. make check 밖)
+	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
+	DB_TEST_HOST=$(LOCAL_DB_HOST) DB_TEST_PORT=$(LOCAL_DB_PORT) DB_TEST_NAME=$(DB_NAME) npm run test:db -w $(BACKEND)
+
 # 로컬 DB에만 마이그레이션을 실행한다(운영 DB 마이그레이션은 메인 체크아웃에서 사용자가 한다).
 # .env와 LOCAL_DB_HOST가 모두 로컬인지 먼저 확인하고, 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
 db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행. .env의 DB_HOST가 로컬이 아니면 거부

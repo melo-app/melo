@@ -1,0 +1,128 @@
+import { readFileSync } from 'fs';
+import { homedir } from 'os';
+import { join } from 'path';
+import { DataSourceOptions } from 'typeorm';
+// TypeORM의 mysql 드라이버가 기본으로 불러오는 것과 같은 mysql2 패키지다.
+import * as mysql2 from 'mysql2';
+
+// 실제 MySQL에 붙는 날짜 통합 테스트(#79)의 접속 설정.
+//
+// - 접속 정보는 앱의 DB_*·.env가 아니라 DB_TEST_*로만 받는다. 앱 설정을 실수로 읽어 운영 DB를 가리키지 않게 한다.
+// - 테스트는 실행마다 대상 DB를 DROP/CREATE하므로, 호스트가 로컬이고 DB 이름이 이슈별 로컬 DB(melo_dev_<번호>)일 때만 돈다.
+// - 시간대: Node는 TZ=UTC(운영 서버와 같음), MySQL 세션은 time_zone='+00:00'(RDS 기본값 UTC로 가정)으로 고정한다.
+//   로컬 MySQL 서버가 KST여도 CURRENT_TIMESTAMP·NOW()·timestamp 컬럼이 운영과 같은 값이 되게 하려는 것이다(#79 결정).
+
+export const DB_TEST_SESSION_TIME_ZONE = '+00:00';
+
+const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost']);
+const ALLOWED_DB_NAME = /^melo_dev_[0-9]+$/;
+
+export type DbTestConnection = {
+  host: string;
+  port: number;
+  username: string;
+  password: string;
+  database: string;
+};
+
+/** ~/.my.cnf의 [client] user·password(로컬 MySQL 계정, README "로컬 MySQL"). 값은 출력하지 않는다. */
+function readMyCnfClient(): { user?: string; password?: string } {
+  let text: string;
+  try {
+    text = readFileSync(join(homedir(), '.my.cnf'), 'utf8');
+  } catch {
+    return {};
+  }
+
+  const result: { user?: string; password?: string } = {};
+  let inClient = false;
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith(';')) continue;
+    const section = line.match(/^\[(.+)\]$/);
+    if (section) {
+      inClient = section[1].trim() === 'client';
+      continue;
+    }
+    if (!inClient) continue;
+    const pair = line.match(/^([A-Za-z_-]+)\s*=\s*(.*)$/);
+    if (!pair) continue;
+    const value = pair[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+    if (pair[1] === 'user') result.user = value;
+    if (pair[1] === 'password') result.password = value;
+  }
+  return result;
+}
+
+/** DB_TEST_* 환경변수(없으면 ~/.my.cnf)로 접속 정보를 만들고 안전 조건을 검사한다. */
+export function resolveDbTestConnection(): DbTestConnection {
+  const host = process.env.DB_TEST_HOST || '127.0.0.1';
+  const port = Number(process.env.DB_TEST_PORT || 3306);
+  const database = process.env.DB_TEST_NAME ?? '';
+
+  if (!ALLOWED_HOSTS.has(host)) {
+    throw new Error(
+      `DB_TEST_HOST(${host})가 로컬이 아닙니다. 날짜 통합 테스트는 DB를 지우고 다시 만들므로 127.0.0.1·localhost에서만 돈다`,
+    );
+  }
+  if (!ALLOWED_DB_NAME.test(database)) {
+    throw new Error(
+      `DB_TEST_NAME('${database}')이 melo_dev_<번호> 형식이 아닙니다. make backend-db-test로 실행하세요(이슈별 DB 이름을 넘긴다)`,
+    );
+  }
+
+  const myCnf =
+    process.env.DB_TEST_USERNAME === undefined ? readMyCnfClient() : {};
+  const username = process.env.DB_TEST_USERNAME ?? myCnf.user;
+  const password = process.env.DB_TEST_PASSWORD ?? myCnf.password ?? '';
+
+  if (!username) {
+    throw new Error(
+      'DB 계정이 없습니다. DB_TEST_USERNAME·DB_TEST_PASSWORD를 주거나 ~/.my.cnf [client]에 user·password를 둔다',
+    );
+  }
+
+  return { host, port, username, password, database };
+}
+
+/**
+ * TypeORM mysql 드라이버에 넘길 mysql2 대체 객체. 풀이 새 연결을 만들 때마다 세션 시간대를 먼저 고정한다.
+ * mysql2 풀은 'connection' 이벤트를 연결을 돌려주기 전에 보내고, 같은 연결의 쿼리는 순서대로 돌므로
+ * 이후 모든 쿼리가 고정된 시간대에서 돈다. 운영 코드(typeorm.config.ts)는 바꾸지 않는다.
+ */
+export const sessionTimeZonePinnedMysql2 = {
+  ...mysql2,
+  createPool(options: mysql2.PoolOptions) {
+    const pool = mysql2.createPool(options);
+    pool.on('connection', (connection) => {
+      connection.query(`SET time_zone = '${DB_TEST_SESSION_TIME_ZONE}'`);
+    });
+    return pool;
+  },
+};
+
+/**
+ * 테스트용 TypeORM 옵션. 운영 설정(src/config/typeorm.config.ts)과 같게 두고 접속 정보와 세션 시간대 고정만 다르다.
+ * typeorm.config.ts를 직접 import하지 않는 것은 그 파일이 .env를 읽기 때문이다(테스트는 DB_TEST_*만 쓴다).
+ * typeorm.config.ts의 옵션(timezone, dateStrings 등)을 바꾸면 여기도 맞춘다.
+ */
+export function buildDbTestDataSourceOptions(
+  connection = resolveDbTestConnection(),
+): DataSourceOptions {
+  return {
+    type: 'mysql',
+    driver: sessionTimeZonePinnedMysql2,
+    // 운영은 connectorPackage를 지정하지 않아 'mysql'을 찾다가 없어서 'mysql2'로 대체된다. 결과가 같도록 명시한다.
+    connectorPackage: 'mysql2',
+    host: connection.host,
+    port: connection.port,
+    username: connection.username,
+    password: connection.password,
+    database: connection.database,
+    entities: [join(__dirname, '../../src/**/*.entity.{js,ts}')],
+    migrations: [join(__dirname, '../../src/migrations/*.ts')],
+    migrationsTableName: 'migrations',
+    synchronize: false,
+    migrationsRun: false,
+  };
+}

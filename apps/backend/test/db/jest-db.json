@@ -1,0 +1,27 @@
+{
+  "rootDir": "../..",
+  "roots": [
+    "<rootDir>/test/db"
+  ],
+  "moduleFileExtensions": [
+    "js",
+    "json",
+    "ts"
+  ],
+  "testRegex": "\\.db-spec\\.ts$",
+  "transform": {
+    "^.+\\.(t|j)s$": "ts-jest"
+  },
+  "testEnvironment": "node",
+  "moduleNameMapper": {
+    "^src/(.*)$": "<rootDir>/src/$1"
+  },
+  "globalSetup": "<rootDir>/test/db/global-setup.ts",
+  "setupFiles": [
+    "<rootDir>/test/db/setup-env.ts"
+  ],
+  "testTimeout": 60000,
+  "setupFilesAfterEnv": [
+    "<rootDir>/test/db/quiet-console.ts"
+  ]
+}
