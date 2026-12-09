@@ -91,7 +91,7 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
 make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
 make backend-env   # worktree에서: 메인 체크아웃 .env를 복사하고 DB 접속 값만 로컬 DB로 바꿈
 make db-migrate    # 로컬 DB에 TypeORM 마이그레이션 실행(.env의 DB_HOST가 로컬이 아니거나 DB_TYPE이 다르면 거부)
-make db-drop       # 이 이슈의 DB 지우기(MySQL·PostgreSQL 둘 다. 머지 후 정리의 make issue-clean ISSUE=N이 부른다)
+make db-drop       # 이 이슈의 DB 지우기(MySQL·PostgreSQL 둘 다, PostgreSQL은 남은 연결을 끊고 지움. 머지 후 정리의 make issue-clean ISSUE=N이 부른다)
 
 # PostgreSQL로 처음부터
 make db-create DB_TYPE=postgres && make backend-env DB_TYPE=postgres && make db-migrate DB_TYPE=postgres

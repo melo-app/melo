@@ -66,7 +66,11 @@ async function recreateDatabase(connection: DbTestConnection): Promise<void> {
     });
     await admin.connect();
     try {
-      await admin.query(`DROP DATABASE IF EXISTS "${connection.database}"`);
+      // 개발 서버(make backend-dev)·psql 연결이 남아 있으면 PostgreSQL DROP은 실패한다(MySQL은 지운다).
+      // 이 이슈 DB의 연결을 끊고 지운다(PG 13+). 이름은 melo_dev_<번호>로 검사했다.
+      await admin.query(
+        `DROP DATABASE IF EXISTS "${connection.database}" WITH (FORCE)`,
+      );
       await admin.query(
         `CREATE DATABASE "${connection.database}" ENCODING 'UTF8' TEMPLATE template0`,
       );

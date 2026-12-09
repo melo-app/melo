@@ -14,6 +14,7 @@ import {
   migrationsTableName,
 } from '../../src/config/db-type';
 import { MeloNamingStrategy } from '../../src/config/melo-naming-strategy';
+import { PostgresIntegerRoundingSubscriber } from '../../src/config/postgres-integer-rounding.subscriber';
 
 export { DB_TEST_TYPE };
 
@@ -175,6 +176,7 @@ export function buildDbTestDataSourceOptions(
       type: 'postgres',
       ...common,
       extra: { options: `-c TimeZone=${DB_TEST_POSTGRES_TIME_ZONE}` },
+      subscribers: [PostgresIntegerRoundingSubscriber],
     };
   }
   return {

@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
-import { quotedAlias } from '../config/db-dialect';
+import { quoteIdentifier } from '../config/db-dialect';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { AsyncTtlCache } from '../utils/async-ttl-cache.util';
 import { parseNullableNumber } from './food-image.util';
 import { FoodImageMenuCandidate } from './food-image.types';
 
-// 결과 키가 PostgreSQL에서도 ownerUserId로 오도록 따옴표로 감싼다(#80, db-dialect.ts quotedAlias).
-const OWNER_USER_ID_ALIAS = quotedAlias('ownerUserId');
+// 결과 키가 PostgreSQL에서도 ownerUserId로 오도록 따옴표로 감싼다(#80, db-dialect.ts quoteIdentifier).
+const OWNER_USER_ID_ALIAS = quoteIdentifier('ownerUserId');
 
 type FoodImageMenuRow = {
   ownerUserId: number | null;

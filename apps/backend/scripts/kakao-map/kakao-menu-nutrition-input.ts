@@ -1,6 +1,7 @@
 // 카카오 지점 메뉴 영양 추정(3hyeonS/menu-ranker#41) CLI 공용 입력: 카카오 구 폴더, 브랜드 공식 메뉴 CSV, 식약처 음식 메뉴.
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { quoteIdentifier } from '../../src/config/db-dialect';
 import { parseCsv, readLines } from '../crawl-common/crawl-files';
 import {
   BranchFolderInput,
@@ -136,9 +137,10 @@ export function readMfdsFile(path: string): MfdsMenu[] {
     .filter((menu): menu is MfdsMenu => menu != null);
 }
 
+// userId는 camelCase라 DB_TYPE에 맞는 따옴표로 감싼다(PostgreSQL은 따옴표가 없으면 userid로 찾는다, #80).
 export const MFDS_MENU_SELECT_SQL = `SELECT id, name, unit, weight, unit_quantity, calories, carbs, protein, fat, sugars, sat_fat
   FROM menu
-  WHERE data_source = 0 AND is_deleted = 0 AND userId IS NULL AND name LIKE '(식약처\\_음식)%'`;
+  WHERE data_source = 0 AND is_deleted = 0 AND ${quoteIdentifier('userId')} IS NULL AND name LIKE '(식약처\\_음식)%'`;
 
 /** DB(menu 테이블)에서 식약처 음식 메뉴를 읽기 전용 트랜잭션으로 읽는다. */
 export async function readMfdsFromDatabase(): Promise<MfdsMenu[]> {

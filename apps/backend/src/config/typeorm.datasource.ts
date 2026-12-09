@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
-import { migrationsDirName } from './db-type';
+import { assertMigrationOutputDir, migrationsDirName } from './db-type';
 import { buildMainDbConnectionOptions } from './typeorm.config';
 
 // 마이그레이션 CLI용 DataSource(npm run db:migration:*, 운영은 deploy/migrate-ec2.sh가 dist의 JS로 실행).
@@ -10,6 +10,10 @@ import { buildMainDbConnectionOptions } from './typeorm.config';
 const isTsRuntime = __filename.endsWith('.ts');
 const connection = buildMainDbConnectionOptions();
 const migrationsDir = migrationsDirName(connection.type);
+
+// migration:generate의 출력 폴더가 DB_TYPE과 다르면 막는다(PostgreSQL DDL이 MySQL 폴더에 들어가는 사고 방지).
+// mysql은 npm run db:migration:generate, postgres는 npm run db:migration:generate:postgres.
+assertMigrationOutputDir(connection.type, process.argv);
 
 export default new DataSource({
   ...connection,

@@ -10,6 +10,7 @@ import {
   resolveDbType,
 } from './db-type';
 import { MeloNamingStrategy } from './melo-naming-strategy';
+import { PostgresIntegerRoundingSubscriber } from './postgres-integer-rounding.subscriber';
 
 // .env 파일 로드
 dotenv.config();
@@ -23,11 +24,19 @@ export const POSTGRES_SESSION_TIME_ZONE = 'UTC';
 const isEnabled = (value: string | undefined): boolean =>
   ['1', 'true', 'yes', 'y'].includes((value ?? '').toLowerCase());
 
-/** PostgreSQL 주 DB의 TLS 옵션. 벡터 DB(VECTOR_DB_SSL*)와 같은 규칙이다. MySQL에는 쓰지 않는다. */
-function postgresSslOptions(env: NodeJS.ProcessEnv) {
+/**
+ * PostgreSQL 주 DB의 TLS 옵션. 벡터 DB(VECTOR_DB_SSL*)와 같은 규칙이되, DB_SSL_CA_PATH를 적었는데 파일이 없으면
+ * 인증서 검증 없이 조용히 연결하지 않고 시작을 멈춘다(주 DB 연결이 검증 없이 열리는 것을 막는다). MySQL에는 쓰지 않는다.
+ */
+export function postgresSslOptions(env: NodeJS.ProcessEnv) {
   if (!isEnabled(env.DB_SSL)) return undefined;
   const caPath = env.DB_SSL_CA_PATH;
-  if (caPath && existsSync(caPath)) {
+  if (caPath) {
+    if (!existsSync(caPath)) {
+      throw new Error(
+        `DB_SSL_CA_PATH(${caPath}) 파일이 없습니다. 경로를 고치거나 DB_SSL_CA_PATH를 비운다`,
+      );
+    }
     return { ca: readFileSync(caPath).toString(), rejectUnauthorized: true };
   }
   return { rejectUnauthorized: isEnabled(env.DB_SSL_REJECT_UNAUTHORIZED) };
@@ -59,6 +68,8 @@ export function buildMainDbConnectionOptions(
       ssl: postgresSslOptions(env),
       // pg가 연결을 열 때 서버에 보내는 시작 옵션(-c 설정=값). 세션마다 SET TIME ZONE을 보내는 것과 같다.
       extra: { options: `-c TimeZone=${POSTGRES_SESSION_TIME_ZONE}` },
+      // 정수 컬럼에 온 소수를 MySQL처럼 반올림해 저장한다(PostgreSQL은 오류). 설명은 subscriber 파일.
+      subscribers: [PostgresIntegerRoundingSubscriber],
     };
   }
   return { type: 'mysql', ...common };

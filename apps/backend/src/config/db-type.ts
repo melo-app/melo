@@ -30,3 +30,30 @@ export function migrationsTableName(dbType: DbType): string {
 export function migrationsDirName(dbType: DbType): string {
   return dbType === 'postgres' ? 'migrations-postgres' : 'migrations';
 }
+
+/**
+ * typeorm CLI `migration:generate <경로>`의 출력 폴더가 DB_TYPE의 마이그레이션 폴더와 다르면 던진다.
+ * 생성 결과는 그 DB 문법의 DDL이라 다른 폴더에 들어가면 다른 DB에서 실행돼 실패한다.
+ * 출력 폴더가 두 마이그레이션 폴더 중 하나일 때만 검사한다(그 밖의 경로·다른 명령은 그대로 둔다).
+ */
+export function assertMigrationOutputDir(
+  dbType: DbType,
+  argv: readonly string[],
+): void {
+  const index = argv.indexOf('migration:generate');
+  if (index < 0) return;
+  const output = argv.slice(index + 1).find((arg) => !arg.startsWith('-'));
+  if (!output) return;
+  const outputDir = output.split(/[\\/]/).slice(-2, -1)[0];
+  const expected = migrationsDirName(dbType);
+  const known = DB_TYPES.map(migrationsDirName);
+  if (known.includes(outputDir) && outputDir !== expected) {
+    const script =
+      dbType === 'postgres'
+        ? 'npm run db:migration:generate:postgres'
+        : 'npm run db:migration:generate';
+    throw new Error(
+      `DB_TYPE=${dbType}인데 마이그레이션을 src/${outputDir}에 만들려고 합니다. src/${expected}에 만든다(${script})`,
+    );
+  }
+}

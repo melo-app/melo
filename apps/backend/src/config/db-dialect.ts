@@ -21,12 +21,12 @@ export function pessimisticWriteLock(table: string): {
 }
 
 /**
- * select 문자열('expr AS alias')에 쓰는 camelCase 별칭. PostgreSQL은 따옴표 없는 식별자를 소문자로 바꿔
- * 결과 키가 ownerUserId → owneruserid가 되므로 따옴표로 감싼다. MySQL은 백틱(결과 키는 따옴표 없을 때와 같다).
- * select(expr, alias) 형태는 TypeORM이 알아서 감싸므로 필요 없다.
+ * 문자열로 쓰는 camelCase 식별자(select 문자열의 'expr AS alias' 별칭, raw SQL의 userId 같은 컬럼).
+ * PostgreSQL은 따옴표 없는 식별자를 소문자로 바꿔(ownerUserId → owneruserid) 결과 키가 달라지거나 컬럼을 못 찾으므로
+ * 따옴표로 감싼다. MySQL은 백틱(따옴표 없을 때와 같은 뜻). select(expr, alias)·alias.property는 TypeORM이 감싸므로 필요 없다.
  */
-export function quotedAlias(alias: string): string {
-  return isPostgres ? `"${alias}"` : `\`${alias}\``;
+export function quoteIdentifier(name: string): string {
+  return isPostgres ? `"${name}"` : `\`${name}\``;
 }
 
 /**

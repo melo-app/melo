@@ -153,9 +153,12 @@ LOCAL_DB_HOST  ?= 127.0.0.1
 LOCAL_MYSQL_PORT ?= 3306
 LOCAL_PG_PORT  ?= 5432
 LOCAL_DB_PORT  ?= $(if $(filter postgres,$(DB_TYPE)),$(LOCAL_PG_PORT),$(LOCAL_MYSQL_PORT))
-MYSQL_CMD       = $(MYSQL) -h $(LOCAL_DB_HOST) -P $(LOCAL_MYSQL_PORT)
+# 지금 DB_TYPE 서버는 LOCAL_DB_PORT(예: make db-create LOCAL_DB_PORT=3307), 다른 쪽 서버(db-drop만 씀)는 자기 기본 변수로 붙는다.
+MYSQL_PORT      = $(if $(filter mysql,$(DB_TYPE)),$(LOCAL_DB_PORT),$(LOCAL_MYSQL_PORT))
+PG_PORT         = $(if $(filter postgres,$(DB_TYPE)),$(LOCAL_DB_PORT),$(LOCAL_PG_PORT))
+MYSQL_CMD       = $(MYSQL) -h $(LOCAL_DB_HOST) -P $(MYSQL_PORT)
 # 관리용 DB(postgres)에 붙는다. -X: ~/.psqlrc 무시, -At: 값만 출력.
-PSQL_CMD        = $(PSQL) -X -q -At -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(LOCAL_PG_PORT) -d postgres
+PSQL_CMD        = $(PSQL) -X -q -At -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(PG_PORT) -d postgres
 BACKEND_ENV    := $(BACKEND)/.env
 # 메인 체크아웃 경로(--git-common-dir의 부모). backend-env가 그곳의 .env를 원본으로 쓴다.
 MAIN_CHECKOUT  := $(shell gc=$$(git rev-parse --git-common-dir 2>/dev/null) && cd "$$gc/.." && pwd -P)
@@ -174,13 +177,14 @@ endif
 # issue-clean(ISSUE_CLEAN_TARGETS)이 부른다. main(ISSUE=0)의 DB는 지우지 않는다.
 # DB_TYPE과 상관없이 두 서버 모두에서 지운다(이슈 중에 두 DB를 다 썼을 수 있다).
 # 서버에 접속할 수 없으면(서버·계정 없음) DB도 만들 수 없었으므로 경고만 하고 넘어가 머지 후 정리를 막지 않는다.
+# PostgreSQL은 연결이 남아 있으면 DROP이 실패하므로(MySQL은 지운다) WITH (FORCE)로 그 이슈 DB의 연결을 끊고 지운다(PG 13+).
 db-drop: ## 이 이슈의 로컬 DB 지우기(MySQL·PostgreSQL 둘 다. ISSUE=N, issue-clean이 부름)
 	@[ "$(ISSUE)" != 0 ] || { echo "ISSUE=0($(PROTECTED_BRANCH))의 DB는 지우지 않습니다. ISSUE=N을 지정하세요" >&2; exit 1; }
 	@if $(MYSQL_CMD) -e 'SELECT 1' >/dev/null 2>&1; then \
 		echo "DROP DATABASE IF EXISTS $(DB_NAME) (MySQL)"; $(MYSQL_CMD) -e 'DROP DATABASE IF EXISTS `$(DB_NAME)`'; \
 	else echo "로컬 MySQL에 접속할 수 없어 $(DB_NAME) 삭제를 건너뜁니다(~/.my.cnf 확인)" >&2; fi
 	@if command -v $(PSQL) >/dev/null 2>&1 && $(PSQL_CMD) -c 'SELECT 1' >/dev/null 2>&1; then \
-		echo "DROP DATABASE IF EXISTS $(DB_NAME) (PostgreSQL)"; $(PSQL_CMD) -c 'DROP DATABASE IF EXISTS "$(DB_NAME)"'; \
+		echo "DROP DATABASE IF EXISTS $(DB_NAME) (PostgreSQL)"; $(PSQL_CMD) -c 'DROP DATABASE IF EXISTS "$(DB_NAME)" WITH (FORCE)'; \
 	else echo "로컬 PostgreSQL에 접속할 수 없어 $(DB_NAME) 삭제를 건너뜁니다(role·~/.pgpass 확인)" >&2; fi
 
 # 메인 체크아웃 apps/backend/.env를 복사하면서 DB 접속 값만 이 이슈의 로컬 DB로 바꾼다.
