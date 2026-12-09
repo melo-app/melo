@@ -6,17 +6,18 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { UserEntity } from './user.entity';
+import { varcharType } from '../../../config/db-column-types';
 
 @Entity({ name: 'apple_key' })
 export class AppleKeyEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'varchar', name: 'appleid', nullable: false, unique: true })
+  @Column({ ...varcharType(), name: 'appleid', nullable: false, unique: true })
   appleId: string;
 
   @Column({
-    type: 'varchar',
+    ...varcharType(),
     name: 'appleRefreshToken',
     nullable: false,
     unique: true,

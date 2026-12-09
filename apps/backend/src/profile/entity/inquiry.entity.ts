@@ -6,26 +6,33 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import {
+  autoDateTimeType,
+  postgresOnlyIndex,
+  textType,
+  varcharType,
+} from '../../config/db-column-types';
 
 @Entity('inquiry')
+@postgresOnlyIndex('IDX_inquiry_user_id', ['user'])
 export class InquiryEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'text', name: 'content', nullable: false })
+  @Column({ ...textType(), name: 'content', nullable: false })
   content: string;
 
-  @Column({ type: 'varchar', name: 'app_version', length: 50, nullable: true })
+  @Column({ ...varcharType(50), name: 'app_version', nullable: true })
   app_version: string | null;
 
-  @Column({ type: 'varchar', name: 'os_name', length: 50, nullable: true })
+  @Column({ ...varcharType(50), name: 'os_name', nullable: true })
   os_name: string | null;
 
-  @Column({ type: 'varchar', name: 'os_version', length: 50, nullable: true })
+  @Column({ ...varcharType(50), name: 'os_version', nullable: true })
   os_version: string | null;
 
   @CreateDateColumn({
-    type: 'datetime',
+    ...autoDateTimeType(),
     name: 'createdAt',
     nullable: false,
   })

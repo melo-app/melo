@@ -4,11 +4,17 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { MenstrualCycleEntity } from './menstrual-cycle.entity';
+import {
+  autoDateTimeType,
+  jsonType,
+  varcharType,
+} from '../../config/db-column-types';
 
 export const MENSTRUAL_STATUSES = ['있음', '없음'] as const;
 export type MenstrualStatus = (typeof MENSTRUAL_STATUSES)[number];
@@ -26,13 +32,13 @@ export class MenstrualRecordEntity {
   @Column({ type: 'date', name: 'date' })
   date: string;
 
-  @Column({ type: 'varchar', length: 10, name: 'menstruation_status' })
+  @Column({ ...varcharType(10), name: 'menstruation_status' })
   menstruationStatus: MenstrualStatus;
 
-  @Column({ type: 'varchar', length: 20, name: 'flow', nullable: true })
+  @Column({ ...varcharType(20), name: 'flow', nullable: true })
   flow: MenstrualFlow | null;
 
-  @Column({ type: 'json', name: 'symptoms', nullable: true })
+  @Column({ ...jsonType(), name: 'symptoms', nullable: true })
   symptoms: string[] | null;
 
   @ManyToOne(() => MenstrualCycleEntity, (cycle) => cycle.records, {
@@ -40,6 +46,11 @@ export class MenstrualRecordEntity {
     nullable: false,
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
+  })
+  // FK 이름은 마이그레이션(1782600000000-AddMenstrualRecords)이 만든 실제 이름이다(#80).
+  @JoinColumn({
+    name: 'cycleId',
+    foreignKeyConstraintName: 'FK_menstrual_record_cycle',
   })
   cycle: MenstrualCycleEntity;
 
@@ -49,19 +60,15 @@ export class MenstrualRecordEntity {
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
   })
+  @JoinColumn({
+    name: 'userId',
+    foreignKeyConstraintName: 'FK_menstrual_record_user',
+  })
   user: UserEntity;
 
-  @CreateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'createdAt',
-  })
+  @CreateDateColumn({ ...autoDateTimeType(6), name: 'createdAt' })
   createdAt: Date;
 
-  @UpdateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'updatedAt',
-  })
+  @UpdateDateColumn({ ...autoDateTimeType(6), name: 'updatedAt' })
   updatedAt: Date;
 }

@@ -6,13 +6,14 @@ import {
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { UserEntity } from './user.entity';
+import { varcharType } from '../../../config/db-column-types';
 
 @Entity({ name: 'kakao_key' })
 export class KakaoKeyEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'varchar', name: 'kakaoId', nullable: false, unique: true })
+  @Column({ ...varcharType(), name: 'kakaoId', nullable: false, unique: true })
   kakaoId: string;
 
   @OneToOne(() => UserEntity, (user) => user.kakaoKey, {
