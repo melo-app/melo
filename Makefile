@@ -11,7 +11,7 @@
 #   WEB   = 웹(Vite, apps/web). 앱 WebView가 이 주소를 띄운다
 #   METRO = 앱 번들러 개발 서버(Expo/Metro, apps/mobile)
 HARNESS_PORTS       := API:3000:13000 WEB:5173:15000 METRO:8081:18000
-# 로컬 MySQL DB 이름 → melo_dev_<이슈번호> (DB_NAME)
+# 로컬 DB 이름 → melo_dev_<이슈번호> (DB_NAME, MySQL·PostgreSQL 공통)
 DEV_DB_PREFIX       := melo
 # 생성물 위치. generate-check가 make generate 후 이 경로에 git 변경(커밋 안 한 수정·새 파일 포함)이 있으면 실패한다.
 # 그래서 생성물을 커밋한 뒤에 make check를 돌린다. 폴더 전체가 아니라 생성 파일만 적는다
@@ -35,7 +35,7 @@ node_modules/.package-lock.json: package-lock.json
 .PHONY: setup install
 # 개발 서버 타깃(*-dev)은 install에 의존하지 않는다. 터미널 여러 개에서 동시에 띄우면 lock이 바뀐 직후 npm ci가
 # 같은 폴더에서 겹쳐 돌기 때문이다. pull 뒤에는 make setup을 먼저 한 번 돌린다.
-setup: install ## 처음 준비: 루트 npm ci(세 앱 의존성 설치). 로컬 DB는 README "로컬 MySQL"
+setup: install ## 처음 준비: 루트 npm ci(세 앱 의존성 설치). 로컬 DB는 README "로컬 DB"
 install: node_modules/.package-lock.json ## 의존성 설치(lock이 바뀌었을 때만 npm ci)
 
 # ---- 백엔드(apps/backend, NestJS) ----
@@ -137,57 +137,92 @@ mobile-lint: install ## 앱 lint(expo lint)
 mobile-dev: ## 앱 개발 서버(expo start, Metro 포트 METRO_PORT)
 	npm run start -w $(MOBILE) -- --port $(METRO_PORT)
 
-# ---- 로컬 MySQL(이슈별 DB melo_dev_N) ----
-# 각자 PC의 MySQL 8 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB만 나눈다(#3 결정). 서버를 띄우는 타깃은 없다.
-# 접속 계정은 ~/.my.cnf([client] user·password)에 둔다. mysql CLI가 자동으로 읽으므로 저장소에는 비밀번호가 없다.
+# ---- 로컬 DB(이슈별 DB melo_dev_N, MySQL 또는 PostgreSQL) ----
+# 각자 PC의 DB 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB만 나눈다(#3 결정). 서버를 띄우는 타깃은 없다.
+# DB 종류는 DB_TYPE=mysql|postgres(기본 mysql, #80). 예: make db-create DB_TYPE=postgres
+# - MySQL: 계정은 ~/.my.cnf([client] user·password). mysql CLI가 자동으로 읽는다.
+# - PostgreSQL: 계정은 OS 사용자 이름과 같은 role(CREATEDB), 비밀번호는 ~/.pgpass. psql과 앱(pg)이 자동으로 읽는다.
+# 어느 쪽이든 저장소에는 비밀번호가 없다(README "로컬 DB").
+DB_TYPE        ?= mysql
+ifeq ($(filter $(DB_TYPE),mysql postgres),)
+$(error DB_TYPE은 mysql 또는 postgres여야 합니다(받은 값: $(DB_TYPE)))
+endif
 MYSQL          ?= mysql
+PSQL           ?= psql
 LOCAL_DB_HOST  ?= 127.0.0.1
-LOCAL_DB_PORT  ?= 3306
-MYSQL_CMD       = $(MYSQL) -h $(LOCAL_DB_HOST) -P $(LOCAL_DB_PORT)
+LOCAL_MYSQL_PORT ?= 3306
+LOCAL_PG_PORT  ?= 5432
+LOCAL_DB_PORT  ?= $(if $(filter postgres,$(DB_TYPE)),$(LOCAL_PG_PORT),$(LOCAL_MYSQL_PORT))
+MYSQL_CMD       = $(MYSQL) -h $(LOCAL_DB_HOST) -P $(LOCAL_MYSQL_PORT)
+# 관리용 DB(postgres)에 붙는다. -X: ~/.psqlrc 무시, -At: 값만 출력.
+PSQL_CMD        = $(PSQL) -X -q -At -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(LOCAL_PG_PORT) -d postgres
 BACKEND_ENV    := $(BACKEND)/.env
 # 메인 체크아웃 경로(--git-common-dir의 부모). backend-env가 그곳의 .env를 원본으로 쓴다.
 MAIN_CHECKOUT  := $(shell gc=$$(git rev-parse --git-common-dir 2>/dev/null) && cd "$$gc/.." && pwd -P)
 BACKEND_ENV_SRC ?= $(MAIN_CHECKOUT)/$(BACKEND_ENV)
 
 .PHONY: db-create db-drop db-migrate backend-env
-db-create: ## 이 이슈의 로컬 DB(DB_NAME) 만들기(이미 있으면 그대로)
+db-create: ## 이 이슈의 로컬 DB(DB_NAME) 만들기(이미 있으면 그대로, DB_TYPE=mysql|postgres)
+ifeq ($(DB_TYPE),postgres)
+	@if [ "$$($(PSQL_CMD) -c "SELECT 1 FROM pg_database WHERE datname = '$(DB_NAME)'")" = 1 ]; then \
+		echo "$(DB_NAME)이 이미 있습니다(PostgreSQL)"; \
+	else echo "CREATE DATABASE $(DB_NAME) (PostgreSQL)"; $(PSQL_CMD) -c "CREATE DATABASE \"$(DB_NAME)\" ENCODING 'UTF8' TEMPLATE template0"; fi
+else
 	$(MYSQL_CMD) -e 'CREATE DATABASE IF NOT EXISTS `$(DB_NAME)` CHARACTER SET utf8mb4'
+endif
 
 # issue-clean(ISSUE_CLEAN_TARGETS)이 부른다. main(ISSUE=0)의 DB는 지우지 않는다.
-# MySQL에 접속할 수 없으면(서버·~/.my.cnf 없음) DB도 만들 수 없었으므로 경고만 하고 넘어가 머지 후 정리를 막지 않는다.
-db-drop: ## 이 이슈의 로컬 DB 지우기(ISSUE=N, issue-clean이 부름)
+# DB_TYPE과 상관없이 두 서버 모두에서 지운다(이슈 중에 두 DB를 다 썼을 수 있다).
+# 서버에 접속할 수 없으면(서버·계정 없음) DB도 만들 수 없었으므로 경고만 하고 넘어가 머지 후 정리를 막지 않는다.
+db-drop: ## 이 이슈의 로컬 DB 지우기(MySQL·PostgreSQL 둘 다. ISSUE=N, issue-clean이 부름)
 	@[ "$(ISSUE)" != 0 ] || { echo "ISSUE=0($(PROTECTED_BRANCH))의 DB는 지우지 않습니다. ISSUE=N을 지정하세요" >&2; exit 1; }
 	@if $(MYSQL_CMD) -e 'SELECT 1' >/dev/null 2>&1; then \
-		echo "DROP DATABASE IF EXISTS $(DB_NAME)"; $(MYSQL_CMD) -e 'DROP DATABASE IF EXISTS `$(DB_NAME)`'; \
+		echo "DROP DATABASE IF EXISTS $(DB_NAME) (MySQL)"; $(MYSQL_CMD) -e 'DROP DATABASE IF EXISTS `$(DB_NAME)`'; \
 	else echo "로컬 MySQL에 접속할 수 없어 $(DB_NAME) 삭제를 건너뜁니다(~/.my.cnf 확인)" >&2; fi
+	@if command -v $(PSQL) >/dev/null 2>&1 && $(PSQL_CMD) -c 'SELECT 1' >/dev/null 2>&1; then \
+		echo "DROP DATABASE IF EXISTS $(DB_NAME) (PostgreSQL)"; $(PSQL_CMD) -c 'DROP DATABASE IF EXISTS "$(DB_NAME)"'; \
+	else echo "로컬 PostgreSQL에 접속할 수 없어 $(DB_NAME) 삭제를 건너뜁니다(role·~/.pgpass 확인)" >&2; fi
 
-# 메인 체크아웃 apps/backend/.env를 복사하면서 DB_HOST·DB_PORT·DB_NAME만 이 이슈의 로컬 DB로 바꾼다.
+# 메인 체크아웃 apps/backend/.env를 복사하면서 DB 접속 값만 이 이슈의 로컬 DB로 바꾼다.
 # 백엔드는 dotenv.config({ override: true })라 .env가 셸 환경변수보다 우선하므로 worktree마다 .env가 따로 있어야 한다.
-# DB_USERNAME·DB_PASSWORD는 원본 값을 그대로 쓴다(로컬 MySQL 계정과 같아야 한다. README "로컬 MySQL").
-backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로컬 DB로 교체, 값은 출력 안 함)
+# - mysql: DB_TYPE·DB_HOST·DB_PORT·DB_NAME을 바꾸고 DB_USERNAME·DB_PASSWORD는 원본 값(로컬 MySQL 계정과 같아야 한다)
+# - postgres: 위에 더해 DB_USERNAME을 OS 사용자 이름으로, DB_PASSWORD를 빈 값(pg가 ~/.pgpass에서 찾는다)으로 바꾸고 DB_SSL*을 뺀다
+backend-env: ## worktree용 apps/backend/.env 만들기(메인 .env 복사 + 로컬 DB로 교체, DB_TYPE=mysql|postgres, 값은 출력 안 함)
 	@[ "$(IS_MAIN_CHECKOUT)" != yes ] || { echo "메인 체크아웃에서는 쓰지 않습니다(원본 .env를 직접 고칩니다)" >&2; exit 1; }
 	@[ -f "$(BACKEND_ENV_SRC)" ] || { echo "원본 $(BACKEND_ENV_SRC)이 없습니다" >&2; exit 1; }
 	@[ ! -e "$(BACKEND_ENV)" ] || { echo "$(BACKEND_ENV)이 이미 있습니다. 다시 만들려면 지운 뒤 실행하세요" >&2; exit 1; }
-	@umask 077 && { grep -vE '^(DB_HOST|DB_PORT|DB_NAME)=' "$(BACKEND_ENV_SRC)"; \
-		printf 'DB_HOST=%s\nDB_PORT=%s\nDB_NAME=%s\n' '$(LOCAL_DB_HOST)' '$(LOCAL_DB_PORT)' '$(DB_NAME)'; } > "$(BACKEND_ENV)"
-	@echo "$(BACKEND_ENV) 생성: DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME)"
+ifeq ($(DB_TYPE),postgres)
+	@umask 077 && { grep -vE '^(DB_TYPE|DB_HOST|DB_PORT|DB_NAME|DB_USERNAME|DB_PASSWORD|DB_SSL[A-Z_]*)=' "$(BACKEND_ENV_SRC)"; \
+		printf 'DB_TYPE=postgres\nDB_HOST=%s\nDB_PORT=%s\nDB_NAME=%s\nDB_USERNAME=%s\nDB_PASSWORD=\n' '$(LOCAL_DB_HOST)' '$(LOCAL_DB_PORT)' '$(DB_NAME)' "$$(id -un)"; } > "$(BACKEND_ENV)"
+	@echo "$(BACKEND_ENV) 생성: DB_TYPE=postgres DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME) DB_USERNAME=$$(id -un) (비밀번호는 ~/.pgpass)"
+else
+	@umask 077 && { grep -vE '^(DB_TYPE|DB_HOST|DB_PORT|DB_NAME)=' "$(BACKEND_ENV_SRC)"; \
+		printf 'DB_TYPE=mysql\nDB_HOST=%s\nDB_PORT=%s\nDB_NAME=%s\n' '$(LOCAL_DB_HOST)' '$(LOCAL_DB_PORT)' '$(DB_NAME)'; } > "$(BACKEND_ENV)"
+	@echo "$(BACKEND_ENV) 생성: DB_TYPE=mysql DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME)"
+endif
 
-# 실제 MySQL에 붙는 날짜 통합 테스트(#79). 실행마다 이 이슈의 DB(DB_NAME)를 지우고 다시 만든 뒤 마이그레이션 전체를 적용한다.
-# make check(CHECK_TARGETS)에는 넣지 않고 CI의 별도 job(db-test, MySQL 8.4 service 컨테이너)이 돈다(#79 결정).
-# 계정은 DB_TEST_USERNAME·DB_TEST_PASSWORD 환경변수, 없으면 ~/.my.cnf [client]를 테스트 코드가 읽는다(make에는 비밀번호가 없다).
+# 실제 DB에 붙는 날짜 통합 테스트(#79, 두 DB는 #80). 실행마다 이 이슈의 DB(DB_NAME)를 지우고 다시 만든 뒤 마이그레이션 전체를 적용한다.
+# DB_TYPE=postgres면 로컬 PostgreSQL에서 돈다. make check(CHECK_TARGETS)에는 넣지 않고
+# CI의 별도 job(db-test, MySQL 8.4·PostgreSQL 16 service 컨테이너 matrix)이 돈다(#79·#80 결정).
+# 계정은 DB_TEST_USERNAME·DB_TEST_PASSWORD 환경변수, 없으면 테스트 코드가 MySQL은 ~/.my.cnf [client],
+# PostgreSQL은 OS 사용자 이름 + ~/.pgpass를 쓴다(make에는 비밀번호가 없다).
 # 테스트 코드가 호스트(127.0.0.1·localhost)와 DB 이름(melo_dev_<번호>)을 다시 검사한다. Node는 TZ=UTC(npm run test:db).
 .PHONY: backend-db-test
 # ISSUE=0(main·이슈 번호 없는 브랜치)의 melo_dev_0은 메인 체크아웃 개발 DB라 CI(컨테이너 DB)에서만 허용한다.
-backend-db-test: install ## 백엔드 날짜 통합 테스트(실제 MySQL, DB_NAME을 지우고 다시 만듦. make check 밖)
+backend-db-test: install ## 백엔드 날짜 통합 테스트(실제 DB, DB_TYPE=mysql|postgres, DB_NAME을 지우고 다시 만듦. make check 밖)
 	@[ "$(ISSUE)" != 0 ] || [ "$$CI" = true ] || { echo "ISSUE=0($(DB_NAME))은 메인 체크아웃 개발 DB라 지우지 않습니다. 이슈 브랜치에서 실행하거나 ISSUE=N을 지정하세요" >&2; exit 1; }
 	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
-	DB_TEST_HOST=$(LOCAL_DB_HOST) DB_TEST_PORT=$(LOCAL_DB_PORT) DB_TEST_NAME=$(DB_NAME) npm run test:db -w $(BACKEND)
+	DB_TEST_TYPE=$(DB_TYPE) DB_TEST_HOST=$(LOCAL_DB_HOST) DB_TEST_PORT=$(LOCAL_DB_PORT) DB_TEST_NAME=$(DB_NAME) npm run test:db -w $(BACKEND)
 
 # 로컬 DB에만 마이그레이션을 실행한다(운영 DB 마이그레이션은 메인 체크아웃에서 사용자가 한다).
-# .env와 LOCAL_DB_HOST가 모두 로컬인지 먼저 확인하고, 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
-db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행. .env의 DB_HOST가 로컬이 아니면 거부
+# .env와 LOCAL_DB_HOST가 모두 로컬인지, .env의 DB_TYPE(없으면 mysql)이 make의 DB_TYPE과 같은지 먼저 확인하고,
+# 셸 환경변수로도 넘긴다(typeorm.datasource.ts는 override 없이 dotenv를 읽어 셸 값이 우선).
+# 마이그레이션 폴더는 DB_TYPE이 고른다(mysql: src/migrations, postgres: src/migrations-postgres).
+db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행(DB_TYPE=mysql|postgres). .env의 DB_HOST가 로컬이 아니면 거부
 	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
 	@h=$$(sed -nE 's/^DB_HOST=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); n=$$(sed -nE 's/^DB_NAME=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); \
+	t=$$(sed -nE 's/^DB_TYPE=//p' "$(BACKEND_ENV)" 2>/dev/null | tail -1); \
 	case "$$h" in 127.0.0.1|localhost) ;; *) echo "$(BACKEND_ENV)의 DB_HOST가 로컬(127.0.0.1·localhost)이 아니라 중단합니다(make backend-env 참고)" >&2; exit 1;; esac; \
-	[ "$$n" = "$(DB_NAME)" ] || { echo "$(BACKEND_ENV)의 DB_NAME이 $(DB_NAME)이 아니라 중단합니다" >&2; exit 1; }
-	DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME) npm run db:migration:run -w $(BACKEND)
+	[ "$$n" = "$(DB_NAME)" ] || { echo "$(BACKEND_ENV)의 DB_NAME이 $(DB_NAME)이 아니라 중단합니다" >&2; exit 1; }; \
+	[ "$${t:-mysql}" = "$(DB_TYPE)" ] || { echo "$(BACKEND_ENV)의 DB_TYPE($${t:-mysql})이 $(DB_TYPE)이 아니라 중단합니다(make db-migrate DB_TYPE=$${t:-mysql})" >&2; exit 1; }
+	DB_TYPE=$(DB_TYPE) DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME) npm run db:migration:run -w $(BACKEND)

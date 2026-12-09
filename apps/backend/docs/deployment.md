@@ -47,6 +47,15 @@
 
 운영 DB 마이그레이션은 배포와 분리해 메인 체크아웃에서 사람이 실행하고, `run`·`revert`는 매번 사용자 승인을 받습니다. 운영 서버의 `current` 릴리스(지금 서비스 중인 코드)에 들어 있는 컴파일된 JS(`dist/migrations/*.js`, `dist/config/typeorm.datasource.js`)와 운영 의존성 typeorm CLI로 실행하므로, 배포된 코드와 마이그레이션 버전이 항상 같습니다. devDependencies(`ts-node`)나 RDS 외부 접속은 필요 없습니다.
 
+대상 DB 종류는 서버 `shared/.env`의 `DB_TYPE`(`mysql`|`postgres`, 없으면 `mysql`)이 정하고, 그에 따라 마이그레이션 폴더와 기록 테이블이 갈립니다(#80). 두 DB의 기록이 섞이지 않게 하려는 것입니다.
+
+| `DB_TYPE` | 마이그레이션 폴더(릴리스) | 기록 테이블 |
+|---|---|---|
+| `mysql`(기본, 지금 운영) | `dist/migrations` | `migrations` |
+| `postgres` | `dist/migrations-postgres`(baseline 하나에서 시작) | `migrations_postgres` |
+
+스키마를 바꾸는 PR은 두 폴더에 같은 변경의 마이그레이션을 하나씩 만듭니다(`apps/backend/CLAUDE.md` "X를 바꾸면 Y도"). 운영을 PostgreSQL로 옮기는 절차(데이터 이전, `shared/.env` 전환)는 #81에서 정합니다.
+
 ```sh
 make prod-migrate-show     # 적용 상태 보기. 스키마·데이터를 바꾸지 않음(아래 "주의")
 make prod-migrate-run      # 미적용 마이그레이션 적용
@@ -59,8 +68,8 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 로컬 `deploy/prod-migrate.sh`가 서버에 `deploy/migrate-ec2.sh`를 `ssh <호스트> bash -s -- <명령> < migrate-ec2.sh`로 보냅니다(릴리스 tar에는 `deploy/`가 없습니다). 서버 스크립트는 다음 순서로 동작합니다.
 
 1. 배포와 같은 잠금(`~/.melo-deploy.lock`)을 잡습니다. 배포가 진행 중이면 바로 중단합니다.
-2. `current` 링크를 한 번 풀어 그 릴리스를 끝까지 씁니다. cwd는 `<릴리스>/apps/backend`(datasource의 `dist/**` 경로가 cwd 기준), `.env`는 `DOTENV_CONFIG_PATH=shared/.env`로 datasource의 `dotenv/config`에 알려 줍니다. 셸에 `DB_*` 변수가 있으면 dotenv가 그 값을 우선하므로 지우고 실행합니다.
-3. 릴리스 경로·커밋과 대상 DB(`DB_NAME @ DB_HOST:DB_PORT`)를 출력합니다. 다른 `.env` 값은 출력하지 않습니다.
+2. `current` 링크를 한 번 풀어 그 릴리스를 끝까지 씁니다. cwd는 `<릴리스>/apps/backend`(datasource의 `dist/**` 경로가 cwd 기준), `.env`는 `DOTENV_CONFIG_PATH=shared/.env`로 datasource의 `dotenv/config`에 알려 줍니다. 셸에 `DB_*` 변수(`DB_TYPE`·`DB_SSL*` 포함)가 있으면 dotenv가 그 값을 우선하므로 지우고 실행합니다.
+3. 릴리스 경로·커밋과 대상 DB(`<DB_TYPE> DB_NAME @ DB_HOST:DB_PORT (폴더 dist/<폴더>, 기록 테이블 <테이블>)`)를 출력합니다. `DB_PORT`가 없으면 DB 종류의 기본 포트(3306·5432)를 표시합니다. `DB_TYPE`이 `mysql`·`postgres`가 아니거나 릴리스에 그 폴더가 없으면 중단합니다. 다른 `.env` 값은 출력하지 않습니다.
 4. `migration:show`로 상태를 읽습니다. 출력은 적용됨 `[X] <id> <이름>`, 미적용 `[ ] <이름>`입니다.
 
 `run`과 `revert`는 로컬 터미널에서 확인을 받습니다(서버 쪽은 stdin이 스크립트라 입력을 받을 수 없습니다).
@@ -79,9 +88,9 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 ### 되돌리기
 
-- `revert`는 되돌릴 마이그레이션이 **들어 있는 릴리스가 `current`일 때만** 됩니다. typeorm은 DB의 마지막 기록을 현재 릴리스의 `dist/migrations`에서 찾고, 없으면 오류로 멈춥니다(다른 마이그레이션을 대신 되돌리지는 않습니다). 코드와 스키마를 함께 되돌릴 때는 `prod-migrate-revert`를 먼저 하고, 그다음 이전 릴리스로 링크를 바꿉니다("되돌리기" 절).
+- `revert`는 되돌릴 마이그레이션이 **들어 있는 릴리스가 `current`일 때만** 됩니다. typeorm은 DB의 마지막 기록을 현재 릴리스의 마이그레이션 폴더(`dist/migrations`, PostgreSQL은 `dist/migrations-postgres`)에서 찾고, 없으면 오류로 멈춥니다(다른 마이그레이션을 대신 되돌리지는 않습니다). 코드와 스키마를 함께 되돌릴 때는 `prod-migrate-revert`를 먼저 하고, 그다음 이전 릴리스로 링크를 바꿉니다("되돌리기" 절).
 - 이전 릴리스가 `current`이면 `show`에는 그 릴리스에 있는 마이그레이션만 보입니다. DB에만 있는 더 새 마이그레이션은 목록에 나오지 않습니다.
-- `migration:run`은 미적용분 전체를 한 트랜잭션으로 묶습니다(typeorm 기본값). 하지만 MySQL은 DDL(`CREATE`·`ALTER TABLE` 등)마다 자동 커밋하므로, 중간에 실패하면 **마지막 DDL까지 적용된 마이그레이션은 남고 그 뒤의 데이터 변경만 되돌려집니다.** 로컬 빈 DB에서 확인한 결과, 33개가 남았고 DDL 없이 데이터만 바꾸는 마이그레이션은 성공 로그가 찍혔는데도 되돌려졌습니다. 실패하면 스크립트가 출력하는 실행 뒤 상태를 기준으로 판단하고, 실패한 마이그레이션의 앞부분 DDL이 남았는지 실제 테이블을 확인해 손으로 정리합니다.
+- `migration:run`은 미적용분 전체를 한 트랜잭션으로 묶습니다(typeorm 기본값). PostgreSQL은 DDL도 트랜잭션 안에서 되돌려지므로 실패하면 전부 적용 전으로 돌아갑니다. 하지만 MySQL은 DDL(`CREATE`·`ALTER TABLE` 등)마다 자동 커밋하므로, 중간에 실패하면 **마지막 DDL까지 적용된 마이그레이션은 남고 그 뒤의 데이터 변경만 되돌려집니다.** 로컬 빈 DB에서 확인한 결과, 33개가 남았고 DDL 없이 데이터만 바꾸는 마이그레이션은 성공 로그가 찍혔는데도 되돌려졌습니다. 실패하면 스크립트가 출력하는 실행 뒤 상태를 기준으로 판단하고, 실패한 마이그레이션의 앞부분 DDL이 남았는지 실제 테이블을 확인해 손으로 정리합니다.
 
 ### 실행 전 RDS 스냅샷
 
@@ -89,7 +98,7 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 ### 주의
 
-- `show`도 `migrations` 테이블이 없으면 만듭니다. 운영 DB에는 이미 있어서 바뀌는 것은 없습니다.
+- `show`도 기록 테이블(`migrations`, PostgreSQL은 `migrations_postgres`)이 없으면 만듭니다. 운영 MySQL에는 `migrations`가 이미 있어서 바뀌는 것은 없습니다.
 - 부트스트랩 릴리스(전환 절차 4)가 `current`인 동안에는 `~/menu-ranker`의 빌드로 실행됩니다. 이 저장소의 첫 배포 뒤에 실행합니다.
 - typeorm CLI는 엔티티를 모두 불러오는 Node 프로세스 하나입니다. 로컬에서 `show`의 최대 메모리는 약 85MB였고, 배포 직후 가용 메모리(약 430MB) 안에서 돕니다.
 

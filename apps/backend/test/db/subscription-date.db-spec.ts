@@ -9,6 +9,7 @@ import {
   rawDateTime,
   useFakeNow,
 } from './db-test-app';
+import { sql } from './db-test-sql';
 
 // 구독 코드·구독 만료 판정의 "입력 → DB 원시 값 → API 응답"을 고정한다.
 // - subscription_code.starts_at·expires_at(DATETIME, NULL 허용): 관리자 API가 ISO 문자열을 new Date()로 받아 UTC로 저장한다.
@@ -81,8 +82,8 @@ describe('구독 날짜(구독 코드 발급·등록·만료 판정)', () => {
     });
 
     const [row] = await dataSource.query(
-      `SELECT ${rawDateTime('starts_at')} AS starts_at, ${rawDateTime('expires_at')} AS expires_at
-         FROM subscription_code WHERE code = ?`,
+      sql(`SELECT ${rawDateTime('`starts_at`')} AS \`starts_at\`, ${rawDateTime('`expires_at`')} AS \`expires_at\`
+         FROM \`subscription_code\` WHERE \`code\` = ?`),
       [code],
     );
     expect(row).toEqual({
@@ -132,8 +133,8 @@ describe('구독 날짜(구독 코드 발급·등록·만료 판정)', () => {
     expect(registered.body.data.is_subscribed).toBe(true);
 
     const [row] = await dataSource.query(
-      `SELECT ${rawDateTime('starts_at')} AS starts_at, ${rawDateTime('expires_at')} AS expires_at
-         FROM user_subscription WHERE userId = ?`,
+      sql(`SELECT ${rawDateTime('`starts_at`')} AS \`starts_at\`, ${rawDateTime('`expires_at`')} AS \`expires_at\`
+         FROM \`user_subscription\` WHERE \`userId\` = ?`),
       [user.id],
     );
     expect(row).toEqual({
@@ -155,8 +156,8 @@ describe('구독 날짜(구독 코드 발급·등록·만료 판정)', () => {
     await registerSubCode(user, secondCode).expect(201);
 
     const rows = await dataSource.query(
-      `SELECT ${rawDateTime('starts_at')} AS starts_at, ${rawDateTime('expires_at')} AS expires_at
-         FROM user_subscription WHERE userId = ? ORDER BY id`,
+      sql(`SELECT ${rawDateTime('`starts_at`')} AS \`starts_at\`, ${rawDateTime('`expires_at`')} AS \`expires_at\`
+         FROM \`user_subscription\` WHERE \`userId\` = ? ORDER BY \`id\``),
       [user.id],
     );
     expect(rows).toEqual([
@@ -176,13 +177,13 @@ describe('구독 날짜(구독 코드 발급·등록·만료 판정)', () => {
     const code = nextCode();
     await createCode({ code });
     const [codeRow] = await dataSource.query(
-      'SELECT id FROM subscription_code WHERE code = ?',
+      sql('SELECT `id` FROM `subscription_code` WHERE `code` = ?'),
       [code],
     );
     // KST 7/1 00:00 = UTC 6/30 15:00에 만료
     await dataSource.query(
-      `INSERT INTO user_subscription (status, starts_at, expires_at, userId, subscriptionCodeId)
-       VALUES ('ACTIVE', '2026-06-01 00:00:00', '2026-06-30 15:00:00', ?, ?)`,
+      sql(`INSERT INTO \`user_subscription\` (\`status\`, \`starts_at\`, \`expires_at\`, \`userId\`, \`subscriptionCodeId\`)
+       VALUES ('ACTIVE', '2026-06-01 00:00:00', '2026-06-30 15:00:00', ?, ?)`),
       [user.id, codeRow.id],
     );
 

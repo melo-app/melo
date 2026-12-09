@@ -7,11 +7,15 @@
 # 넘겨받은 이름·개수가 실행 직전의 실제 상태와 같을 때만 실행한다(show 뒤에 배포 등으로 상태가 바뀌었으면 거부).
 #
 # 대상은 항상 current 릴리스의 컴파일된 JS다(#7 결정, 절차는 apps/backend/docs/deployment.md "DB 마이그레이션"):
-#   cwd   current/apps/backend   typeorm.datasource.js의 dist/**/*.entity.js·dist/migrations/*.js가 cwd 기준이다
+#   cwd   current/apps/backend   typeorm.datasource.js의 dist/**/*.entity.js·dist/<마이그레이션 폴더>/*.js가 cwd 기준이다
 #   .env  shared/.env            datasource의 `import 'dotenv/config'`에 DOTENV_CONFIG_PATH로 위치를 알려 준다
 #   CLI   릴리스의 node_modules/typeorm/cli.js(운영 의존성)
+# DB 종류는 shared/.env의 DB_TYPE(mysql|postgres, 없으면 mysql, #80)이 정하고, 그에 따라 폴더·기록 테이블이 갈린다:
+#   mysql     dist/migrations           테이블 migrations
+#   postgres  dist/migrations-postgres  테이블 migrations_postgres
+# 이 대응은 src/config/db-type.ts와 같아야 한다(바꾸면 양쪽을 같이 고친다).
 # 배포 스크립트와 같은 잠금(~/.melo-deploy.lock)을 잡아 배포와 겹치지 않는다.
-# .env 값은 대상 확인용 DB_NAME·DB_HOST·DB_PORT만 출력한다.
+# .env 값은 대상 확인용 DB_TYPE·DB_NAME·DB_HOST·DB_PORT만 출력한다.
 # 아래 환경변수 기본값은 운영 서버 값이다(deploy-ec2.sh와 같은 이름). 다른 값은 테스트(test-migrate-ec2.sh)만 쓴다.
 #
 # 본문은 main()으로 감싼다. bash -s는 스크립트를 stdin에서 한 줄씩 읽으며 실행하므로, 감싸지 않으면 실행 도중의
@@ -60,13 +64,25 @@ main() {
     commit="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).commit)' \
       "$release/release.json" < /dev/null)" || fail "release.json을 읽지 못했습니다: $release/release.json"
   fi
+  local db_type migrations_dir migrations_table
+  db_type="$(node -e '
+    const env = require(require.resolve("dotenv", { paths: [process.argv[1]] })).parse(require("fs").readFileSync(process.argv[2]));
+    console.log(env.DB_TYPE || "mysql");
+  ' "$app" "$shared/.env" < /dev/null)" || fail '릴리스의 dotenv로 shared/.env를 읽지 못했습니다'
+  case "$db_type" in
+    mysql) migrations_dir=migrations migrations_table=migrations ;;
+    postgres) migrations_dir=migrations-postgres migrations_table=migrations_postgres ;;
+    *) fail "shared/.env의 DB_TYPE($db_type)은 mysql 또는 postgres여야 합니다" ;;
+  esac
+  test -d "$app/dist/$migrations_dir" || fail "릴리스에 dist/$migrations_dir가 없습니다(DB_TYPE=$db_type): $app"
   target="$(node -e '
     const env = require(require.resolve("dotenv", { paths: [process.argv[1]] })).parse(require("fs").readFileSync(process.argv[2]));
-    console.log(`${env.DB_NAME || "(DB_NAME 없음)"} @ ${env.DB_HOST || "(DB_HOST 없음)"}:${env.DB_PORT || 3306}`);
-  ' "$app" "$shared/.env" < /dev/null)" || fail '릴리스의 dotenv로 shared/.env를 읽지 못했습니다'
+    const port = env.DB_PORT || (process.argv[3] === "postgres" ? 5432 : 3306);
+    console.log(`${env.DB_NAME || "(DB_NAME 없음)"} @ ${env.DB_HOST || "(DB_HOST 없음)"}:${port}`);
+  ' "$app" "$shared/.env" "$db_type" < /dev/null)" || fail '릴리스의 dotenv로 shared/.env를 읽지 못했습니다'
 
   echo "릴리스: $release (commit $commit)"
-  echo "대상 DB: $target"
+  echo "대상 DB: $db_type $target (폴더 dist/$migrations_dir, 기록 테이블 $migrations_table)"
   load_state || fail '실행 전 상태를 확인하지 못했습니다'
 
   local n rc
@@ -112,7 +128,8 @@ fail() { echo "마이그레이션 중단: $*" >&2; exit 1; }
 
 # 셸에 DB_* 변수가 있으면 dotenv가 .env보다 그 값을 쓴다(override 없음). 항상 shared/.env만 쓰도록 지운다.
 typeorm() {
-  (cd "$app" && env -u DB_HOST -u DB_PORT -u DB_USERNAME -u DB_PASSWORD -u DB_NAME \
+  (cd "$app" && env -u DB_TYPE -u DB_HOST -u DB_PORT -u DB_USERNAME -u DB_PASSWORD -u DB_NAME \
+    -u DB_SSL -u DB_SSL_CA_PATH -u DB_SSL_REJECT_UNAUTHORIZED \
     DOTENV_CONFIG_PATH="$shared/.env" DOTENV_CONFIG_QUIET=true \
     node "$cli" -d "$datasource" "$@" < /dev/null)
 }

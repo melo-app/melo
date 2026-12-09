@@ -9,6 +9,7 @@ import {
   rawDateTime,
   useFakeNow,
 } from './db-test-app';
+import { insertReturningId, sql } from './db-test-sql';
 
 // 대화 기록의 날짜를 고정한다.
 // - chat_history.createdAt(DATETIME(6), DB 기본값 CURRENT_TIMESTAMP(6)) → GET /chat/history의 createdAt(ISO, 밀리초까지).
@@ -46,8 +47,9 @@ describe('대화 기록 날짜(chat/history, 대화 세션·요약 보관 기간
     createdAt: string,
     inputText: string,
   ): Promise<number> => {
-    const result = await dataSource.query(
-      'INSERT INTO chat_history (input_text, response_payload, createdAt, userId) VALUES (?, ?, ?, ?)',
+    return insertReturningId(
+      dataSource,
+      'INSERT INTO `chat_history` (`input_text`, `response_payload`, `createdAt`, `userId`) VALUES (?, ?, ?, ?)',
       [
         inputText,
         JSON.stringify({ chat_category: 'general', general_answer: '답변' }),
@@ -55,14 +57,13 @@ describe('대화 기록 날짜(chat/history, 대화 세션·요약 보관 기간
         user.id,
       ],
     );
-    return Number(result.insertId);
   };
 
   const selectSessions = (user: DbTestUser) =>
     dataSource.query(
-      `SELECT ${rawDateTime('startedAt')} AS startedAt, ${rawDateTime('lastMessageAt')} AS lastMessageAt,
-              ${rawDateTime('closedAt')} AS closedAt, messageCount
-         FROM chat_conversation_session WHERE userId = ? ORDER BY id`,
+      sql(`SELECT ${rawDateTime('`startedAt`')} AS \`startedAt\`, ${rawDateTime('`lastMessageAt`')} AS \`lastMessageAt\`,
+              ${rawDateTime('`closedAt`')} AS \`closedAt\`, \`messageCount\`
+         FROM \`chat_conversation_session\` WHERE \`userId\` = ? ORDER BY \`id\``),
       [user.id],
     );
 
@@ -88,13 +89,17 @@ describe('대화 기록 날짜(chat/history, 대화 세션·요약 보관 기간
     const user = await createDbTestUser(dataSource);
     const before = Date.now();
     await dataSource.query(
-      'INSERT INTO chat_history (input_text, response_payload, userId) VALUES (?, ?, ?)',
+      sql(
+        'INSERT INTO `chat_history` (`input_text`, `response_payload`, `userId`) VALUES (?, ?, ?)',
+      ),
       ['기본값', JSON.stringify({ chat_category: 'general' }), user.id],
     );
     const after = Date.now();
 
     const [row] = await dataSource.query(
-      `SELECT ${rawDateTime('createdAt')} AS createdAt FROM chat_history WHERE userId = ?`,
+      sql(
+        `SELECT ${rawDateTime('`createdAt`')} AS \`createdAt\` FROM \`chat_history\` WHERE \`userId\` = ?`,
+      ),
       [user.id],
     );
     const storedMs = Date.parse(`${row.createdAt.replace(' ', 'T')}Z`);
@@ -155,9 +160,9 @@ describe('대화 기록 날짜(chat/history, 대화 세션·요약 보관 기간
     const user = await createDbTestUser(dataSource);
     const firstId = await insertHistory(user, '2026-12-01 05:00:00', 'a');
     await dataSource.query(
-      `INSERT INTO chat_conversation_session
-         (userId, firstHistoryId, lastHistoryId, startedAt, lastMessageAt, closedAt, messageCount, summary, summaryStatus)
-       VALUES (?, ?, ?, '2026-12-01 05:00:00', '2026-12-01 05:00:00', '2026-12-01 05:00:00', 1, '요약', 'COMPLETED')`,
+      sql(`INSERT INTO \`chat_conversation_session\`
+         (\`userId\`, \`firstHistoryId\`, \`lastHistoryId\`, \`startedAt\`, \`lastMessageAt\`, \`closedAt\`, \`messageCount\`, \`summary\`, \`summaryStatus\`)
+       VALUES (?, ?, ?, '2026-12-01 05:00:00', '2026-12-01 05:00:00', '2026-12-01 05:00:00', 1, '요약', 'COMPLETED')`),
       [user.id, firstId, firstId],
     );
 

@@ -10,6 +10,7 @@ import {
   rawDate,
   rawDateTime,
 } from './db-test-app';
+import { insertReturningId, sql } from './db-test-sql';
 
 // 홈 일별 집계의 "입력 → DB 원시 값 → API 응답"을 고정한다.
 // - DATETIME 컬럼(meal.date, weight_steps.date): 조회 범위를 parseDateOnly(서버 로컬 = UTC 자정~23:59:59.999)나
@@ -24,10 +25,10 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
   beforeAll(async () => {
     ({ app, dataSource } = await createDbTestApp());
     menuId = await createDbTestMenu(dataSource, '테스트 닭가슴살', 150);
-    const workout = await dataSource.query(
-      "INSERT INTO workout (name, workout_type) VALUES ('테스트 걷기', 'cardio')",
+    workoutId = await insertReturningId(
+      dataSource,
+      "INSERT INTO `workout` (`name`, `workout_type`) VALUES ('테스트 걷기', 'cardio')",
     );
-    workoutId = Number(workout.insertId);
   });
 
   afterAll(async () => {
@@ -64,7 +65,9 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
 
     it('DB에는 UTC 벽시계 값으로 저장된다', async () => {
       const rows = await dataSource.query(
-        `SELECT ${rawDateTime('date')} AS date FROM meal WHERE userId = ? ORDER BY date`,
+        sql(
+          `SELECT ${rawDateTime('`date`')} AS \`date\` FROM \`meal\` WHERE \`userId\` = ? ORDER BY \`date\``,
+        ),
         [user.id],
       );
       expect(rows.map((row) => row.date)).toEqual([
@@ -140,7 +143,9 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
       });
 
       const rows = await dataSource.query(
-        `SELECT ${rawDateTime('date')} AS date, weight, steps FROM weight_steps WHERE userId = ?`,
+        sql(
+          `SELECT ${rawDateTime('`date`')} AS \`date\`, \`weight\`, \`steps\` FROM \`weight_steps\` WHERE \`userId\` = ?`,
+        ),
         [user.id],
       );
       expect(rows).toEqual([
@@ -168,7 +173,9 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
       });
 
       const rows = await dataSource.query(
-        `SELECT ${rawDateTime('date')} AS date, weight FROM weight_steps WHERE userId = ?`,
+        sql(
+          `SELECT ${rawDateTime('`date`')} AS \`date\`, \`weight\` FROM \`weight_steps\` WHERE \`userId\` = ?`,
+        ),
         [user.id],
       );
       expect(rows).toEqual([
@@ -192,7 +199,9 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
       });
 
       const rows = await dataSource.query(
-        `SELECT ${rawDate('date')} AS date, amount_ml FROM water_intake WHERE userId = ?`,
+        sql(
+          `SELECT ${rawDate('`date`')} AS \`date\`, \`amount_ml\` FROM \`water_intake\` WHERE \`userId\` = ?`,
+        ),
         [user.id],
       );
       expect(rows).toEqual([{ date: '2026-03-31', amount_ml: 500 }]);
@@ -217,10 +226,10 @@ describe('홈 일별 집계 날짜(monthlyCalendar·recent30DaysAnalysis·체중
     it('운동 기록: DATE 컬럼은 문자열 범위로 묶고 그대로 응답한다', async () => {
       const user = await createDbTestUser(dataSource);
       await dataSource.query(
-        `INSERT INTO workout_record (date, workout_duration, burned_calories, workout_type, userId, workoutId)
+        sql(`INSERT INTO \`workout_record\` (\`date\`, \`workout_duration\`, \`burned_calories\`, \`workout_type\`, \`userId\`, \`workoutId\`)
          VALUES ('2026-03-01', 30, 100, 'cardio', ?, ?),
                 ('2026-03-31', 30, 123.4, 'cardio', ?, ?),
-                ('2026-04-01', 30, 50, 'cardio', ?, ?)`,
+                ('2026-04-01', 30, 50, 'cardio', ?, ?)`),
         [user.id, workoutId, user.id, workoutId, user.id, workoutId],
       );
 

@@ -8,6 +8,7 @@ import {
   rawDate,
   useFakeNow,
 } from './db-test-app';
+import { sql } from './db-test-sql';
 
 // 생리주기(menstrual_record.date, menstrual_cycle.start_date·end_date: DATE)의 "입력 → DB 원시 값 → API 응답"을 고정한다.
 // - 날짜는 'YYYY-MM-DD' 문자열로만 다루고(UTC 자정 기준 계산), DB에도 DATE로 그대로 들어간다. 서버 시간대와 상관없다.
@@ -42,12 +43,15 @@ describe('생리주기 날짜(records/save → records)', () => {
       .send({ from_date: from, to_date: to })
       .expect(201);
 
-  const selectCycles = (user: DbTestUser) =>
-    dataSource.query(
-      `SELECT ${rawDate('start_date')} AS start_date, ${rawDate('end_date')} AS end_date, is_end
-         FROM menstrual_cycle WHERE userId = ? ORDER BY start_date`,
-      [user.id],
-    );
+  // is_end는 MySQL(tinyint(1))이 1/0, PostgreSQL(boolean)이 true/false로 돌려줘서 숫자로 맞춘다.
+  const selectCycles = async (user: DbTestUser) =>
+    (
+      await dataSource.query(
+        sql(`SELECT ${rawDate('`start_date`')} AS \`start_date\`, ${rawDate('`end_date`')} AS \`end_date\`, \`is_end\`
+         FROM \`menstrual_cycle\` WHERE \`userId\` = ? ORDER BY \`start_date\``),
+        [user.id],
+      )
+    ).map((row) => ({ ...row, is_end: Number(row.is_end) }));
 
   it('날짜 구간은 DATE 문자열 그대로 저장되고 그대로 응답한다', async () => {
     const user = await createDbTestUser(dataSource);
@@ -58,7 +62,9 @@ describe('생리주기 날짜(records/save → records)', () => {
     ]);
 
     const records = await dataSource.query(
-      `SELECT ${rawDate('date')} AS date FROM menstrual_record WHERE userId = ? ORDER BY date`,
+      sql(
+        `SELECT ${rawDate('`date`')} AS \`date\` FROM \`menstrual_record\` WHERE \`userId\` = ? ORDER BY \`date\``,
+      ),
       [user.id],
     );
     expect(records.map((row) => row.date)).toEqual([
