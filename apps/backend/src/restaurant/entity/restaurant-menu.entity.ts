@@ -2,14 +2,25 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { RestaurantEntity } from './restaurant.entity';
+import {
+  autoDateTimeType,
+  charType,
+  tinyintType,
+  varcharType,
+} from '../../config/db-column-types';
 
+// 인덱스·FK 이름은 마이그레이션(1782900000000-AddRestaurantCatalog)이 만든 실제 이름이다(#80).
 @Entity('restaurant_menu')
+@Index('IDX_restaurant_menu_restaurant', ['restaurantId'])
+@Index('IDX_restaurant_menu_category', ['menuCategory'])
+@Index('UQ_restaurant_menu_source_key', ['sourceKey'], { unique: true })
 export class RestaurantMenuEntity {
   @PrimaryGeneratedColumn({ type: 'int' })
   id: number;
@@ -21,27 +32,25 @@ export class RestaurantMenuEntity {
     onDelete: 'CASCADE',
     onUpdate: 'CASCADE',
   })
-  @JoinColumn({ name: 'restaurant_id' })
+  @JoinColumn({
+    name: 'restaurant_id',
+    foreignKeyConstraintName: 'FK_restaurant_menu_restaurant',
+  })
   restaurant: RestaurantEntity;
 
-  @Column({ type: 'varchar', length: 255 })
+  @Column({ ...varcharType(255) })
   name: string;
 
-  @Column({
-    type: 'varchar',
-    length: 100,
-    name: 'menu_category',
-    nullable: true,
-  })
+  @Column({ ...varcharType(100), name: 'menu_category', nullable: true })
   menuCategory: string | null;
 
-  @Column({ type: 'tinyint' })
+  @Column({ ...tinyintType() })
   unit: number;
 
   @Column({ type: 'decimal', precision: 12, scale: 3, nullable: true })
   weight: number | null;
 
-  @Column({ type: 'varchar', length: 50, name: 'unit_quantity' })
+  @Column({ ...varcharType(50), name: 'unit_quantity' })
   unitQuantity: string;
 
   @Column({ type: 'decimal', precision: 12, scale: 3 })
@@ -119,12 +128,12 @@ export class RestaurantMenuEntity {
   @Column({ type: 'decimal', precision: 12, scale: 3, nullable: true })
   alcohol: number | null;
 
-  @Column({ type: 'char', length: 64, name: 'source_key', unique: true })
+  @Column({ ...charType(64), name: 'source_key' })
   sourceKey: string;
 
-  @CreateDateColumn({ type: 'datetime', precision: 6 })
+  @CreateDateColumn({ ...autoDateTimeType(6) })
   createdAt: Date;
 
-  @UpdateDateColumn({ type: 'datetime', precision: 6 })
+  @UpdateDateColumn({ ...autoDateTimeType(6) })
   updatedAt: Date;
 }

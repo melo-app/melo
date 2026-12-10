@@ -7,12 +7,12 @@
 ## 구조
 
 ```
-apps/backend/        백엔드(NestJS 10, MySQL·TypeORM, Gemini). menu-ranker 기록 보존 이동
+apps/backend/        백엔드(NestJS 10, MySQL·TypeORM(DB_TYPE=postgres로 PostgreSQL도), Gemini). menu-ranker 기록 보존 이동
 apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← ihyeeun/melo frontend_web/에서 이동
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
 .claude/             Claude Code 하네스(훅·스킬·권한)
-.github/             CI(workflows/ci.yml → make check + MySQL 날짜 통합 테스트), 백엔드 배포(workflows/deploy.yml), PR 템플릿
+.github/             CI(workflows/ci.yml → make check + 날짜 통합 테스트(MySQL·PostgreSQL)), 백엔드 배포(workflows/deploy.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
 docs/                에이전트 작업 흐름, 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
@@ -30,6 +30,7 @@ Makefile             명령 모음(make help). 하네스 공통 타깃은 Makefi
 | GNU make | 3.81 이상 | `make --version` |
 | gh | 로그인 | `gh auth status` |
 | MySQL 8 | 로컬 서버(백엔드를 띄울 때만) | `mysql -e 'SELECT VERSION()'` |
+| PostgreSQL 16 | 로컬 서버(`DB_TYPE=postgres`로 띄울 때만) | `psql -h 127.0.0.1 -d postgres -c 'SELECT version()'` |
 | Claude Code, Orca | — | `claude --version`, `orca --version` |
 
 ```sh
@@ -53,7 +54,7 @@ make api-types-typecheck  # packages/api-types 보조 타입 검사
 make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음, make check에 포함)
-make backend-db-test # 백엔드 날짜 통합 테스트(실제 로컬 MySQL, 이 이슈 DB를 지우고 다시 만듦. make check 밖, CI는 별도 job)
+make backend-db-test # 백엔드 날짜 통합 테스트(실제 로컬 DB, DB_TYPE=postgres면 PostgreSQL. 이 이슈 DB를 지우고 다시 만듦. make check 밖, CI는 별도 job)
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
 make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
@@ -82,9 +83,27 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
 - 백엔드는 `dotenv.config({ override: true })`라서 `.env` 값이 셸 환경변수보다 우선한다. `.env`에 `PORT`를 넣으면 `make backend-dev`의 포트가 무시되니 넣지 않는다.
 - 웹·앱이 이 worktree의 백엔드를 부르게 하려면 `apps/web/.env`의 `VITE_API_BASE_URL`, `apps/mobile/.env`의 `EXPO_PUBLIC_API_BASE_URL`·`EXPO_PUBLIC_WEB_APP_URL`을 이슈별 포트로 맞춘다.
 
-### 로컬 MySQL
+### 로컬 DB
 
-각자 PC의 MySQL 8 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB(`melo_dev_N`)만 나눈다. 서버는 직접 띄운다(Linux·WSL은 apt `mysql-server`, macOS는 Docker Desktop이나 Homebrew). make는 DB 만들기·지우기만 한다.
+주 DB는 `DB_TYPE=mysql|postgres`(기본 `mysql`)로 고른다. 운영은 지금 MySQL이고, PostgreSQL은 이전(#80·#81)을 위해 같은 코드로 돌 수 있게 해 둔 것이다. 각자 PC의 DB 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB(`melo_dev_N`)만 나눈다. 서버는 직접 띄운다. make는 DB 만들기·지우기만 한다. 아래 make 타깃은 `DB_TYPE=postgres`를 붙이면 PostgreSQL을 쓴다.
+
+```sh
+make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
+make backend-env   # worktree에서: 메인 체크아웃 .env를 복사하고 DB 접속 값만 로컬 DB로 바꿈
+make db-migrate    # 로컬 DB에 TypeORM 마이그레이션 실행(.env의 DB_HOST가 로컬이 아니거나 DB_TYPE이 다르면 거부)
+make db-drop       # 이 이슈의 DB 지우기(MySQL·PostgreSQL 둘 다, PostgreSQL은 남은 연결을 끊고 지움. 머지 후 정리의 make issue-clean ISSUE=N이 부른다)
+
+# PostgreSQL로 처음부터
+make db-create DB_TYPE=postgres && make backend-env DB_TYPE=postgres && make db-migrate DB_TYPE=postgres
+```
+
+- 테이블은 마이그레이션으로만 만들어진다(`synchronize: false`). MySQL은 `apps/backend/src/migrations`(기록 테이블 `migrations`), PostgreSQL은 `apps/backend/src/migrations-postgres`(baseline 하나에서 시작, 기록 테이블 `migrations_postgres`)다. `authority`·`sign_with` 시드와 메뉴 데이터는 마이그레이션에 없다(`apps/backend/CLAUDE.md` "데이터·스키마 메모").
+- 접속 위치는 `LOCAL_DB_HOST`(기본 127.0.0.1)·`LOCAL_DB_PORT`(기본 MySQL 3306, PostgreSQL 5432)로 바꿀 수 있다(예: `make db-create LOCAL_DB_PORT=3307`). `db-drop`은 두 서버를 모두 보므로 `LOCAL_MYSQL_PORT`·`LOCAL_PG_PORT`로 따로 바꾼다.
+- 운영 DB에는 이 타깃들을 쓰지 않는다. 운영 DB 작업은 메인 체크아웃에서 사용자가 한다(`CLAUDE.md`).
+
+#### MySQL(기본)
+
+MySQL 8 서버(Linux·WSL은 apt `mysql-server`, macOS는 Docker Desktop이나 Homebrew).
 
 1. 로컬 MySQL에 개발용 계정을 만들고 `melo_dev_`로 시작하는 DB에만 권한을 준다(Linux·WSL은 `sudo mysql`로 접속).
 
@@ -93,27 +112,32 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
    GRANT ALL ON `melo\_dev\_%`.* TO 'melo'@'localhost';
    ```
 2. 같은 계정을 `~/.my.cnf`에 적는다(`[client]` 아래 `user`·`password`, `chmod 600`). `mysql` CLI가 자동으로 읽으므로 make에 비밀번호를 넘기지 않는다.
-3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다. `make backend-env`는 이 두 값을 그대로 복사하고 `DB_HOST`·`DB_PORT`·`DB_NAME`만 바꾼다. 메인 `.env`가 로컬이 아닌 DB를 가리켜 계정을 바꿀 수 없으면, `make backend-env` 뒤 worktree `apps/backend/.env`의 두 값을 로컬 계정으로 직접 고친다.
+3. 메인 체크아웃 `apps/backend/.env`의 `DB_USERNAME`·`DB_PASSWORD`도 같은 계정으로 둔다. `make backend-env`는 이 두 값을 그대로 복사하고 `DB_TYPE`·`DB_HOST`·`DB_PORT`·`DB_NAME`만 바꾼다. 메인 `.env`가 로컬이 아닌 DB를 가리켜 계정을 바꿀 수 없으면, `make backend-env` 뒤 worktree `apps/backend/.env`의 두 값을 로컬 계정으로 직접 고친다.
 
-```sh
-make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
-make backend-env   # worktree에서: 메인 체크아웃 .env를 복사하고 DB_HOST·DB_PORT·DB_NAME만 로컬 DB로 바꿈
-make db-migrate    # 로컬 DB에 TypeORM 마이그레이션 실행(.env의 DB_HOST가 로컬이 아니면 거부)
-make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-clean ISSUE=N이 부른다)
-```
+#### PostgreSQL
 
-- 테이블은 마이그레이션으로만 만들어진다(`synchronize: false`). `authority`·`sign_with` 시드와 메뉴 데이터는 마이그레이션에 없다(`apps/backend/CLAUDE.md` "데이터·스키마 메모").
-- 접속 위치는 `LOCAL_DB_HOST`(기본 127.0.0.1)·`LOCAL_DB_PORT`(기본 3306)로 바꿀 수 있다(예: `make db-create LOCAL_DB_PORT=3307`).
-- 운영 DB에는 이 타깃들을 쓰지 않는다. 운영 DB 작업은 메인 체크아웃에서 사용자가 한다(`CLAUDE.md`).
+PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이나 Homebrew). `citext` 확장(대소문자 무시 문자열, apt는 `postgresql-contrib`에 들어 있다)을 baseline 마이그레이션이 켠다.
 
-### 날짜 통합 테스트(실제 MySQL)
+1. OS 사용자 이름과 같은 role을 DB 생성 권한(`CREATEDB`)과 비밀번호로 만든다. 이슈 DB는 이 role이 만들어 주인이 되므로 따로 권한을 주지 않는다.
 
-`make backend-db-test`는 로컬 MySQL에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). PostgreSQL 이전(#80)에서도 같은 테스트로 동작이 같은지 확인한다.
+   ```sh
+   sudo -u postgres createuser --createdb --pwprompt "$(id -un)"
+   ```
+2. 비밀번호를 `~/.pgpass`에 적는다(`127.0.0.1:5432:*:<OS 사용자>:<비밀번호>`, `chmod 600`). `psql`과 백엔드(pg 드라이버)가 자동으로 읽으므로 make·`.env`에 비밀번호를 넣지 않는다.
+3. `make backend-env DB_TYPE=postgres`는 `DB_USERNAME`을 OS 사용자 이름으로, `DB_PASSWORD`를 빈 값(→ `~/.pgpass`)으로 쓰고 `DB_SSL*`을 뺀다.
+
+- 연결마다 세션 시간대를 `UTC`로 고정한다(`apps/backend/src/config/typeorm.config.ts`). 로컬 서버 시간대가 KST여도 `now()` 기본값이 MySQL 운영과 같은 값이 된다.
+- 벡터 검색 DB(`VECTOR_DB_*`)는 따로 설정한다. 같은 서버·같은 DB를 가리켜도 된다(테이블 `menu_vector_index`만 쓰고 주 DB 마이그레이션과 겹치지 않는다).
+
+### 날짜 통합 테스트(실제 DB)
+
+`make backend-db-test`는 로컬 DB에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). `DB_TYPE=postgres`를 붙이면 같은 테스트를 PostgreSQL에서 돌린다. 두 DB에서 기대값이 같다는 것이 PostgreSQL 이전(#80)에서 동작이 같다는 근거다.
 
 - 실행할 때마다 이 이슈의 DB(`DB_NAME`)를 **지우고 다시 만든 뒤** 마이그레이션을 적용한다. 개발 데이터가 있으면 사라진다.
-- 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 메인 체크아웃 개발 DB `melo_dev_0`(main·이슈 번호 없는 브랜치)은 CI에서만 허용하므로 이슈 브랜치 worktree에서 실행한다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 `~/.my.cnf`의 `[client]`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
-- Node는 `TZ=UTC`, MySQL 세션은 `time_zone='+00:00'`으로 고정한다(운영 서버 UTC에 맞춤). 로컬 MySQL 서버 시간대가 KST여도 결과가 같다.
-- `make check`에는 들어 있지 않다. CI는 별도 job(`db-test`, MySQL 8.4 service 컨테이너)으로 돌린다.
+- 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 메인 체크아웃 개발 DB `melo_dev_0`(main·이슈 번호 없는 브랜치)은 CI에서만 허용하므로 이슈 브랜치 worktree에서 실행한다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 MySQL은 `~/.my.cnf`의 `[client]`, PostgreSQL은 OS 사용자 이름 + `~/.pgpass`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
+- Node는 `TZ=UTC`, DB 세션은 MySQL `time_zone='+00:00'`·PostgreSQL `TimeZone='UTC'`로 고정한다(운영 서버 UTC에 맞춤). 로컬 서버 시간대가 KST여도 결과가 같다.
+- 스키마 스냅샷(`test/db/__snapshots__/`)은 DB마다 따로 있고, 지금 DB가 아닌 쪽은 건너뛴다.
+- `make check`에는 들어 있지 않다. CI는 별도 job(`db-test`, MySQL 8.4·PostgreSQL 16 service 컨테이너 matrix)으로 두 DB 모두 돌린다.
 
 ## 병렬 작업 포트·DB
 
@@ -124,7 +148,7 @@ make db-drop       # 이 이슈의 DB 지우기(머지 후 정리의 make issue-
 | 백엔드 API | 3000 | 13000+N |
 | 웹(Vite) | 5173 | 15000+N |
 | Metro(Expo) | 8081 | 18000+N |
-| 로컬 MySQL DB | `melo_dev_0` | `melo_dev_N` |
+| 로컬 DB(MySQL·PostgreSQL) | `melo_dev_0` | `melo_dev_N` |
 
 ## 배포
 

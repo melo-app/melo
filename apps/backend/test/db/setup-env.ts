@@ -1,3 +1,6 @@
+// DB_TYPE을 DB_TEST_TYPE으로 고정한다(엔티티 컬럼 타입이 이 값으로 정해진다). 반드시 맨 앞에 둔다.
+import './pin-db-type';
+
 // 테스트 파일마다 모듈을 불러오기 전에 돈다(jest setupFiles).
 // 모듈들이 import될 때 dotenv.config()로 apps/backend/.env를 읽지만 이미 있는 값은 덮지 않으므로,
 // 여기서 정한 값이 .env보다 우선한다. 외부 호출로 이어질 수 있는 설정은 끈다.

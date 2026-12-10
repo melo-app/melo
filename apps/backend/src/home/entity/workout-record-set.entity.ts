@@ -1,8 +1,18 @@
-import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { singleDecimalTransformer } from '../../utils/number.util';
 import { WorkoutRecordEntity } from './workout-record.entity';
+import { floatType } from '../../config/db-column-types';
 
+// 인덱스·FK 이름은 마이그레이션(1781000000000-AddWorkoutTables)이 만든 실제 이름이다(#80).
 @Entity('workout_record_set')
+@Index('IDX_workout_record_set_record_order', ['workoutRecord', 'set_order'])
 export class WorkoutRecordSetEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
@@ -11,7 +21,7 @@ export class WorkoutRecordSetEntity {
   set_order: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'weight',
     nullable: false,
     transformer: singleDecimalTransformer,
@@ -26,6 +36,10 @@ export class WorkoutRecordSetEntity {
     nullable: false,
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'workoutRecordId',
+    foreignKeyConstraintName: 'FK_workout_record_set_record',
   })
   workoutRecord: WorkoutRecordEntity;
 }

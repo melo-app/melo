@@ -3,7 +3,8 @@
 # 임시 폴더를 서버 폴더(releases/<릴리스>, current 링크, shared/.env)처럼 만든다.
 #   dotenv: 백엔드에 설치된 실제 패키지를 가짜 릴리스에 복사한다(DOTENV_CONFIG_PATH로 shared/.env를 읽는지 확인).
 #   typeorm CLI: 가짜 cli.js. cwd의 dist/config/typeorm.datasource.js를 불러 DB_NAME을 확인하고,
-#                dist/migrations의 파일 목록과 상태 파일(FAKE_DB)로 show·run·revert를 흉내 낸다.
+#                마이그레이션 폴더(DB_TYPE이 postgres면 dist/migrations-postgres, 아니면 dist/migrations)의
+#                파일 목록과 상태 파일(FAKE_DB)로 show·run·revert를 흉내 낸다.
 #   ssh: 가짜. 호스트를 기록하고 나머지(bash -s -- ...)를 로컬에서 실행한다.
 # 실제 MySQL 검증은 PR #21 본문의 수동 절차로 한다.
 set -uo pipefail
@@ -43,18 +44,24 @@ EOF
 chmod +x "$stub/ssh"
 
 # make_release <이름> <cli 위치: app|root> <마이그레이션 클래스 이름...>
+# PG_MIGRATIONS(공백 구분)를 주면 dist/migrations-postgres도 만든다(#80).
 make_release() {
   local name="$1" where="$2" r="$base/releases/$1"; shift 2
   local app="$r/apps/backend" clidir
   mkdir -p "$app/dist/config" "$app/dist/migrations" "$app/node_modules"
   cp -r "$dotenv_dir" "$app/node_modules/dotenv"
-  # 실제 typeorm.datasource.ts처럼 dotenv/config를 부르고 cwd 기준 경로를 쓴다.
+  # 실제 typeorm.datasource.ts처럼 dotenv/config를 부르고 cwd 기준 경로를 쓴다. 폴더는 DB_TYPE이 고른다(src/config/db-type.ts).
   cat > "$app/dist/config/typeorm.datasource.js" <<'EOF'
 require('dotenv/config');
-module.exports = { database: process.env.DB_NAME, password: process.env.DB_PASSWORD, migrationsDir: 'dist/migrations' };
+const dir = process.env.DB_TYPE === 'postgres' ? 'dist/migrations-postgres' : 'dist/migrations';
+module.exports = { database: process.env.DB_NAME, password: process.env.DB_PASSWORD, migrationsDir: dir };
 EOF
   local m
   for m in "$@"; do echo "// $m" > "$app/dist/migrations/$m.js"; done
+  if [[ -n "${PG_MIGRATIONS:-}" ]]; then
+    mkdir -p "$app/dist/migrations-postgres"
+    for m in $PG_MIGRATIONS; do echo "// $m" > "$app/dist/migrations-postgres/$m.js"; done
+  fi
   if [[ "$where" == root ]]; then clidir="$r/node_modules/typeorm"; else clidir="$app/node_modules/typeorm"; fi
   mkdir -p "$clidir"
   cat > "$clidir/cli.js" <<'EOF'
@@ -132,7 +139,7 @@ DB_NAME=wrong_db DB_PASSWORD=x srv show; rc=$?
 check 'show 성공' test "$rc" -eq 0
 check '  └ current 릴리스 앱 폴더를 cwd로 씀' grep -qx "migration:show cwd=$base/releases/r1/apps/backend" "$FAKE_LOG"
 check '  └ 셸의 DB_* 대신 shared/.env를 씀(가짜 CLI가 DB_NAME 확인)' out_has "[ ] $M2"
-check '  └ 대상 DB 표시' out_has '대상 DB: fake_db @ 127.0.0.1:3307'
+check '  └ 대상 DB 표시(DB_TYPE이 없으면 mysql)' out_has '대상 DB: mysql fake_db @ 127.0.0.1:3307 (폴더 dist/migrations, 기록 테이블 migrations)'
 check '  └ 비밀번호를 출력하지 않음' out_lacks 'fake-secret-pw'
 check '  └ 요약' out_has "적용됨 1개(마지막 $M1), 미적용 2개"
 check '  └ 릴리스 커밋 표시' out_has "(commit $(printf 'a%.0s' {1..40}))"
@@ -140,6 +147,39 @@ check '  └ 릴리스 커밋 표시' out_has "(commit $(printf 'a%.0s' {1..40})
 mv "$base/shared/.env" "$work/env.bak"
 srv show; rc=$?; check 'shared/.env가 없으면 실패' test "$rc" -ne 0
 mv "$work/env.bak" "$base/shared/.env"
+
+# ---- DB_TYPE(#80): shared/.env가 정하고 셸 값은 쓰지 않는다 ----
+P1=PostgresBaseline1796828905020
+make_release rpg app "$M1" "$M2" "$M3"
+PG_MIGRATIONS="$P1" make_release rpg2 app "$M1" "$M2" "$M3"
+point_current rpg2
+DB_TYPE=postgres srv show; rc=$?
+check '셸 DB_TYPE=postgres는 무시(shared/.env에 없으면 mysql)' test "$rc" -eq 0
+check '  └ mysql 폴더 목록' out_has "[ ] $M2"
+check '  └ 대상 DB에 mysql 표시' out_has '대상 DB: mysql fake_db'
+
+cp "$base/shared/.env" "$work/env.bak"
+printf 'DB_TYPE=postgres\nDB_HOST=127.0.0.1\nDB_USERNAME=fake_user\nDB_PASSWORD=fake-secret-pw\nDB_NAME=fake_db\n' > "$base/shared/.env"
+set_db '[]'
+DB_TYPE=mysql srv show; rc=$?
+check 'shared/.env의 DB_TYPE=postgres면 postgres 폴더를 씀' test "$rc" -eq 0
+check '  └ 대상 DB 표시(포트 기본 5432, 폴더·기록 테이블)' out_has '대상 DB: postgres fake_db @ 127.0.0.1:5432 (폴더 dist/migrations-postgres, 기록 테이블 migrations_postgres)'
+check '  └ postgres 마이그레이션만 목록에 있음' out_has "[ ] $P1"
+check '  └ mysql 마이그레이션은 없음' out_lacks "$M1"
+check '  └ 비밀번호를 출력하지 않음' out_lacks 'fake-secret-pw'
+
+point_current rpg
+srv show; rc=$?
+check 'DB_TYPE=postgres인데 릴리스에 dist/migrations-postgres가 없으면 실패' test "$rc" -ne 0
+check '  └ 메시지' out_has 'dist/migrations-postgres가 없습니다'
+
+sed -i 's/^DB_TYPE=postgres$/DB_TYPE=oracle/' "$base/shared/.env"
+srv show; rc=$?
+check 'DB_TYPE이 mysql·postgres가 아니면 실패' test "$rc" -ne 0
+check '  └ 메시지' out_has 'DB_TYPE(oracle)'
+mv "$work/env.bak" "$base/shared/.env"
+point_current r1
+set_db "[{\"id\":1,\"name\":\"$M1\"}]"
 
 exec 8>"$work/deploy.lock"; flock -n 8
 srv show; rc=$?

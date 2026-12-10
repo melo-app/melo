@@ -32,10 +32,38 @@
 $ npm install
 ```
 
+## 주 DB 설정
+
+주 DB는 `DB_TYPE`으로 고른다(`mysql` 기본·지금 운영, `postgres`는 이전 준비, #80). 로컬 준비는 루트 README "로컬 DB".
+
+```env
+# MySQL(기본). DB_TYPE을 비워 두거나 mysql
+DB_TYPE=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USERNAME=melo
+DB_PASSWORD=<비밀번호>
+DB_NAME=melo_dev_0
+
+# PostgreSQL. DB_PORT 기본 5432, 로컬은 DB_PASSWORD를 비우면 ~/.pgpass를 쓴다
+DB_TYPE=postgres
+DB_HOST=127.0.0.1
+DB_USERNAME=<OS 사용자>
+DB_PASSWORD=
+DB_NAME=melo_dev_0
+# TLS(원격 PostgreSQL, 예: RDS). 규칙은 VECTOR_DB_SSL*과 같다
+DB_SSL=true
+DB_SSL_CA_PATH=global-bundle.pem
+```
+
+- `DB_TYPE`은 엔티티를 불러올 때 컬럼 타입(`src/config/db-column-types.ts`)을 정하므로 프로세스 시작 뒤에는 바꿀 수 없다. 앱 연결 설정과 엔티티의 값이 다르면 시작할 때 실패한다.
+- 마이그레이션 CLI(`npm run db:migration:*`)도 같은 값으로 폴더(`src/migrations` / `src/migrations-postgres`)와 기록 테이블(`migrations` / `migrations_postgres`)을 고른다.
+
 ## Vector DB setup
 
 Menu search and multimodal candidate retrieval can use a sidecar PostgreSQL
-database with pgvector. The main application database remains MySQL.
+database with pgvector. 주 DB(`DB_*`)와 별개 연결이며, 주 DB가 PostgreSQL이면 같은 서버·같은 DB를 가리켜도 된다
+(이 사이드카는 `menu_vector_index` 테이블만 쓴다).
 
 Install PostgreSQL and pgvector locally, then create the vector database:
 
@@ -348,7 +376,7 @@ $ npm run test
 # e2e tests
 $ npm run test:e2e
 
-# 날짜 통합 테스트(실제 MySQL). 루트에서 make backend-db-test로 실행한다(루트 README "날짜 통합 테스트")
+# 날짜 통합 테스트(실제 DB). 루트에서 make backend-db-test [DB_TYPE=postgres]로 실행한다(루트 README "날짜 통합 테스트")
 
 # test coverage
 $ npm run test:cov

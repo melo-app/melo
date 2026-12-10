@@ -8,7 +8,10 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { autoDateTimeType } from '../../config/db-column-types';
 
+// FK 이름은 마이그레이션(1782700000000-AddWaterTracking)이 만든 실제 이름이다(#80).
+// OneToOne이 만드는 userId unique의 실제 이름(UQ_water_setting_user)은 src/config/melo-naming-strategy.ts가 정한다.
 @Entity('water_setting')
 export class WaterSettingEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
@@ -23,12 +26,15 @@ export class WaterSettingEntity {
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
   })
-  @JoinColumn({ name: 'userId' })
+  @JoinColumn({
+    name: 'userId',
+    foreignKeyConstraintName: 'FK_water_setting_user',
+  })
   user: UserEntity;
 
-  @CreateDateColumn({ type: 'datetime', precision: 6, name: 'createdAt' })
+  @CreateDateColumn({ ...autoDateTimeType(6), name: 'createdAt' })
   createdAt: Date;
 
-  @UpdateDateColumn({ type: 'datetime', precision: 6, name: 'updatedAt' })
+  @UpdateDateColumn({ ...autoDateTimeType(6), name: 'updatedAt' })
   updatedAt: Date;
 }

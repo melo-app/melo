@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from '../auth/entity/user/user.entity';
+import { pessimisticWriteLock } from '../config/db-dialect';
 import { GetMenstrualRecordsRequestDto } from './dto/request-dto/get-menstrual-records-request.dto';
 import {
   MenstrualDateRangeRequestDto,
@@ -75,7 +76,7 @@ export class MenstrualService {
       await manager.getRepository(UserEntity).findOne({
         where: { id: user.id },
         select: { id: true },
-        lock: { mode: 'pessimistic_write' },
+        lock: pessimisticWriteLock('user'),
       });
       const recordRepository = manager.getRepository(MenstrualRecordEntity);
       const cycleRepository = manager.getRepository(MenstrualCycleEntity);

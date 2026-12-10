@@ -8,6 +8,7 @@ import {
   DbTestUser,
   rawDateTime,
 } from './db-test-app';
+import { sql } from './db-test-sql';
 
 // 식사 기록(meal.date: DATETIME, 서버 로컬 시간 = 운영 UTC)의 "입력 → DB 원시 값 → API 응답"을 고정한다.
 // - 저장: RegisterMealRequestDto.date는 @Type(() => Date)라 'YYYY-MM-DD'는 UTC 자정, 오프셋이 붙은 문자열은 그 시각의 UTC가 된다.
@@ -62,8 +63,8 @@ describe('식사 기록 날짜(registerMeal → getMealRecord·getMealRecordedDa
 
   const selectMeals = (user: DbTestUser) =>
     dataSource.query(
-      `SELECT time, ${rawDateTime('date')} AS date, ${rawDateTime('createdAt')} AS createdAt, ${rawDateTime('updatedAt')} AS updatedAt
-         FROM meal WHERE userId = ? ORDER BY id`,
+      sql(`SELECT \`time\`, ${rawDateTime('`date`')} AS \`date\`, ${rawDateTime('`createdAt`')} AS \`createdAt\`, ${rawDateTime('`updatedAt`')} AS \`updatedAt\`
+         FROM \`meal\` WHERE \`userId\` = ? ORDER BY \`id\``),
       [user.id],
     );
 
@@ -153,9 +154,9 @@ describe('식사 기록 날짜(registerMeal → getMealRecord·getMealRecordedDa
   it('범위 경계: endDate 23:59:59까지 포함하고 다음 날 00:00은 뺀다', async () => {
     const user = await createDbTestUser(dataSource);
     await dataSource.query(
-      `INSERT INTO meal (date, time, userId) VALUES
+      sql(`INSERT INTO \`meal\` (\`date\`, \`time\`, \`userId\`) VALUES
          ('2026-04-30 23:59:59', 0, ?),
-         ('2026-05-01 00:00:00', 1, ?)`,
+         ('2026-05-01 00:00:00', 1, ?)`),
       [user.id, user.id],
     );
 

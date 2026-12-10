@@ -4,13 +4,16 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { MenstrualRecordEntity } from './menstrual-record.entity';
+import { autoDateTimeType } from '../../config/db-column-types';
 
+// FK 이름은 마이그레이션(1782600000000-AddMenstrualRecords)이 만든 실제 이름이다(#80).
 @Entity('menstrual_cycle')
 @Index('IDX_menstrual_cycle_user_start', ['user', 'startDate'])
 export class MenstrualCycleEntity {
@@ -32,6 +35,10 @@ export class MenstrualCycleEntity {
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
   })
+  @JoinColumn({
+    name: 'userId',
+    foreignKeyConstraintName: 'FK_menstrual_cycle_user',
+  })
   user: UserEntity;
 
   @OneToMany(() => MenstrualRecordEntity, (record) => record.cycle, {
@@ -39,17 +46,9 @@ export class MenstrualCycleEntity {
   })
   records: MenstrualRecordEntity[];
 
-  @CreateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'createdAt',
-  })
+  @CreateDateColumn({ ...autoDateTimeType(6), name: 'createdAt' })
   createdAt: Date;
 
-  @UpdateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'updatedAt',
-  })
+  @UpdateDateColumn({ ...autoDateTimeType(6), name: 'updatedAt' })
   updatedAt: Date;
 }

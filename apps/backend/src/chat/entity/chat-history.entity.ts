@@ -6,6 +6,12 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import {
+  autoDateTimeType,
+  jsonType,
+  postgresOnlyIndex,
+  varcharType,
+} from '../../config/db-column-types';
 
 export type ChatMealRecord = {
   time: number;
@@ -15,26 +21,22 @@ export type ChatMealRecord = {
 };
 
 @Entity('chat_history')
+@postgresOnlyIndex('IDX_chat_history_user_id', ['user'])
 export class ChatHistoryEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({
-    type: 'varchar',
-    name: 'input_text',
-    length: 1000,
-    nullable: false,
-  })
+  @Column({ ...varcharType(1000), name: 'input_text', nullable: false })
   input_text: string;
 
-  @Column({ type: 'json', name: 'response_payload', nullable: false })
+  @Column({ ...jsonType(), name: 'response_payload', nullable: false })
   response_payload: Record<string, any>;
 
-  @Column({ type: 'json', name: 'meal_record', nullable: true })
+  @Column({ ...jsonType(), name: 'meal_record', nullable: true })
   meal_record: ChatMealRecord | null;
 
   @CreateDateColumn({
-    type: 'datetime',
+    ...autoDateTimeType(),
     name: 'createdAt',
     nullable: false,
   })

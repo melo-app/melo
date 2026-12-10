@@ -1,6 +1,7 @@
 import { UserEntity } from '../../auth/entity/user/user.entity';
 import {
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
@@ -8,54 +9,59 @@ import {
 } from 'typeorm';
 import { MealMenuEntity } from './meal-menu.entity';
 import { singleDecimalTransformer } from '../../utils/number.util';
+import {
+  floatType,
+  postgresOnlyIndex,
+  tinyintType,
+  varcharType,
+} from '../../config/db-column-types';
 
+// 인덱스 이름은 마이그레이션(1780500000000-AddMenuSearchColumns)이 만든 실제 이름이다(#80).
 @Entity('menu')
+@Index('IDX_menu_search_name', ['search_name'])
+@Index('IDX_menu_canonical_name', ['canonical_name'])
+@postgresOnlyIndex('IDX_menu_user_id', ['user'])
 export class MenuEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'tinyint', name: 'data_source', nullable: false })
+  @Column({ ...tinyintType(), name: 'data_source', nullable: false })
   data_source: number;
 
-  @Column({
-    type: 'tinyint',
-    name: 'is_deleted',
-    nullable: false,
-    default: 0,
-  })
+  @Column({ ...tinyintType(), name: 'is_deleted', nullable: false, default: 0 })
   is_deleted: number;
 
-  @Column({ type: 'varchar', name: 'name', nullable: false })
+  @Column({ ...varcharType(), name: 'name', nullable: false })
   name: string;
 
-  @Column({ type: 'varchar', name: 'search_name', nullable: true })
+  @Column({ ...varcharType(), name: 'search_name', nullable: true })
   search_name: string | null;
 
-  @Column({ type: 'varchar', name: 'canonical_name', nullable: true })
+  @Column({ ...varcharType(), name: 'canonical_name', nullable: true })
   canonical_name: string | null;
 
-  @Column({ type: 'varchar', name: 'brand', nullable: true })
+  @Column({ ...varcharType(), name: 'brand', nullable: true })
   brand: string;
 
-  @Column({ type: 'varchar', name: 'category', nullable: true })
+  @Column({ ...varcharType(), name: 'category', nullable: true })
   category: string;
 
-  @Column({ type: 'tinyint', name: 'unit', nullable: false })
+  @Column({ ...tinyintType(), name: 'unit', nullable: false })
   unit: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'weight',
     nullable: false,
     transformer: singleDecimalTransformer,
   })
   weight: number;
 
-  @Column({ type: 'varchar', name: 'unit_quantity', nullable: false })
+  @Column({ ...varcharType(), name: 'unit_quantity', nullable: false })
   unit_quantity: string;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'calories',
     nullable: false,
     transformer: singleDecimalTransformer,
@@ -63,7 +69,7 @@ export class MenuEntity {
   calories: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'carbs',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -71,7 +77,7 @@ export class MenuEntity {
   carbs: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'sugars',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -79,7 +85,7 @@ export class MenuEntity {
   sugars: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'sugar_alchol',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -87,7 +93,7 @@ export class MenuEntity {
   sugar_alchol: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'dietary_fiber',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -95,7 +101,7 @@ export class MenuEntity {
   dietary_fiber: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'protein',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -103,7 +109,7 @@ export class MenuEntity {
   protein: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'fat',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -111,7 +117,7 @@ export class MenuEntity {
   fat: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'sat_fat',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -119,7 +125,7 @@ export class MenuEntity {
   sat_fat: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'trans_fat',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -127,7 +133,7 @@ export class MenuEntity {
   trans_fat: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'un_sat_fat',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -135,7 +141,7 @@ export class MenuEntity {
   un_sat_fat: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'sodium',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -143,7 +149,7 @@ export class MenuEntity {
   sodium: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'caffeine',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -151,7 +157,7 @@ export class MenuEntity {
   caffeine: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'potassium',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -159,7 +165,7 @@ export class MenuEntity {
   potassium: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'cholesterol',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -167,7 +173,7 @@ export class MenuEntity {
   cholesterol: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'alcohol',
     nullable: true,
     transformer: singleDecimalTransformer,

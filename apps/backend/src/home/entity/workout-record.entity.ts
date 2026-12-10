@@ -4,6 +4,7 @@ import {
   CreateDateColumn,
   Entity,
   Index,
+  JoinColumn,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -12,12 +13,21 @@ import {
 import { singleDecimalTransformer } from '../../utils/number.util';
 import { WorkoutEntity, WorkoutType } from './workout.entity';
 import { WorkoutRecordSetEntity } from './workout-record-set.entity';
+import {
+  autoDateTimeType,
+  floatType,
+  tinyintType,
+  varcharType,
+} from '../../config/db-column-types';
 
 @Entity('workout_record')
 // 1781000000000-AddWorkoutTables에서 이미 만든 UNIQUE 인덱스를 엔티티에 반영한다.
 @Index('IDX_workout_record_user_date_workout', ['user', 'date', 'workout'], {
   unique: true,
 })
+// 아래 인덱스·FK 이름도 마이그레이션(1781000000000-AddWorkoutTables)이 만든 실제 이름이다(#80).
+@Index('IDX_workout_record_user_date', ['user', 'date'])
+@Index('IDX_workout_record_workout_id', ['workout'])
 export class WorkoutRecordEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
@@ -26,7 +36,7 @@ export class WorkoutRecordEntity {
   date: string;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'workout_duration',
     nullable: false,
     transformer: singleDecimalTransformer,
@@ -34,36 +44,23 @@ export class WorkoutRecordEntity {
   workout_duration: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'burned_calories',
     nullable: false,
     transformer: singleDecimalTransformer,
   })
   burned_calories: number;
 
-  @Column({
-    type: 'varchar',
-    length: 20,
-    name: 'workout_type',
-    nullable: false,
-  })
+  @Column({ ...varcharType(20), name: 'workout_type', nullable: false })
   workout_type: WorkoutType;
 
-  @Column({ type: 'tinyint', name: 'intensity', nullable: true })
+  @Column({ ...tinyintType(), name: 'intensity', nullable: true })
   intensity: number | null;
 
-  @CreateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'createdAt',
-  })
+  @CreateDateColumn({ ...autoDateTimeType(6), name: 'createdAt' })
   createdAt: Date;
 
-  @UpdateDateColumn({
-    type: 'datetime',
-    precision: 6,
-    name: 'updatedAt',
-  })
+  @UpdateDateColumn({ ...autoDateTimeType(6), name: 'updatedAt' })
   updatedAt: Date;
 
   @ManyToOne(() => UserEntity, {
@@ -72,6 +69,10 @@ export class WorkoutRecordEntity {
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
   })
+  @JoinColumn({
+    name: 'userId',
+    foreignKeyConstraintName: 'FK_workout_record_user',
+  })
   user: UserEntity;
 
   @ManyToOne(() => WorkoutEntity, (workout) => workout.records, {
@@ -79,6 +80,10 @@ export class WorkoutRecordEntity {
     nullable: false,
     onUpdate: 'CASCADE',
     onDelete: 'CASCADE',
+  })
+  @JoinColumn({
+    name: 'workoutId',
+    foreignKeyConstraintName: 'FK_workout_record_workout',
   })
   workout: WorkoutEntity;
 

@@ -19,19 +19,26 @@ import { WeightStepsEntity } from '../../../home/entity/weight-steps.entity';
 import { BrandAddEntity } from '../../../home/entity/brand-add.entity';
 import { ChatHistoryEntity } from '../../../chat/entity/chat-history.entity';
 import { UserGoalEntity } from './userGoal.entity';
+import {
+  autoDateTimeType,
+  postgresOnlyIndex,
+  varcharType,
+} from '../../../config/db-column-types';
 
 @Entity({ name: 'user' })
+@postgresOnlyIndex('IDX_user_authority_role', ['authority'])
+@postgresOnlyIndex('IDX_user_sign_with_platform', ['signWith'])
 export class UserEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'varchar', name: 'nickname', nullable: false })
+  @Column({ ...varcharType(), name: 'nickname', nullable: false })
   nickname: string;
 
-  @Column({ type: 'varchar', name: 'name', nullable: true })
+  @Column({ ...varcharType(), name: 'name', nullable: true })
   name: string | null;
 
-  @Column({ type: 'varchar', name: 'email', nullable: false })
+  @Column({ ...varcharType(), name: 'email', nullable: false })
   email: string;
 
   @ManyToOne(() => SignWithEntity, (signWith) => signWith.platform, {
@@ -65,7 +72,7 @@ export class UserEntity {
   authority: AuthorityEntity;
 
   @CreateDateColumn({
-    type: 'datetime',
+    ...autoDateTimeType(),
     name: 'createdAt',
     nullable: false,
   })

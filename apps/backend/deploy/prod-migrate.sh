@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 운영 DB 마이그레이션 로컬 래퍼(make prod-migrate-show·prod-migrate-run·prod-migrate-revert).
 # 운영 서버의 current 릴리스에서 migrate-ec2.sh를 ssh로 실행한다. 절차는 apps/backend/docs/deployment.md "DB 마이그레이션".
-#   show    적용 상태만 본다(스키마·데이터를 바꾸지 않음. migrations 테이블이 없을 때만 typeorm이 만든다)
+#   show    적용 상태만 본다(스키마·데이터를 바꾸지 않음. 기록 테이블이 없을 때만 typeorm이 만든다:
+#           shared/.env의 DB_TYPE이 mysql(기본)이면 migrations, postgres면 migrations_postgres. 서버 출력 "대상 DB:"에 표시)
 #   run     show → 적용 예정 목록 확인 → 개수를 입력하면 서버에서 migration:run
 #   revert  show → 마지막으로 적용된 1개 확인 → `revert`를 입력하면 서버에서 migration:revert
 # 서버 스크립트는 여기서 확인한 마지막 이름(+개수)이 실행 직전 상태와 다르면 거부한다.

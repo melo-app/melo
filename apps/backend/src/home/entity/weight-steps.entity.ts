@@ -7,6 +7,7 @@ import {
   Index,
 } from 'typeorm';
 import { singleDecimalTransformer } from '../../utils/number.util';
+import { dateTimeType, floatType } from '../../config/db-column-types';
 
 @Entity('weight_steps')
 @Index('UQ_weight_steps_user_date', ['user', 'date'], { unique: true })
@@ -14,11 +15,11 @@ export class WeightStepsEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'id' })
   id: number;
 
-  @Column({ type: 'datetime', name: 'date', nullable: false })
+  @Column({ ...dateTimeType(), name: 'date', nullable: false })
   date: Date;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'weight',
     nullable: true,
     transformer: singleDecimalTransformer,
@@ -26,7 +27,7 @@ export class WeightStepsEntity {
   weight: number;
 
   @Column({
-    type: 'float',
+    ...floatType(),
     name: 'steps',
     nullable: true,
     transformer: singleDecimalTransformer,
