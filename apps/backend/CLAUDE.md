@@ -8,7 +8,7 @@ NestJS 10 백엔드. 앱(`apps/mobile`)이 직접 부르고, 웹(`apps/web`)은 
 - 레거시 텍스트 추천 파이프라인(`ChatService.recommendWithLegacyPipeline`. `chat.service.ts`의 `recommend()` 첫 줄 주석을 풀면 롤백)과 그 경로의 헬퍼는 롤백용으로 지우지 않는다.
 - 브랜드 메뉴·영양정보 수집, 수정, 재출력 전에는 매번 `docs/brand-nutrition-collection-rules.md`를 처음부터 끝까지 읽는다. 사용자가 수집 규칙을 바꾸면 이 문서를 고친다.
 - 엔티티·스키마를 바꾸면 TypeORM 마이그레이션이나 pgvector 스키마 변경이 필요한지 알린다. 요청 없이 마이그레이션을 만들거나 실행하지 않는다.
-- 상태를 바꾸는 `package.json` 스크립트: `db:migration:run`·`revert`, `restaurant:*` import·estimate·classify(`restaurant:import`는 restaurant 테이블을 비우고 다시 넣어 `restaurant_branch` 매핑을 NULL로 만든다), `vector:index-menus`, 벤치마크·부하 테스트, 크롤러. 실행 전 허락은 루트 규칙을 따른다.
+- 상태를 바꾸는 `package.json` 스크립트: `db:migration:run`·`revert`, `db:transfer`(로컬 대상 DB에 행을 넣음)·`db:transfer:seed-synthetic`, `restaurant:*` import·estimate·classify(`restaurant:import`는 restaurant 테이블을 비우고 다시 넣어 `restaurant_branch` 매핑을 NULL로 만든다), `vector:index-menus`, 벤치마크·부하 테스트, 크롤러. 실행 전 허락은 루트 규칙을 따른다.
 
 ## 명령
 
@@ -47,7 +47,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 | `src/migrations-postgres` | PostgreSQL 마이그레이션(`DB_TYPE=postgres`, 기록 테이블 `migrations_postgres`). MySQL 마이그레이션 45개 적용 결과와 같은 스키마의 baseline 하나에서 시작(#80) |
 | `src/config` | 주 DB 설정. `db-type.ts`(DB_TYPE 해석·기본 포트·폴더·기록 테이블), `db-column-types.ts`(엔티티 컬럼 타입 helper·`postgresOnlyIndex`), `db-dialect.ts`(쿼리 문법 차이 helper), `melo-naming-strategy.ts`(OneToOne unique 이름 고정), `postgres-integer-rounding.subscriber.ts`(PG 정수 컬럼 소수 반올림), `typeorm.config.ts`(앱)·`typeorm.datasource.ts`(CLI) |
 | `src/swagger` | Swagger 문서 공통 설정(`swagger-config.ts`) |
-| `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql`, `generate-openapi.ts`(`make generate`가 부르는 문서 추출. DB 연결 없음) |
+| `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql`, `generate-openapi.ts`(`make generate`가 부르는 문서 추출. DB 연결 없음), `db-transfer/`(MySQL ↔ PostgreSQL 데이터 이전·검증, 로컬 DB만. 절차는 `docs/postgres-cutover.md`, #81) |
 | `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` / 운영 마이그레이션: `prod-migrate.sh`(로컬), `migrate-ec2.sh`(서버), `test-migrate-ec2.sh` |
 
 ## 여러 파일을 봐야 이해되는 흐름
@@ -75,6 +75,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - 스키마(엔티티)를 바꾸면 → 마이그레이션을 **두 폴더에 하나씩** 만든다(`src/migrations`는 MySQL, `src/migrations-postgres`는 PostgreSQL. `.env`의 `DB_TYPE`을 맞춰 MySQL은 `npm run db:migration:generate`, PostgreSQL은 `npm run db:migration:generate:postgres`. 폴더가 `DB_TYPE`과 다르면 `typeorm.datasource.ts`가 막는다). 두 DB 모두 적용 뒤 `migration:generate --dryrun`이 비어야 한다. MySQL 스키마는 #80에서 바뀌지 않았다는 것이 기준이므로, MySQL 쪽 generate에 의도하지 않은 변경(이름 drift 등)이 나오면 엔티티 이름부터 맞춘다.
 - 엔티티 컬럼을 추가하면 → `datetime`·`tinyint`·`float`·`json`·`varchar`·`char`·`text`는 `type` 문자열 대신 `src/config/db-column-types.ts` helper(`...dateTimeType()`·`...varcharType(255)` 등)로 쓴다. 두 DB에서 뜻이 같은 타입(대응표는 그 파일 주석)이 나온다. 새 FK에 인덱스가 따로 없으면 MySQL은 FK 이름으로 인덱스를 자동으로 만들지만 PostgreSQL은 만들지 않으므로 `@postgresOnlyIndex(...)`를 붙인다. 인덱스·FK·unique 이름은 데코레이터에 직접 적는다(기본 해시 이름은 엔티티 구조가 바뀌면 달라진다).
 - 쿼리를 쓸 때 두 DB 문법이 다르면 → `src/config/db-dialect.ts` helper를 쓴다: 날짜 부분 `dateOf()`(MySQL `DATE()`), `relations`·eager 관계가 붙은 find에 `lock`을 걸면 `pessimisticWriteLock('<테이블>')`(PG는 outer join에 FOR UPDATE를 못 건다), `select('expr AS camelCase')` 문자열 별칭과 raw SQL·스크립트 SQL의 camelCase 컬럼은 `quoteIdentifier()`(PG가 소문자로 바꾼다). 쿼리 빌더의 `alias.property`·별칭 없는 속성 이름은 TypeORM이 따옴표로 감싸 주므로 그대로 둔다. raw `query()`는 두 DB용으로 따로 쓴다. UNIQUE 충돌 판별은 `utils/duplicate-entry.util.ts`(MySQL 1062·PG 23505)를 쓴다. 정수 컬럼에 온 소수는 MySQL이 반올림하고 PG는 오류라 PG 연결에만 `src/config/postgres-integer-rounding.subscriber.ts`가 저장 직전 같은 규칙으로 반올림한다(새 연결 설정을 만들면 `subscribers`에 넣는다).
+- 한쪽 DB에만 있는 테이블을 만들거나(기록 테이블 등) 테이블을 지우면 → `scripts/db-transfer/db-transfer-core.ts`의 `MYSQL_ONLY_TABLES`·`POSTGRES_ONLY_TABLES`를 본다. 이전·검증 스크립트는 두 스키마의 테이블·컬럼·기본 키가 다르면 멈춘다. `db-column-types.ts`에 새 컬럼 타입을 쓰면 같은 파일의 `mysqlColumnKind`·`postgresColumnKind`·`pairKind`(값 한도가 있는 MySQL 타입이면 `mysqlColumnLimit`도)와 그 spec도 고친다(모르는 타입이면 멈춘다).
 - `src/config/db-type.ts`의 폴더·기록 테이블 대응을 바꾸면 → `deploy/migrate-ec2.sh`의 `case "$db_type"`과 `deploy/test-migrate-ec2.sh`, `docs/deployment.md` "DB 마이그레이션" 표도 고친다.
 - 빈 DB에서 실패하는 데이터 전용 마이그레이션(운영 데이터 행 수를 확인하는 것)을 추가하면 → `make backend-db-test`가 실패한다. DDL이 없는지 확인하고 `test/db/global-setup.ts`의 `SKIPPED_DATA_MIGRATIONS`에 이름을 더한다.
 - 로그인·토큰 응답(`/userAuth/kakao/callback`, `/userAuth/apple/callback`, `/commonAuth/refresh`, `/commonAuth/signout`)을 바꾸면 → `apps/mobile/features/auth/api/authTokenApi.ts`, `apps/mobile/src/shared/api/apiClient.ts`(401 → refresh 재시도), `apps/mobile/src/shared/api/bridge/requestFromWeb.ts`(signout에 refreshToken을 붙임)를 같이 본다. 스토어에 깔린 옛 앱이 같은 응답을 기대한다.
@@ -96,6 +97,6 @@ npm run db:migration:show                                # 적용 상태 확인(
 ## 데이터·스키마 메모
 
 - `authority`(USER/ADMIN/TESTER), `sign_with`(KAKAO/APPLE/LOCAL) 시드는 마이그레이션에 없다. 새 DB에는 수동으로 넣는다(두 DB 공통).
-- MySQL의 엔티티 없는 옛 테이블 `profile_inquiry`는 PostgreSQL baseline에 넣지 않았다. 두 DB의 차이(문자열 `citext`로 대소문자 무시·길이 제한 없음, `simple-json`인 `workout.body_part_minor`는 `text`라 PG `LIKE`가 대소문자 구분, ON UPDATE 없음, 정렬 순서)는 `src/config/db-column-types.ts` 주석과 #80 PR 본문의 인계에 있다.
+- MySQL의 엔티티 없는 옛 테이블 `profile_inquiry`는 PostgreSQL baseline에 넣지 않았고 데이터 이전도 건너뛴다. 두 DB의 차이(문자열 `citext`로 대소문자 무시·길이 제한 없음, `simple-json`인 `workout.body_part_minor`는 `text`라 PG `LIKE`가 대소문자 구분, ON UPDATE 없음, 정렬 순서)는 `src/config/db-column-types.ts` 주석과 #80 PR 본문의 인계에 있다.
 - 메뉴 import CSV는 23열 표준(`총중량` 포함, 수집 규칙 문서 2절). 수집 데이터는 `apps/backend/brand-nutrition/`(git 제외)에 둔다. 저장소에 없어 worktree에는 생기지 않으므로 메인 체크아웃 쪽 절대 경로를 스크립트 인자로 넘긴다(import·벤치마크 스크립트는 CSV 경로를 인자로 받는다). 아직 옛 menu-ranker 체크아웃에만 있으면 사용자에게 위치를 묻는다.
 - `dist/`, 커버리지, `benchmark-results/`, 로컬 캐시는 사용자가 요청하고 이미 추적 중인 종류일 때만 커밋한다.

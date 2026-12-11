@@ -230,3 +230,32 @@ db-migrate: install ## 로컬 DB(DB_NAME)에 마이그레이션 실행(DB_TYPE=m
 	[ "$$n" = "$(DB_NAME)" ] || { echo "$(BACKEND_ENV)의 DB_NAME이 $(DB_NAME)이 아니라 중단합니다" >&2; exit 1; }; \
 	[ "$${t:-mysql}" = "$(DB_TYPE)" ] || { echo "$(BACKEND_ENV)의 DB_TYPE($${t:-mysql})이 $(DB_TYPE)이 아니라 중단합니다(make db-migrate DB_TYPE=$${t:-mysql})" >&2; exit 1; }
 	DB_TYPE=$(DB_TYPE) DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_DB_PORT) DB_NAME=$(DB_NAME) npm run db:migration:run -w $(BACKEND)
+
+# ---- MySQL ↔ PostgreSQL 데이터 이전(#81). 절차는 apps/backend/docs/postgres-cutover.md ----
+# 두 로컬 DB 사이에서만 돈다(스크립트가 호스트를 다시 검사한다. 운영 데이터는 덤프로 로컬에 옮겨 와서 돌린다).
+# 계정은 db-create와 같다(MySQL ~/.my.cnf, PostgreSQL OS 사용자 + ~/.pgpass). DB_TYPE과는 상관없이 두 서버를 함께 쓴다.
+# DB 이름 기본값은 이 이슈의 DB(DB_NAME). 리허설·운영 전환에서 다른 이름을 쓰면 TRANSFER_MYSQL_DB·TRANSFER_PG_DB로 넘긴다.
+TRANSFER_FROM     ?= mysql
+TRANSFER_MYSQL_DB ?= $(DB_NAME)
+TRANSFER_PG_DB    ?= $(DB_NAME)
+TRANSFER_ARGS      = --mysql-db $(TRANSFER_MYSQL_DB) --pg-db $(TRANSFER_PG_DB) --host $(LOCAL_DB_HOST) --mysql-port $(LOCAL_MYSQL_PORT) --pg-port $(LOCAL_PG_PORT)
+
+.PHONY: db-transfer-pg-schema db-transfer db-transfer-verify
+# 이전 대상 PostgreSQL을 준비한다: TRANSFER_PG_DB가 없으면 만들고 baseline(src/migrations-postgres)만 적용한다.
+# 접속 값(DB_TYPE·DB_HOST…·DB_SSL*)은 모두 셸로 넘긴다. CLI의 dotenv는 override 없이 읽어 이미 있는 셸 값을 덮지 않으므로
+# .env가 다른 DB를 가리키는 메인 체크아웃에서도 운영 전환용 로컬 DB(예: melo_dev_cutover)를 만들 수 있다.
+# datasource의 dotenv/config는 DOTENV_CONFIG_PATH=/dev/null로 .env를 아예 읽지 않게 한다.
+db-transfer-pg-schema: install ## 로컬 PostgreSQL에 TRANSFER_PG_DB를 만들고 baseline만 적용(이전 대상 준비, .env 안 씀)
+	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
+	@case "$(TRANSFER_PG_DB)" in *[!A-Za-z0-9_]*|'') echo "TRANSFER_PG_DB는 영문·숫자·_만 씁니다" >&2; exit 1;; esac
+	@if [ "$$($(PSQL) -X -q -At -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(LOCAL_PG_PORT) -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$(TRANSFER_PG_DB)'")" = 1 ]; then \
+		echo "$(TRANSFER_PG_DB)이 이미 있습니다(PostgreSQL). 마이그레이션만 확인합니다"; \
+	else echo "CREATE DATABASE $(TRANSFER_PG_DB) (PostgreSQL)"; $(PSQL) -X -q -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(LOCAL_PG_PORT) -d postgres -c "CREATE DATABASE \"$(TRANSFER_PG_DB)\" ENCODING 'UTF8' TEMPLATE template0"; fi
+	cd $(BACKEND) && DOTENV_CONFIG_PATH=/dev/null DB_TYPE=postgres DB_HOST=$(LOCAL_DB_HOST) DB_PORT=$(LOCAL_PG_PORT) DB_NAME=$(TRANSFER_PG_DB) \
+		DB_USERNAME=$$(id -un) DB_PASSWORD= DB_SSL= DB_SSL_CA_PATH= npm run db:migration:run
+
+db-transfer: install ## 로컬 MySQL ↔ PostgreSQL 행 이전(TRANSFER_FROM=mysql|postgres, 대상은 스키마만 적용한 빈 DB)
+	npm run db:transfer -w $(BACKEND) -- --from $(TRANSFER_FROM) $(TRANSFER_ARGS)
+
+db-transfer-verify: install ## 로컬 MySQL과 PostgreSQL 데이터 비교(행 수·합계·전체 행 해시·날짜 표본, TRANSFER_REPORT=절대 경로)
+	npm run db:transfer:verify -w $(BACKEND) -- $(TRANSFER_ARGS) $(if $(TRANSFER_REPORT),--report $(TRANSFER_REPORT))
