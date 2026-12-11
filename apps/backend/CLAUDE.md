@@ -85,7 +85,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - `RestaurantService.numberValue`의 변환 규칙을 바꾸면 → 같은 본문인 `restaurant-recommendation-ranking.util`의 `numberValue`도 바꾼다(다르면 순위에 쓴 값과 응답 값이 어긋난다). 순위 규칙을 바꾸면 그 util spec의 손계산 기대값을 다시 계산한다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
-- `deploy/Caddyfile`을 바꾸면 → 배포 tar에 들어가지 않으므로 서버 `/etc/caddy/Caddyfile`에 따로 반영한다(운영 서버 쓰기라 사용자 승인 후, 명령은 `docs/deployment.md` "진입점"). 포트 `3000`(`PORT`)을 바꾸면 `reverse_proxy` 대상도 같이 바꾼다.
+- `deploy/Caddyfile`을 바꾸면 → 배포 tar에 들어가지 않고 배포도 돌지 않으므로(`deploy.yml` paths·`Refuse stale commit`에서 제외) 머지 뒤 서버 `/etc/caddy/Caddyfile`에 따로 반영한다(운영 서버 쓰기라 사용자 승인 후, 명령은 `docs/deployment.md` "진입점"). 포트 `3000`(`PORT`)을 바꾸면 `reverse_proxy` 대상도 같이 바꾼다.
 - `deploy/deploy-ec2.sh`를 바꾸면 → `deploy/test-deploy-ec2.sh`(`make backend-deploy-test`)와 `docs/deployment.md`도 고친다. 서버 경로(`/home/ubuntu/melo-backend`, pm2 앱 `main`)를 바꾸면 운영 서버도 같이 옮겨야 하므로 사용자에게 먼저 알린다.
 - `deploy/migrate-ec2.sh`·`deploy/prod-migrate.sh`를 바꾸면 → `deploy/test-migrate-ec2.sh`(`make backend-migrate-test`)와 `docs/deployment.md` "DB 마이그레이션"도 고친다. 두 스크립트가 같은 `migration:show` 출력 형식(`[X] <id> <이름>`·`[ ] <이름>`)을 읽으므로 typeorm 메이저 버전을 올리면 형식부터 확인한다.
 - `src/config/typeorm.datasource.ts`의 `.env` 읽기(`dotenv/config`)나 `dist/...` 경로(cwd 기준)를 바꾸면 → `deploy/migrate-ec2.sh`(cwd `apps/backend` + `DOTENV_CONFIG_PATH=shared/.env`)가 그대로 동작하는지 본다.
