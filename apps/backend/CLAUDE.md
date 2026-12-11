@@ -48,7 +48,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 | `src/config` | 주 DB 설정. `db-type.ts`(DB_TYPE 해석·기본 포트·폴더·기록 테이블), `db-column-types.ts`(엔티티 컬럼 타입 helper·`postgresOnlyIndex`), `db-dialect.ts`(쿼리 문법 차이 helper), `melo-naming-strategy.ts`(OneToOne unique 이름 고정), `postgres-integer-rounding.subscriber.ts`(PG 정수 컬럼 소수 반올림), `typeorm.config.ts`(앱)·`typeorm.datasource.ts`(CLI) |
 | `src/swagger` | Swagger 문서 공통 설정(`swagger-config.ts`) |
 | `scripts/` | import, 벤치마크, 부하 테스트, 운동 데이터, `vector-db/*.sql`, `generate-openapi.ts`(`make generate`가 부르는 문서 추출. DB 연결 없음), `db-transfer/`(MySQL ↔ PostgreSQL 데이터 이전·검증, 로컬 DB만. 절차는 `docs/postgres-cutover.md`, #81) |
-| `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` / 운영 마이그레이션: `prod-migrate.sh`(로컬), `migrate-ec2.sh`(서버), `test-migrate-ec2.sh` |
+| `deploy/` | EC2 배포: `pack-release.sh`(tar), `deploy-ec2.sh`(서버), `test-deploy-ec2.sh` / 운영 마이그레이션: `prod-migrate.sh`(로컬), `migrate-ec2.sh`(서버), `test-migrate-ec2.sh` / 진입점: `Caddyfile`(서버 `/etc/caddy/Caddyfile` 원본, #18) |
 
 ## 여러 파일을 봐야 이해되는 흐름
 
@@ -85,6 +85,7 @@ npm run db:migration:show                                # 적용 상태 확인(
 - `RestaurantService.numberValue`의 변환 규칙을 바꾸면 → 같은 본문인 `restaurant-recommendation-ranking.util`의 `numberValue`도 바꾼다(다르면 순위에 쓴 값과 응답 값이 어긋난다). 순위 규칙을 바꾸면 그 util spec의 손계산 기대값을 다시 계산한다.
 - `utils/branch-menu-name.util`의 키 규칙을 바꾸면 → 개인 식당 영양 추정값을 다시 적재해야 한다. `utils/menu-classification-key.util`을 바꾸면 → 메뉴 분류를 다시 적재해야 한다(둘 다 실행은 허락 후).
 - `scripts/*restaurant-nutrition*`를 바꾸면 → `docs/`의 영양 추정 프로토콜·벤치마크·프롬프트 데이터 경계 문서도 고친다.
+- `deploy/Caddyfile`을 바꾸면 → 배포 tar에 들어가지 않으므로 서버 `/etc/caddy/Caddyfile`에 따로 반영한다(운영 서버 쓰기라 사용자 승인 후, 명령은 `docs/deployment.md` "진입점"). 포트 `3000`(`PORT`)을 바꾸면 `reverse_proxy` 대상도 같이 바꾼다.
 - `deploy/deploy-ec2.sh`를 바꾸면 → `deploy/test-deploy-ec2.sh`(`make backend-deploy-test`)와 `docs/deployment.md`도 고친다. 서버 경로(`/home/ubuntu/melo-backend`, pm2 앱 `main`)를 바꾸면 운영 서버도 같이 옮겨야 하므로 사용자에게 먼저 알린다.
 - `deploy/migrate-ec2.sh`·`deploy/prod-migrate.sh`를 바꾸면 → `deploy/test-migrate-ec2.sh`(`make backend-migrate-test`)와 `docs/deployment.md` "DB 마이그레이션"도 고친다. 두 스크립트가 같은 `migration:show` 출력 형식(`[X] <id> <이름>`·`[ ] <이름>`)을 읽으므로 typeorm 메이저 버전을 올리면 형식부터 확인한다.
 - `src/config/typeorm.datasource.ts`의 `.env` 읽기(`dotenv/config`)나 `dist/...` 경로(cwd 기준)를 바꾸면 → `deploy/migrate-ec2.sh`(cwd `apps/backend` + `DOTENV_CONFIG_PATH=shared/.env`)가 그대로 동작하는지 본다.

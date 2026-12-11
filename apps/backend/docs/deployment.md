@@ -43,6 +43,27 @@
 - 백엔드는 `.env`를 cwd에서 읽습니다. 그래서 `.env`와, `.env`에 상대 경로로 적힌 파일(예: `VECTOR_DB_SSL_CA_PATH`)은 `shared/`를 기준으로 찾습니다. 릴리스가 바뀌어도 그대로입니다.
 - 링크 경로로 실행해도 Node는 실제 경로(`releases/...`)를 기준으로 `node_modules`를 찾습니다. 재시작할 때마다 새 링크 대상을 읽습니다.
 
+### 진입점(Caddy, #18)
+
+```
+앱·웹 ──HTTPS──▶ melo.ai.kr / www.melo.ai.kr (Route 53 A → EC2 탄력적 IP)
+                   └─ Caddy(:443, :80→443 리다이렉트) ──HTTP──▶ 127.0.0.1:3000 (pm2 main)
+```
+
+- 2026-12-12에 ALB를 EC2 위 Caddy로 바꿨습니다. Caddy는 HTTPS를 받고 같은 서버의 NestJS로 넘기는 웹 서버(nginx 같은 리버스 프록시)입니다. 인증서(Let's Encrypt) 발급·갱신을 스스로 합니다.
+- 설정 원본은 `apps/backend/deploy/Caddyfile`입니다. 서버 `/etc/caddy/Caddyfile`과 같게 둡니다. 배포 tar에는 들어가지 않으므로, 바꿀 때는 서버에 직접 반영합니다.
+
+  ```sh
+  sudo install -m 644 Caddyfile /etc/caddy/Caddyfile
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  sudo systemctl reload caddy
+  ```
+- 인증서는 HTTP-01 방식(80번 포트)으로 받습니다. 80번을 닫으면 갱신이 실패합니다. 만료 30일 전쯤 자동 갱신되고, 기록은 `sudo journalctl -u caddy`에 남습니다.
+- 설치: Caddy 공식 apt 저장소(`dl.cloudsmith.io/public/caddy/stable`)의 `caddy` 패키지. systemd 서비스 `caddy`가 부팅 때 자동으로 뜹니다. 미리 빌드된 바이너리라 서버에서 빌드하지 않습니다.
+- 앱은 프록시 헤더(`X-Forwarded-*`)를 쓰지 않습니다. Caddy는 원래 `Host` 헤더를 그대로 넘깁니다. 응답에는 `via: 1.1 Caddy` 헤더가 붙습니다.
+- EC2 공인 IP는 탄력적 IP(`melo-server` 태그)입니다. 인스턴스를 멈췄다 켜도 바뀌지 않습니다. `EC2_HOST`·`EC2_KNOWN_HOSTS`(아래 "GitHub 설정")도 이 IP 기준입니다.
+- 되돌리기: Route 53 `melo.ai.kr`·`www` A 레코드를 ALB 별칭으로 되돌립니다. ALB를 지우기 전까지만 가능합니다.
+
 ## DB 마이그레이션
 
 운영 DB 마이그레이션은 배포와 분리해 메인 체크아웃에서 사람이 실행하고, `run`·`revert`는 매번 사용자 승인을 받습니다. 운영 서버의 `current` 릴리스(지금 서비스 중인 코드)에 들어 있는 컴파일된 JS(`dist/migrations/*.js`, `dist/config/typeorm.datasource.js`)와 운영 의존성 typeorm CLI로 실행하므로, 배포된 코드와 마이그레이션 버전이 항상 같습니다. devDependencies(`ts-node`)나 RDS 외부 접속은 필요 없습니다.
@@ -113,7 +134,7 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 | 종류 | 이름 | 용도 |
 |---|---|---|
-| Secret | `EC2_HOST` | EC2 접속 호스트 |
+| Secret | `EC2_HOST` | EC2 접속 호스트(탄력적 IP) |
 | Secret | `EC2_SSH_KEY` | 자동 배포 전용 SSH 개인키 |
 | Secret | `EC2_KNOWN_HOSTS` | 확인된 EC2 SSH 호스트 공개키 |
 | Variable | `DEPLOY_ENABLED` | `true`일 때만 배포(전환 스위치) |
