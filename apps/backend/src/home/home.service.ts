@@ -4348,6 +4348,10 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
       .orderBy('MAX(meal.date)', 'DESC')
       .addOrderBy('MAX(meal.updatedAt)', 'DESC')
       .addOrderBy('MAX(meal.id)', 'DESC')
+      // 한 끼니에 함께 기록한 메뉴는 위 세 값이 모두 같다. 이 동점을 끼니 안에서 기록한 순서로 푼다(#86 결정).
+      // 끼니를 저장할 때마다 meal_menu를 지우고 요청 순서대로 다시 넣으므로, id가 작을수록 앞에 기록한 메뉴다.
+      // 이 기준이 없으면 동점 순서와 LIMIT 10에 드는 메뉴를 DB가 임의로 정해 MySQL·PostgreSQL 결과가 달라진다.
+      .addOrderBy('MAX(mealMenu.id)', 'ASC')
       .limit(10)
       .getRawMany<{
         menu_id: number | string;

@@ -464,6 +464,14 @@ describe('HomeService menu search priority', () => {
       'menu.brand',
       'menu_brand',
     );
+    // 정렬: 최근 끼니 먼저, 같은 끼니 안에서는 기록한 순서(#86). 실제 결과는 test/db/recent-menus-order.db-spec.ts가 두 DB로 고정한다.
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith('MAX(meal.date)', 'DESC');
+    expect(queryBuilder.addOrderBy.mock.calls).toEqual([
+      ['MAX(meal.updatedAt)', 'DESC'],
+      ['MAX(meal.id)', 'DESC'],
+      ['MAX(mealMenu.id)', 'ASC'],
+    ]);
+    expect(queryBuilder.limit).toHaveBeenCalledWith(10);
   });
 
   it('excludes deleted menus from folder list summaries', async () => {
