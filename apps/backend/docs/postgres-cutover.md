@@ -289,7 +289,7 @@ date -u +%Y-%m-%dT%H:%M:%SZ            # T1(전환 시각)
 
 ### 7. 확인 목록
 
-테스터 계정(`docs/tester-accounts.md`)으로 앱에서 직접 누릅니다.
+테스터 계정으로 앱에서 직접 누릅니다. 지금은 `TESTER` 계정이 없어 팀 `ADMIN` 계정을 씁니다(`docs/tester-accounts.md`). 2026-12-12 전환 때는 앱을 누르는 대신, EC2 안에서 팀 계정 3개로 조회 API 23개를 불러 전환 전 응답 해시와 비교했고, 식사 기록 저장·조회·삭제도 확인했습니다(#13).
 
 - [ ] `curl -fsS https://melo.ai.kr/health` 200
 - [ ] 로그인(카카오 또는 Apple) → 홈 진입. 토큰 갱신(`/commonAuth/refresh`)이 되는지
