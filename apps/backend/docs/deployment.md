@@ -4,7 +4,7 @@
 
 ## 언제 배포되나
 
-- `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/` 제외), 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드와 `packages/api-types`(웹·앱용 생성 타입, 운영 백엔드는 쓰지 않음)만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
+- `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/`와 `deploy/Caddyfile` 제외), 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드와 `packages/api-types`(웹·앱용 생성 타입, 운영 백엔드는 쓰지 않음)만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
 - 옛 실행을 다시 돌려도(Re-run) 운영이 뒤로 가지 않습니다. 이 커밋이 `main`에 있고, `main`에서 위 경로를 마지막으로 바꾼 커밋을 포함할 때만 배포합니다(`Refuse stale commit` 단계).
 - Actions → Deploy backend to EC2 → Run workflow로 `main`을 수동 배포할 수 있습니다.
 - **전환 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.
@@ -42,6 +42,30 @@
 - pm2 앱 `main`: 실행 파일 `/home/ubuntu/melo-backend/current/apps/backend/dist/main.js`, cwd `/home/ubuntu/melo-backend/shared`
 - 백엔드는 `.env`를 cwd에서 읽습니다. 그래서 `.env`와, `.env`에 상대 경로로 적힌 파일(예: `VECTOR_DB_SSL_CA_PATH`)은 `shared/`를 기준으로 찾습니다. 릴리스가 바뀌어도 그대로입니다.
 - 링크 경로로 실행해도 Node는 실제 경로(`releases/...`)를 기준으로 `node_modules`를 찾습니다. 재시작할 때마다 새 링크 대상을 읽습니다.
+
+### 진입점(Caddy, #18)
+
+```
+앱·웹 ──HTTPS──▶ melo.ai.kr / www.melo.ai.kr (Route 53 A → EC2 탄력적 IP)
+                   └─ Caddy(:443, :80→443 리다이렉트) ──HTTP──▶ 127.0.0.1:3000 (pm2 main)
+```
+
+- 2026-12-12에 ALB를 EC2 위 Caddy로 바꿨습니다. Caddy는 HTTPS를 받고 같은 서버의 NestJS로 넘기는 웹 서버(nginx 같은 리버스 프록시)입니다. 인증서(Let's Encrypt) 발급·갱신을 스스로 합니다.
+- 설정 원본은 `apps/backend/deploy/Caddyfile`입니다. 서버 `/etc/caddy/Caddyfile`과 같게 둡니다. 배포 tar에 들어가지 않고 이 파일만 바뀐 push는 배포도 돌지 않으므로, 바꿀 때는 머지 뒤 서버에 직접 반영합니다(운영 서버 쓰기라 사용자 승인 후). 검사를 통과한 파일만 `/etc/caddy`에 넣습니다.
+
+  ```sh
+  scp apps/backend/deploy/Caddyfile melo-prod:/tmp/Caddyfile       # 노트북(메인 체크아웃)
+  caddy validate --config /tmp/Caddyfile --adapter caddyfile        # EC2: 통과할 때만 다음 줄
+  sudo install -m 644 /tmp/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy && rm /tmp/Caddyfile
+  curl -fsS https://melo.ai.kr/health                               # Caddy를 거친 확인
+  ```
+- 인증서는 HTTP-01 방식(80번 포트)으로 받습니다. 80번을 닫으면 갱신이 실패합니다. 만료 30일 전쯤 자동 갱신되고, 기록은 `sudo journalctl -u caddy`에 남습니다.
+- 설치: Caddy 공식 apt 저장소(`dl.cloudsmith.io/public/caddy/stable`)의 `caddy` 패키지. systemd 서비스 `caddy`가 부팅 때 자동으로 뜹니다. 미리 빌드된 바이너리라 서버에서 빌드하지 않습니다.
+- 프록시 대상 포트 3000은 `shared/.env`에 `PORT`가 없을 때의 기본값입니다. `PORT`를 넣으면 Caddyfile의 `reverse_proxy`도 같이 바꿉니다. 배포 스크립트의 health 확인은 `127.0.0.1:<PORT>`로 직접 하므로 Caddy가 멈추거나 포트가 어긋나도 배포는 성공으로 끝납니다. 배포 뒤에는 `https://melo.ai.kr/health`도 봅니다.
+- 3000번 포트는 보안 그룹에서 ALB(같은 보안 그룹)만 받습니다(2026-12-12에 0.0.0.0/0 허용을 뺌). ALB를 지우면 이 규칙도 지우고, 앱을 `127.0.0.1`에만 열지 검토합니다.
+- 앱은 프록시 헤더(`X-Forwarded-*`)를 쓰지 않습니다. Caddy는 원래 `Host` 헤더를 그대로 넘깁니다. 응답에는 `via: 1.1 Caddy` 헤더가 붙습니다.
+- EC2 공인 IP는 탄력적 IP(`melo-server` 태그)입니다. 인스턴스를 멈췄다 켜도 바뀌지 않습니다. `EC2_HOST`·`EC2_KNOWN_HOSTS`(아래 "GitHub 설정")도 이 IP 기준입니다.
+- 되돌리기: Route 53 `melo.ai.kr`·`www` A 레코드를 ALB 별칭으로 되돌립니다. ALB를 지우기 전까지만 가능합니다.
 
 ## DB 마이그레이션
 
@@ -113,7 +137,7 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 | 종류 | 이름 | 용도 |
 |---|---|---|
-| Secret | `EC2_HOST` | EC2 접속 호스트 |
+| Secret | `EC2_HOST` | EC2 접속 호스트(탄력적 IP) |
 | Secret | `EC2_SSH_KEY` | 자동 배포 전용 SSH 개인키 |
 | Secret | `EC2_KNOWN_HOSTS` | 확인된 EC2 SSH 호스트 공개키 |
 | Variable | `DEPLOY_ENABLED` | `true`일 때만 배포(전환 스위치) |

@@ -1,0 +1,12 @@
+# MELO API 진입점(#18). ALB를 대신해 HTTPS를 받고 같은 서버의 NestJS(127.0.0.1:3000)로 넘긴다.
+# 인증서: Let's Encrypt, HTTP-01(80번)로 발급·자동 갱신. 80번은 HTTPS로 리다이렉트한다(Caddy 기본).
+# 원본: 저장소 apps/backend/deploy/Caddyfile. 서버에서 바꾸면 저장소도 같이 고친다.
+{
+	cert_issuer acme {
+		disable_tlsalpn_challenge
+	}
+}
+
+melo.ai.kr, www.melo.ai.kr {
+	reverse_proxy 127.0.0.1:3000
+}
