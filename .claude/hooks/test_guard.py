@@ -457,6 +457,40 @@ class RecordQuoteTest(GuardTestCase):
             with self.subTest(cmd=cmd):
                 self.assertBlocked(self.bash(cmd))
 
+    def test_json_and_stdin_blocked(self) -> None:
+        self.write("body.json", '{"body": "## 결정\\n사용자 \\"진행\\""}')
+        self.write("b2.md", f"셸 문법 $( 를 설명한다.\n\n{self.QUOTED}\n")
+        for cmd in (
+            "gh api repos/o/r/issues/1/comments --input body.json",
+            "gh api repos/o/r/issues/1/comments --input - <<'EOF'\n{\"body\": \"사용자 \\\"진행\\\"\"}\nEOF",
+            "gh api repos/o/r/issues/1/comments -f body='사용자 \"진행\"'",
+            "gh api graphql -f query='mutation { addComment(input: {body: \"사용자 \\\"진행\\\"\"}) { clientMutationId } }'",
+            "gh issue comment 1 --body-file - <<< '사용자 \"진행\"'",
+            "printf '사용자 \"진행\"' | gh issue comment 1 --body-file -",
+            "echo '사용자 \"진행\"' > new.md && gh issue comment 1 --body-file new.md",
+            "gh issue comment 1 --body-file b2.md",  # 닫히지 않은 $( 뒤도 본다
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertBlocked(self.bash(cmd))
+
+    def test_context_allowed(self) -> None:
+        # 디스크에 남은 옛 본문 파일은, 같은 명령이 새로 쓰면 새 내용으로 판단한다
+        self.write("body.md", f"{self.QUOTED}\n")
+        self.write("ok.json", '{"body": "\\"사용자\\"·\\"채팅\\" 바로 뒤 따옴표"}')
+        for cmd in (
+            "cat > body.md <<'EOF'\n사용자가 정함\nEOF\ngh issue comment 1 --body-file body.md",
+            # 기록 명령과 상관없는 heredoc은 보지 않는다
+            f"cat > notes.txt <<'EOF'\n{self.QUOTED}\nEOF\ngit commit -m 'docs: ok'",
+            "gh api repos/o/r/issues/1/comments --input ok.json",
+            # 조회·검색 gh api는 검색어에 패턴이 있어도 막지 않는다
+            "gh api search/issues -f q='사용자 \"진행\"'",
+            "gh api -X GET search/issues -f q='사용자 \"진행\"'",
+            "gh api -X GET repos/o/r/issues -f q='사용자 \"진행\"'",
+            "gh api graphql -f query='query { search(query: \"사용자 \\\"진행\\\"\", type: ISSUE, first: 5) { issueCount } }'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertAllowed(self.bash(cmd))
+
     def test_allowed(self) -> None:
         self.write("ok.md", "## 결정\n\n무엇을·왜. 사용자가 정함.\n\n예: `## 결정 (날짜, 사용자 \"…\")`는 쓰지 않는다.\n")
         self.write("fence.md", "```text\n## 결정 (날짜, 사용자 \"…\")\n```\n")

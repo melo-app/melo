@@ -13,7 +13,8 @@ stdin으로 훅 입력 JSON(tool_name, tool_input, cwd)을 받아, 막을 때는
    `find | xargs cat`처럼 이름 없이 읽는 경우는 못 잡는다. 1차 수단은 .claude/settings.json의 Read deny다.
    MELO는 `.env` 읽기를 허용하므로(루트 CLAUDE.md "시크릿 파일") SECRET_ENV_PATTERNS는 비워 둔다.
 4. GitHub 기록(이슈·댓글·PR·커밋 메시지)에 사용자 채팅 응답을 인용하는 글(RECORD_QUOTE_RE) 차단(#87).
-   gh issue·pr 쓰기, gh api, git commit의 인자·heredoc·본문 파일을 본다. 백틱 코드 안은 보지 않는다.
+   gh issue·pr 쓰기, 쓰는 gh api(조회·검색 제외), git commit의 인자, 그 명령에 들어가는 heredoc·here-string·
+   파이프 입력, 본문 파일(JSON 포함)을 본다. 백틱 코드 안은 보지 않는다.
    이것도 문자열 검사라 표현을 바꾸면 못 잡는 **보조 수단**이다. 1차 수단은 루트 CLAUDE.md 규칙이다.
 
 프로젝트마다 바꾸는 값은 아래 "설정" 구역의 상수뿐이다. 상수를 바꾸면 `make hooks-test`로 확인한다.
@@ -66,7 +67,8 @@ SECRET_HOME_DIRS: tuple[str, ...] = (".ssh", ".aws")
 # GitHub 기록에 넣지 않는 글 패턴(규칙 4). 공개 저장소라 사용자 채팅 응답을 인용하지 않는다(루트 CLAUDE.md 작업 절차).
 # "사용자"·"채팅" 바로 뒤(공백·쉼표·콜론만 사이에 허용)의 따옴표만 본다. 과거 기록 약 1.4만 줄에서 적중 12건이
 # 모두 실제 인용이고 오탐 0건이었던 좁은 패턴이다(#87). 사이 글자를 더 허용하면 규칙 설명 문장이 걸린다. 끄려면 None.
-RECORD_QUOTE_RE: re.Pattern[str] | None = re.compile(r"(사용자|채팅)[ ,:]*[\"“]")
+# \\?는 JSON 본문(gh api --input)의 \"를 함께 잡는다.
+RECORD_QUOTE_RE: re.Pattern[str] | None = re.compile(r"(사용자|채팅)[ ,:]*\\?[\"“]")
 
 # ================================================================ 설정 끝
 
@@ -193,22 +195,22 @@ def strip_heredocs(command: str) -> str:
     return "\n".join(out)
 
 
-def heredoc_bodies(command: str) -> list[str]:
-    """명령 속 heredoc 본문들(셸에 넘기는 것 포함). strip_heredocs와 같은 방식으로 줄 단위로 찾는다."""
-    bodies: list[str] = []
-    pending: list[tuple[str, list[str]]] = []  # (구분자, 본문 줄)
+def heredoc_bodies(command: str) -> list[tuple[str, str]]:
+    """명령 속 heredoc의 (시작 줄, 본문) 목록. strip_heredocs와 같은 방식으로 줄 단위로 찾는다."""
+    bodies: list[tuple[str, str]] = []
+    pending: list[tuple[str, str, list[str]]] = []  # (구분자, 시작 줄, 본문 줄)
     for line in command.split("\n"):
         if pending:
-            delim, lines = pending[0]
+            delim, head, lines = pending[0]
             if line.strip() == delim:
-                bodies.append("\n".join(lines))
+                bodies.append((head, "\n".join(lines)))
                 pending.pop(0)
             else:
                 lines.append(line)
             continue
         for m in HEREDOC_RE.finditer(line):
-            pending.append((m.group(2), []))
-    bodies += ["\n".join(lines) for _, lines in pending]  # 끝나지 않은 heredoc도 본다
+            pending.append((m.group(2), line, []))
+    bodies += [(head, "\n".join(lines)) for _, head, lines in pending]  # 끝나지 않은 heredoc도 본다
     return bodies
 
 
@@ -371,14 +373,15 @@ def resolve(path: str, cwd: str) -> str:
 # ---------------------------------------------------------------- 검사 본체
 
 
-def check_bash(command: str, cwd: str, heredocs: tuple[str, ...] = ()) -> None:
-    # heredoc 본문은 tokenize가 빼므로 따로 모아 둔다(규칙 4에서 PR 본문·커밋 메시지로 검사)
-    heredocs = heredocs + tuple(heredoc_bodies(command))
-    for words, targets in split_segments(tokenize(command)):
+def check_bash(command: str, cwd: str) -> None:
+    tokens = tokenize(command)
+    segments = split_segments(tokens)
+    record = RecordContext(command, tokens, segments, cwd)
+    for words, targets in segments:
         # 따옴표 안의 명령 치환("$(cat .env)")은 한 단어로 남으므로 안쪽 명령을 따로 검사한다
         for w in words + targets:
             for inner in substitutions(w):
-                check_bash(inner, cwd, heredocs)
+                check_bash(inner, cwd)
         for t in targets:
             if is_secret_path(t):
                 raise Blocked(f"시크릿 파일({t})로 리다이렉션하는 명령은 막는다(CLAUDE.md 시크릿 파일).")
@@ -397,12 +400,12 @@ def check_bash(command: str, cwd: str, heredocs: tuple[str, ...] = ()) -> None:
         if cmd in SHELLS:
             inner = shell_c_arg(args)
             if inner is not None:
-                check_bash(inner, cwd, heredocs)
+                check_bash(inner, cwd)
                 continue
         if cmd == "git":
             check_git(args, cwd)
         check_secret_command(cmd, args, cwd)
-        check_record_quote(cmd, args, cwd, heredocs)
+        check_record_quote(cmd, args, cwd, record)
 
 
 def shell_c_arg(args: list[str]) -> str | None:
@@ -673,16 +676,24 @@ GH_RECORD_ACTIONS = {
 }
 RECORD_CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 RECORD_FILE_MAX = 1_000_000
+GH_API_VALUE_LONG = {
+    "--method", "--field", "--raw-field", "--header", "--input", "--jq", "--template", "--preview", "--hostname", "--cache",
+}
 
 
-def strip_code(text: str) -> str:
-    """검사에서 빼는 코드: ``` 블록, `코드 스팬`, 그리고 tokenize가 백틱을 바꾼 $(…)(괄호 짝을 맞춘다)."""
+def strip_code(text: str, subst: bool) -> str:
+    """검사에서 빼는 코드: ``` 블록과 `코드 스팬`.
+
+    subst=True(명령 인자)이면 tokenize가 백틱을 바꾼 $(…)도 뺀다. 짝이 맞는 )가 있을 때만 빼고,
+    heredoc·파일 본문의 $(는 글자 그대로라 건드리지 않는다.
+    """
     text = RECORD_CODE_RE.sub("", text)
+    if not subst:
+        return text
     out: list[str] = []
     i = 0
     j = text.find("$(")
     while j != -1:
-        out.append(text[i:j])
         depth = 0
         k = j + 1
         while k < len(text):
@@ -693,6 +704,9 @@ def strip_code(text: str) -> str:
                 if depth == 0:
                     break
             k += 1
+        if k >= len(text):  # 닫히지 않은 $( 는 그대로 둔다
+            break
+        out.append(text[i:j])
         i = k + 1
         j = text.find("$(", i)
     out.append(text[i:])
@@ -722,12 +736,18 @@ def find_record_quote(text: str) -> str | None:
 
     곧은 따옴표(")는 같은 줄 앞쪽 따옴표 수가 짝수일 때(여는 따옴표)만 본다.
     `"사용자"·"채팅"`처럼 낱말 자체를 감싼 닫는 따옴표는 인용이 아니다.
+    JSON 본문(gh api --input)의 \\"는 \\" 끼리만 센다(JSON 구분 따옴표와 섞지 않는다).
     """
     assert RECORD_QUOTE_RE is not None
     for line in text.split("\n"):
         for m in RECORD_QUOTE_RE.finditer(line):
-            if line[m.end() - 1] == '"' and line[: m.end() - 1].count('"') % 2:
-                continue
+            q = m.end() - 1
+            if line[q] == '"':
+                escaped = q > 0 and line[q - 1] == "\\"
+                before = line[: q - 1] if escaped else line[:q]
+                n_escaped = before.count('\\"')
+                if (n_escaped if escaped else before.count('"') - n_escaped) % 2:
+                    continue
             return line[max(m.start() - 10, 0) : m.end() + 10]
     return None
 
@@ -740,8 +760,11 @@ def record_files(cmd: str, args: list[str]) -> list[str] | None:
     if cmd != "gh" or not args:
         return None
     if args[0] == "api":
-        files = option_values(args[1:], {"--input"})
-        for field in option_values(args[1:], {"-F", "--field"}):
+        rest = args[1:]
+        if not gh_api_writes(rest):
+            return None
+        files = option_values(rest, {"--input"})
+        for field in option_values(rest, {"-F", "--field"}):
             value = field.partition("=")[2]
             if value.startswith("@"):  # -F body=@파일 은 파일 내용을 보낸다
                 files.append(value[1:])
@@ -751,23 +774,75 @@ def record_files(cmd: str, args: list[str]) -> list[str] | None:
     return None
 
 
-def check_record_quote(cmd: str, args: list[str], cwd: str, heredocs: tuple[str, ...]) -> None:
+def gh_api_writes(rest: list[str]) -> bool:
+    """gh api가 기록을 쓰는 호출인지. 검색·조회(GET)는 검색어에 패턴이 있어도 막지 않는다."""
+    _, positionals = parse_opts(rest, "XfFHqtp", GH_API_VALUE_LONG)
+    endpoint = positionals[0] if positionals else ""
+    if endpoint == "graphql":
+        return any("mutation" in a for a in rest)
+    if endpoint.lstrip("/").startswith("search/"):
+        return False
+    methods = option_values(rest, {"-X", "--method"})
+    if methods:
+        return methods[-1].upper() != "GET"
+    # 메서드를 안 주면 gh는 필드·--input이 있을 때 POST, 없으면 GET으로 보낸다
+    return bool(option_values(rest, {"-f", "-F", "--field", "--raw-field", "--input"}))
+
+
+def is_record_segment(words: list[str]) -> bool:
+    words = strip_prefix(words)
+    return bool(words) and record_files(os.path.basename(words[0]), words[1:]) is not None
+
+
+class RecordContext:
+    """한 Bash 명령 전체에서 규칙 4가 함께 보는 것: heredoc, here-string, 리다이렉션 대상, 다른 명령의 인자."""
+
+    def __init__(self, command: str, tokens: list[str], segments: list[tuple[list[str], list[str]]], cwd: str) -> None:
+        self.cwd = cwd
+        self.segments = segments
+        self.heredocs = heredoc_bodies(command) if "<<" in command else []
+        self.here_strings = [tokens[i + 1] for i, t in enumerate(tokens[:-1]) if t == "<<<"]
+        self.written = {resolve(t, cwd) for _, targets in segments for t in targets}
+
+
+def record_texts(args: list[str], files: list[str], cwd: str, ctx: RecordContext) -> list[tuple[str, bool]]:
+    """기록 명령이 보낼 글들. (글, 명령 인자인지)."""
+    texts = [(a, True) for a in args]
+    paths = {resolve(f, cwd) for f in files if f != "-"}
+    # 같은 명령이 본문 파일을 만드는 곳(echo … > body.md)의 인자
+    for words, targets in ctx.segments:
+        if any(resolve(t, ctx.cwd) in paths for t in targets):
+            texts += [(w, True) for w in words]
+    # 이 기록 명령에 들어가거나 본문 파일을 만드는 heredoc만 본다(다른 명령의 heredoc은 보지 않는다)
+    for head, body in ctx.heredocs:
+        head_segments = split_segments(tokenize(head))
+        if any(is_record_segment(w) for w, _ in head_segments) or any(
+            resolve(t, ctx.cwd) in paths for _, targets in head_segments for t in targets
+        ):
+            texts.append((body, False))
+    if "-" in files:
+        # 표준 입력 본문: here-string(<<<)과 파이프로 넘기는 echo·printf 등의 인자
+        texts += [(s, True) for s in ctx.here_strings]
+        texts += [(w, True) for words, _ in ctx.segments for w in words]
+    for p in paths:
+        if p in ctx.written or is_secret_path(p):
+            continue  # 같은 명령이 새로 쓰는 파일은 디스크의 옛 내용이 아니라 위에서 본 글로 판단한다
+        try:
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                texts.append((fh.read(RECORD_FILE_MAX), False))
+        except OSError:
+            continue
+    return texts
+
+
+def check_record_quote(cmd: str, args: list[str], cwd: str, ctx: RecordContext) -> None:
     if RECORD_QUOTE_RE is None:
         return
     files = record_files(cmd, args)
     if files is None:
         return
-    texts = [*args, *heredocs]
-    for f in files:
-        if f == "-" or is_secret_path(f):
-            continue  # 표준 입력은 heredoc으로 이미 본다
-        try:
-            with open(resolve(f, cwd), encoding="utf-8", errors="replace") as fh:
-                texts.append(fh.read(RECORD_FILE_MAX))
-        except OSError:
-            continue  # 같은 명령 안에서 나중에 만들어질 파일 등. 만드는 heredoc은 이미 본다
-    for text in texts:
-        found = find_record_quote(strip_code(text))
+    for text, is_arg in record_texts(args, files, cwd, ctx):
+        found = find_record_quote(strip_code(text, is_arg))
         if found:
             raise Blocked(
                 f"GitHub 기록(이슈·댓글·PR·커밋 메시지)에 사용자 채팅 응답을 인용하지 않는다(루트 CLAUDE.md 작업 절차, #87). "
