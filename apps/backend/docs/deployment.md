@@ -75,10 +75,10 @@
 
 | `DB_TYPE` | 마이그레이션 폴더(릴리스) | 기록 테이블 |
 |---|---|---|
-| `mysql`(기본, 지금 운영) | `dist/migrations` | `migrations` |
-| `postgres` | `dist/migrations-postgres`(baseline 하나에서 시작) | `migrations_postgres` |
+| `mysql`(기본, 2026-12-12 전 운영) | `dist/migrations` | `migrations` |
+| `postgres`(**지금 운영**, 2026-12-12부터, #13) | `dist/migrations-postgres`(baseline 하나에서 시작) | `migrations_postgres` |
 
-스키마를 바꾸는 PR은 두 폴더에 같은 변경의 마이그레이션을 하나씩 만듭니다(`apps/backend/CLAUDE.md` "X를 바꾸면 Y도"). 운영을 PostgreSQL로 옮기는 절차(데이터 이전, `shared/.env` 전환, 되돌리기)는 `docs/postgres-cutover.md`에 있습니다(#81).
+스키마를 바꾸는 PR은 두 폴더에 같은 변경의 마이그레이션을 하나씩 만듭니다(`apps/backend/CLAUDE.md` "X를 바꾸면 Y도"). 운영을 PostgreSQL로 옮긴 절차(데이터 이전, `shared/.env` 전환, 되돌리기)는 `docs/postgres-cutover.md`에 있습니다(#81, 2026-12-12 전환). 지금 `make prod-migrate-*`의 대상은 PostgreSQL `melo` DB와 `migrations_postgres`입니다. PostgreSQL은 DDL도 트랜잭션 안에서 돌아, 실패한 마이그레이션이 일부만 남지 않습니다.
 
 ```sh
 make prod-migrate-show     # 적용 상태 보기. 스키마·데이터를 바꾸지 않음(아래 "주의")
@@ -122,7 +122,7 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 ### 주의
 
-- `show`도 기록 테이블(`migrations`, PostgreSQL은 `migrations_postgres`)이 없으면 만듭니다. 운영 MySQL에는 `migrations`가 이미 있어서 바뀌는 것은 없습니다.
+- `show`도 기록 테이블(`migrations`, PostgreSQL은 `migrations_postgres`)이 없으면 만듭니다. 운영 PostgreSQL `melo` DB에는 전환 때 baseline을 적용해 `migrations_postgres`가 이미 있어서 바뀌는 것은 없습니다.
 - 부트스트랩 릴리스(전환 절차 4)가 `current`인 동안에는 `~/menu-ranker`의 빌드로 실행됩니다. 이 저장소의 첫 배포 뒤에 실행합니다.
 - typeorm CLI는 엔티티를 모두 불러오는 Node 프로세스 하나입니다. 로컬에서 `show`의 최대 메모리는 약 85MB였고, 배포 직후 가용 메모리(약 430MB) 안에서 돕니다.
 

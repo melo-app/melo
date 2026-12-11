@@ -57,7 +57,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **API 계약을 함부로 바꾸지 않는다.** 경로, 요청 DTO 필드, 응답 키·형태·타입, 상태 코드, 에러 형식, 오타가 있는 기존 경로·키(`/userAuth/defaltRatio`, `'recorded-dates'` 등)까지 그대로 둔다. 계약 스냅샷 테스트(`apps/backend/src/contract/`)를 유지하고, 깨지면 계약 변경부터 의심한다. 생성 타입(`packages/api-types`) + 앱·웹 타입 검사가 두 번째 안전장치다.
 - 백엔드 코드 규칙(타임존 코드, 레거시 추천 파이프라인 보존, 브랜드 수집 규칙 문서, 엔티티 변경 시 마이그레이션 알림)은 `apps/backend/CLAUDE.md`에 있다.
 - 마이그레이션, 대량 import, 벡터 인덱싱, 벤치마크, 외부 API를 부르는 스크립트는 사용자 허락 없이 실행하지 않는다.
-- 운영 DB 조회는 `START TRANSACTION READ ONLY`에서 SELECT만 한다. 예외: 마이그레이션 상태 확인·적용은 `make prod-migrate-*`로만(메인 체크아웃, 사용자 승인 후. `apps/backend/docs/deployment.md` "DB 마이그레이션").
+- 운영 DB 조회는 읽기 전용 트랜잭션(PostgreSQL `BEGIN READ ONLY`, MySQL `START TRANSACTION READ ONLY`)에서 SELECT만 한다. 예외: 마이그레이션 상태 확인·적용은 `make prod-migrate-*`로만(메인 체크아웃, 사용자 승인 후. `apps/backend/docs/deployment.md` "DB 마이그레이션").
 - 운영 EC2는 메모리가 911MB다. 앱이 떠 있는 상태로 서버에서 `npm ci`·빌드를 돌리면 서버가 멈춘다.
 
 ## 구현 원칙
@@ -93,7 +93,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 ## 아키텍처 요약
 
-- `apps/backend`: NestJS 10. MySQL(RDS, TypeORM)이 주 저장소이고, 같은 코드가 `DB_TYPE=postgres`로 PostgreSQL에서도 돈다(이전 준비, #80·#81). PostgreSQL + pgvector는 메뉴 임베딩 검색용 선택 사이드카(`VECTOR_DB_*`, 주 DB와 별개 연결). Gemini REST(axios 직접), S3 업로드. 운영은 EC2 한 대(pm2 앱 `main`, Node 20.20.1, `/health`).
+- `apps/backend`: NestJS 10. 주 DB는 TypeORM으로 `DB_TYPE=mysql|postgres` 둘 다 돈다(#80). 운영은 2026-12-12부터 PostgreSQL(RDS `melo-vector` 인스턴스의 `melo` DB, 전환 기록 #13)이고, 옛 RDS MySQL은 관찰 1주 뒤 지운다. 같은 인스턴스의 `melo_vector` DB(pgvector)는 메뉴 임베딩 검색용 선택 사이드카(`VECTOR_DB_*`, 주 DB와 별개 연결). Gemini REST(axios 직접), S3 업로드. 운영은 EC2 한 대(pm2 앱 `main`, Node 20.20.1, `/health`).
 - `apps/web`: React 19 + Vite. Stackflow(화면 스택), TanStack Query, zustand, Seed Design. Vercel 배포. 앱 WebView가 이 웹을 띄운다.
 - `apps/mobile`: Expo SDK 54(RN 0.81, expo-router). 카카오·Apple 로그인, HealthKit·Health Connect, 카메라, 웹을 띄우는 WebView. EAS 빌드·업데이트, Sentry.
 - `packages/api-types`(`@melo/api-types`): 백엔드 Swagger에서 추출한 `openapi.json`, 생성 타입(`src/schema.gen.ts`), 보조 타입(`src/index.ts`). 웹·앱이 `import type`으로 쓴다(전환은 #8).
