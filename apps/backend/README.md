@@ -34,7 +34,7 @@ $ npm install
 
 ## 주 DB 설정
 
-주 DB는 `DB_TYPE`으로 고른다(`mysql` 기본·지금 운영, `postgres`는 이전 준비, #80). 로컬 준비는 루트 README "로컬 DB".
+주 DB는 `DB_TYPE`으로 고른다(`mysql` 기본, `postgres`는 2026-12-12부터 운영, #80·#13). 로컬 준비는 루트 README "로컬 DB".
 
 ```env
 # MySQL(기본). DB_TYPE을 비워 두거나 mysql
