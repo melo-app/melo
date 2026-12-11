@@ -120,7 +120,7 @@ sudo mysql -e "FLUSH BINARY LOGS; PURGE BINARY LOGS BEFORE NOW()"
 
 **남는 차이(이전 오류가 아니라 두 DB의 쿼리 결과 차이)**
 
-- `POST /home/recentMenus`: 정렬 키 `MAX(meal.date)`·`MAX(meal.updatedAt)`·`MAX(meal.id)`가 같은 메뉴(한 끼니에 함께 기록한 메뉴)끼리의 순서가 다르고, `LIMIT 10`이 그 묶음 중간을 자르면 10개 목록에 드는 메뉴도 달라집니다. 끼니 순서는 두 DB가 같습니다. MySQL의 동점 순서도 `menu.id`·`meal_menu.id` 같은 규칙을 따르지 않는 임의 순서라 지금 동작을 그대로 지킬 방법은 없습니다. 고치려면 정렬 기준을 하나 더 넣는 런타임 변경이 필요합니다(이 문서 범위 밖).
+- `POST /home/recentMenus`: 정렬 키 `MAX(meal.date)`·`MAX(meal.updatedAt)`·`MAX(meal.id)`가 같은 메뉴(한 끼니에 함께 기록한 메뉴)끼리의 순서가 다르고, `LIMIT 10`이 그 묶음 중간을 자르면 10개 목록에 드는 메뉴도 달라집니다. 끼니 순서는 두 DB가 같습니다. MySQL의 동점 순서도 `menu.id`·`meal_menu.id` 같은 규칙을 따르지 않는 임의 순서라 지금 동작을 그대로 지킬 방법은 없습니다. 고치려면 정렬 기준을 하나 더 넣는 런타임 변경이 필요합니다(이 문서 범위 밖). → #86에서 끼니 안 기록 순서(`MAX(meal_menu.id) ASC`)를 마지막 정렬 기준으로 넣어 두 DB 결과를 맞췄고, `test/db/recent-menus-order.db-spec.ts`가 고정합니다. 리허설을 다시 하면 이 항목은 같아야 합니다.
 - 브랜드 검색(`searchBrand`, `GROUP BY menu.brand`): 대소문자만 다른 브랜드 34개에서 대표 표기가 다르게 뽑히고(두 DB 모두 임의), MySQL `utf8mb4_0900_ai_ci`가 같은 글자로 보는 전각 문자가 든 브랜드 3개가 PostgreSQL `citext`에서는 따로 나옵니다.
 - 문자열 정렬 순서는 아래 "로케일 메모"(1단계).
 - 행 값은 모두 같으므로(검증의 행 해시) 이전 뒤 데이터를 고칠 필요는 없습니다.
