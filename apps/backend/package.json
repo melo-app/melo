@@ -27,6 +27,10 @@
     "db:migration:run": "npm run db:typeorm -- migration:run",
     "db:migration:revert": "npm run db:typeorm -- migration:revert",
     "db:migration:show": "npm run db:typeorm -- migration:show",
+    "db:transfer": "ts-node -r tsconfig-paths/register scripts/db-transfer/transfer.ts",
+    "db:transfer:verify": "ts-node -r tsconfig-paths/register scripts/db-transfer/verify.ts",
+    "db:transfer:compare-api": "ts-node -r tsconfig-paths/register scripts/db-transfer/compare-api.ts",
+    "db:transfer:seed-synthetic": "ts-node -r tsconfig-paths/register scripts/db-transfer/seed-synthetic.ts",
     "openapi:generate": "ts-node -r tsconfig-paths/register scripts/generate-openapi.ts",
     "restaurant:import": "ts-node -r tsconfig-paths/register scripts/import-restaurant-menus.ts",
     "restaurant:branch-import": "ts-node -r tsconfig-paths/register scripts/import-restaurant-branches.ts",
@@ -132,7 +136,8 @@
     "roots": [
       "<rootDir>",
       "<rootDir>/../scripts/naver-map",
-      "<rootDir>/../scripts/kakao-map"
+      "<rootDir>/../scripts/kakao-map",
+      "<rootDir>/../scripts/db-transfer"
     ],
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {

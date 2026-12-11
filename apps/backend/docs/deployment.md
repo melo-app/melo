@@ -54,7 +54,7 @@
 | `mysql`(기본, 지금 운영) | `dist/migrations` | `migrations` |
 | `postgres` | `dist/migrations-postgres`(baseline 하나에서 시작) | `migrations_postgres` |
 
-스키마를 바꾸는 PR은 두 폴더에 같은 변경의 마이그레이션을 하나씩 만듭니다(`apps/backend/CLAUDE.md` "X를 바꾸면 Y도"). 운영을 PostgreSQL로 옮기는 절차(데이터 이전, `shared/.env` 전환)는 #81에서 정합니다.
+스키마를 바꾸는 PR은 두 폴더에 같은 변경의 마이그레이션을 하나씩 만듭니다(`apps/backend/CLAUDE.md` "X를 바꾸면 Y도"). 운영을 PostgreSQL로 옮기는 절차(데이터 이전, `shared/.env` 전환, 되돌리기)는 `docs/postgres-cutover.md`에 있습니다(#81).
 
 ```sh
 make prod-migrate-show     # 적용 상태 보기. 스키마·데이터를 바꾸지 않음(아래 "주의")

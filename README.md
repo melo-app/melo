@@ -55,6 +55,7 @@ make backend-test    # 백엔드 단위 테스트(jest --runInBand)
 make backend-build   # 백엔드 빌드(apps/backend/dist)
 make backend-lint    # 백엔드 lint 검사만(--fix 없음, make check에 포함)
 make backend-db-test # 백엔드 날짜 통합 테스트(실제 로컬 DB, DB_TYPE=postgres면 PostgreSQL. 이 이슈 DB를 지우고 다시 만듦. make check 밖, CI는 별도 job)
+make db-transfer-pg-schema / db-transfer / db-transfer-verify  # 로컬 MySQL ↔ PostgreSQL 데이터 이전·검증(PostgreSQL 전환, apps/backend/docs/postgres-cutover.md)
 make backend-deploy-test  # 백엔드 배포 스크립트 테스트(가짜 pm2·curl)
 make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가짜 typeorm CLI·ssh)
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
@@ -186,6 +187,18 @@ Host melo-prod
   User ubuntu
   IdentityFile ~/.ssh/<EC2 접속 키>
 ```
+
+### PostgreSQL 전환(MySQL → PostgreSQL)
+
+운영 주 DB를 RDS MySQL에서 RDS PostgreSQL(`melo-vector` 인스턴스의 새 DB)로 옮기는 절차는 `apps/backend/docs/postgres-cutover.md`에 있다(메인 체크아웃에서, 단계마다 사용자 승인). EC2에서는 `mysqldump`·`psql`만 돌리고, 행 이전과 검증은 노트북의 로컬 DB 사이에서 한다.
+
+```sh
+make db-transfer-pg-schema TRANSFER_PG_DB=<이름>    # 로컬 PostgreSQL에 DB를 만들고 baseline만 적용(.env 안 씀)
+make db-transfer TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>          # 로컬 MySQL → 로컬 PostgreSQL(TRANSFER_FROM=postgres면 반대)
+make db-transfer-verify TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>   # 행 수·합계·전체 행 해시·날짜 표본·시퀀스 비교
+```
+
+DB 이름 기본값은 이 이슈의 DB(`melo_dev_N`)다. 스크립트는 `127.0.0.1`·`localhost`에만 붙고, 출력에는 행 값을 넣지 않는다.
 
 ## 작업 방식
 
