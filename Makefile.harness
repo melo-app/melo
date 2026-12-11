@@ -96,7 +96,7 @@ dev-ports: ## 이 이슈의 포트 번호만 공백으로 출력(머지 후 정�
 # Claude Code PreToolUse 훅(.claude/settings.json → .claude/hooks/guard.py). 입력 JSON을 넣어 차단(exit 2)·통과(exit 0)를
 # 확인한다. 표준 라이브러리 unittest만 써서 설치가 필요 없다. -B: __pycache__를 만들지 않는다.
 .PHONY: hooks-test
-hooks-test: ## Claude Code 훅 테스트(생성 파일·보호 브랜치·시크릿 차단)
+hooks-test: ## Claude Code 훅 테스트(생성 파일·보호 브랜치·시크릿·GitHub 기록 인용 차단)
 	python3 -B -m unittest discover -s .claude/hooks -p 'test_*.py'
 
 # 생성 코드 위치(GENERATED_PATHS)에 수정되거나 새로 생긴(커밋 안 된) 파일이 있으면 실패한다.

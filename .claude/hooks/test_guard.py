@@ -405,6 +405,117 @@ class ConfigTest(unittest.TestCase):
             self.skipTest("guard.PROJECT_NAME이 아직 자리표시자다. 프로젝트 이름으로 바꾼다(README 설치 3단계)")
 
 
+@unittest.skipUnless(guard.RECORD_QUOTE_RE, "RECORD_QUOTE_RE가 None이라 인용 검사 규칙이 꺼져 있다")
+class RecordQuoteTest(GuardTestCase):
+    """규칙 4: GitHub 기록(이슈·댓글·PR·커밋 메시지)에 사용자 채팅 응답 인용 금지(#87)."""
+
+    QUOTED = '## 결정 (2026-12-11, 사용자 "진행")'
+
+    def write(self, name: str, text: str) -> str:
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_inline_body_blocked(self) -> None:
+        q = f"'{self.QUOTED}'"
+        for cmd in (
+            f"gh issue comment 87 --body {q}",
+            f"gh issue comment 87 -b {q}",
+            f"gh pr create --title t --body {q}",
+            f"gh pr edit 90 --body={q}",
+            f"gh pr review 90 --comment -b {q}",
+            f"gh issue create --title {q} --body x",
+            f"git commit -m {q}",
+            "git commit -m '작업자 채팅, \"그대로 진행\"'",
+            "gh issue comment 87 --body '사용자: “계획대로”'",
+            'bash -c "gh issue comment 87 --body \'사용자 \\"진행\\"\'"',
+            f"cd /tmp && gh pr comment 90 --body {q}",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertBlocked(self.bash(cmd))
+
+    def test_heredoc_body_blocked(self) -> None:
+        for cmd in (
+            f"gh pr create --title t --body \"$(cat <<'EOF'\n요약\n{self.QUOTED}\nEOF\n)\"",
+            f"git commit -F - <<'EOF'\n{self.QUOTED}\nEOF",
+            f"cat > body.md <<'EOF'\n{self.QUOTED}\nEOF\ngh issue comment 87 --body-file body.md",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertBlocked(self.bash(cmd))
+
+    def test_body_file_blocked(self) -> None:
+        self.write("body.md", f"본문\n\n{self.QUOTED}\n")
+        for cmd in (
+            "gh issue comment 87 --body-file body.md",
+            "gh pr create --title t -F body.md",
+            f"gh pr comment 90 --body-file={os.path.join(self.tmp, 'body.md')}",
+            "git commit -F body.md",
+            "gh api repos/o/r/issues/87/comments -F body=@body.md",
+            "gh api repos/o/r/issues/comments/1 -X PATCH --input body.md",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertBlocked(self.bash(cmd))
+
+    def test_json_and_stdin_blocked(self) -> None:
+        self.write("body.json", '{"body": "## 결정\\n사용자 \\"진행\\""}')
+        self.write("b2.md", f"셸 문법 $( 를 설명한다.\n\n{self.QUOTED}\n")
+        for cmd in (
+            "gh api repos/o/r/issues/1/comments --input body.json",
+            "gh api repos/o/r/issues/1/comments --input - <<'EOF'\n{\"body\": \"사용자 \\\"진행\\\"\"}\nEOF",
+            "gh api repos/o/r/issues/1/comments -f body='사용자 \"진행\"'",
+            "gh api graphql -f query='mutation { addComment(input: {body: \"사용자 \\\"진행\\\"\"}) { clientMutationId } }'",
+            "gh issue comment 1 --body-file - <<< '사용자 \"진행\"'",
+            "printf '사용자 \"진행\"' | gh issue comment 1 --body-file -",
+            "echo '사용자 \"진행\"' > new.md && gh issue comment 1 --body-file new.md",
+            "gh issue comment 1 --body-file b2.md",  # 닫히지 않은 $( 뒤도 본다
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertBlocked(self.bash(cmd))
+
+    def test_context_allowed(self) -> None:
+        # 디스크에 남은 옛 본문 파일은, 같은 명령이 새로 쓰면 새 내용으로 판단한다
+        self.write("body.md", f"{self.QUOTED}\n")
+        self.write("ok.json", '{"body": "\\"사용자\\"·\\"채팅\\" 바로 뒤 따옴표"}')
+        for cmd in (
+            "cat > body.md <<'EOF'\n사용자가 정함\nEOF\ngh issue comment 1 --body-file body.md",
+            # 기록 명령과 상관없는 heredoc은 보지 않는다
+            f"cat > notes.txt <<'EOF'\n{self.QUOTED}\nEOF\ngit commit -m 'docs: ok'",
+            "gh api repos/o/r/issues/1/comments --input ok.json",
+            # 조회·검색 gh api는 검색어에 패턴이 있어도 막지 않는다
+            "gh api search/issues -f q='사용자 \"진행\"'",
+            "gh api -X GET search/issues -f q='사용자 \"진행\"'",
+            "gh api -X GET repos/o/r/issues -f q='사용자 \"진행\"'",
+            "gh api graphql -f query='query { search(query: \"사용자 \\\"진행\\\"\", type: ISSUE, first: 5) { issueCount } }'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertAllowed(self.bash(cmd))
+
+    def test_allowed(self) -> None:
+        self.write("ok.md", "## 결정\n\n무엇을·왜. 사용자가 정함.\n\n예: `## 결정 (날짜, 사용자 \"…\")`는 쓰지 않는다.\n")
+        self.write("fence.md", "```text\n## 결정 (날짜, 사용자 \"…\")\n```\n")
+        for cmd in (
+            "gh issue comment 87 --body-file ok.md",
+            "gh pr create --title t --body-file fence.md",
+            "gh issue comment 87 --body-file missing.md",
+            "gh issue comment 87 --body '사용자가 정함. 버린 대안: 넓은 패턴'",
+            "gh pr comment 90 --body '사용자 결정 ([이슈 #68 \"## 결정\"](https://example.com))'",
+            "gh pr create --title t --body '예: `## 결정 (날짜, 사용자 \"…\")`'",
+            "git commit -m 'docs: 사용자가 정한 규칙'",
+            # 낱말 자체를 감싼 닫는 따옴표는 인용이 아니다
+            "git commit -m '\"사용자\"·\"채팅\" 바로 뒤 따옴표를 막는다'",
+            "gh pr create --title t --body '\"작업자 채팅\"에서 정한 내용'",
+            # GitHub 기록을 쓰지 않는 명령은 보지 않는다
+            f"gh issue view 87 --json body --jq '.body' | grep '사용자 \"'",
+            f"gh issue list --search '{self.QUOTED}'",
+            f"grep -nE '(사용자|채팅)[ ,:]*[\"“]' notes.md",
+            f"orca orchestration send --body '{self.QUOTED}'",
+            f"echo '{self.QUOTED}'",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertAllowed(self.bash(cmd))
+
+
 class RobustnessTest(GuardTestCase):
     def test_unbalanced_quote_does_not_crash(self) -> None:
         self.assertAllowed(self.bash("echo 'unterminated"))
