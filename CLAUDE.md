@@ -42,6 +42,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **작업자**(이슈마다 worktree 1개): 구현·PR. 설계 결정은 작업자 채팅에서 사용자에게 직접 묻고, 오케스트레이터에는 완료와 막힘만 보고한다.
 
 세션끼리 대화를 모르므로 결정·진행 상황은 이슈·PR 댓글("## 결정")에 남기고, 새 세션은 이슈·PR부터 읽는다. 프로젝트 전체 규칙이 된 결정은 이 파일에 반영한다.
+- **GitHub 기록(이슈·댓글·PR·커밋 메시지)에 사용자 채팅 응답을 인용하지 않는다**(공개 저장소, 수정 이력이 남는다. #87). 결정 댓글은 무엇을·왜 정했는지와 버린 대안만 쓰고, 출처는 "사용자가 정함"까지만 적는다.
 
 ## 진행 원칙
 
@@ -68,7 +69,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **설정은 환경변수로.** 앱별 `.env.example`이 변수 목록의 기준이고 설정 코드와 함께 갱신한다. `EXPO_PUBLIC_*`·`VITE_*`는 번들에 그대로 들어가는 공개값이므로 비밀값을 넣지 않는다. 비밀값은 GitHub Secrets·EAS·Vercel 환경변수에 두고, 이미 발급받은 키·토큰을 그대로 옮겨 쓴다.
 - **외부 의존 실패가 서비스를 막지 않는다.** 외부 호출은 추상 클래스(DI 토큰) 뒤에 두고 Fake 구현으로 테스트한다(예: `GeminiClient`/`FakeGeminiClient`, `FileStorage`/`FakeFileStorage`).
 - **테스트.** 새 외부 패키지·도구 도입은 사용자와 먼저 정한다. 보고할 때는 실행한 검사와, 서비스·자격 증명이 없어 건너뛴 검사를 구분해 적는다.
-- **훅.** `.claude/settings.json`의 PreToolUse 훅(`.claude/hooks/guard.py`)이 생성 파일 편집, main 커밋과 main으로의 push, 인증서·서명 키를 여는 셸 명령을 exit 2로 막는다. 훅이 실패하거나 시간을 넘겨도 막는다(`onFailure: "block"`). 규칙을 바꾸면 `.claude/hooks/test_guard.py`도 고친다(`make hooks-test`, `make check`·CI에 포함).
+- **훅.** `.claude/settings.json`의 PreToolUse 훅(`.claude/hooks/guard.py`)이 생성 파일 편집, main 커밋과 main으로의 push, 인증서·서명 키를 여는 셸 명령, GitHub 기록(`gh issue`·`gh pr` 쓰기, `gh api`, `git commit`)의 사용자 응답 인용(보조 검사)을 exit 2로 막는다. 훅이 실패하거나 시간을 넘겨도 막는다(`onFailure: "block"`). 규칙을 바꾸면 `.claude/hooks/test_guard.py`도 고친다(`make hooks-test`, `make check`·CI에 포함).
 - **연쇄 수정은 문서로.** 하나를 바꾸면 여러 곳을 함께 고쳐야 하는 경우 그 목록을 해당 폴더 `CLAUDE.md`에 "X를 바꾸면 Y도" 형식으로 적는다(앱별은 `apps/*/CLAUDE.md`, 루트 파일은 아래 "X를 바꾸면 Y도").
 - **병렬 작업.** 이슈 번호로 로컬 포트·DB 이름을 자동 분리한다(브랜치 `#N` → API `13000+N`, 웹 `15000+N`, Metro `18000+N`, DB `melo_dev_N`. `make dev-env`로 확인). 공유 컨테이너는 메인 체크아웃에서만 띄운다. 프로세스는 이름(`pkill`)이 아니라 직접 띄운 PID로만 끈다. 병렬 PR이 충돌하면 나중에 머지되는 쪽이 rebase하고 검사를 다시 돌린다.
 - **배포.** 지금은 기존 저장소에서 나간다(맨 위 참고). 전환 후 백엔드: `apps/backend/**` 등 백엔드 관련 경로가 바뀐 `main` push만 EC2로(루트 `deploy.yml`). 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돌고, 켜는 일은 전환 단계에서 사용자가 한다. 서버에서는 설치·빌드하지 않고 CI가 만든 tar(dist + 백엔드 운영 의존성)를 받는다. DB 마이그레이션은 배포에 넣지 않는다. 절차·서버 구조는 `apps/backend/docs/deployment.md`. 웹: Vercel. 앱: EAS(빌드·제출·OTA 업데이트).

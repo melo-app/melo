@@ -91,6 +91,13 @@
 | 프로젝트 전체 규칙이 된 결정 | 루트 `CLAUDE.md` | 짧은 규칙 한 줄(근거는 이슈 번호) |
 | 폴더 단위 연쇄 수정 규칙 | 그 폴더 `CLAUDE.md` | "X를 바꾸면 → Y도" |
 
+이 저장소는 공개라 이슈·PR·댓글·커밋 메시지는 누구나 보고, 댓글을 고쳐도 수정 이력이 남는다. 그래서 **어느 기록에도 사용자 채팅 응답을 인용하지 않는다**(#87).
+
+- 결정 댓글 제목은 `## 결정`(필요하면 날짜만 덧붙임)으로 쓰고, 본문은 무엇을 정했는지, 왜 정했는지, 버린 대안으로 채운다.
+- 누가 정했는지는 "사용자가 정함"까지만 적는다. `## 결정 (날짜, 사용자 "…")`, `(작업자 채팅, "…")`처럼 응답 원문을 괄호·따옴표로 옮기지 않는다. 계획 이슈 본문, 결과 댓글, PR 본문의 "사용자 결정" 항목도 같다.
+- 응답이 짧은 승인("진행", "계획대로" 등)이었으면 무엇을 승인했는지를 문장으로 쓴다.
+- 훅(`guard.py` 규칙 4)이 `gh issue`·`gh pr` 쓰기, `gh api`, `git commit`의 인자·heredoc·본문 파일에서 "사용자"·"채팅" 바로 뒤의 따옴표를 막는다. 과거 기록에서 오탐이 없던 좁은 패턴이라 표현을 바꾼 인용은 못 잡는 보조 수단이다. 규칙을 설명하는 예시는 백틱 코드로 감싸면 통과한다.
+
 새 세션은 이슈·PR부터 읽는다(`make issue-read N=번호`, `make pr-read N=번호`). gh 일부 버전(예: Ubuntu 패키지 2.45.0)은 `gh issue view --comments`·`gh pr view`가 classic Projects 지원 종료 오류(`projectCards`)로 실패해서, 필드를 `--json`으로 지정하는 이 타깃을 쓴다(#19).
 
 ## 5. 검증 방식
@@ -100,7 +107,7 @@
 | 층 | 무엇이 | 언제 | 무엇을 막거나 확인하나 |
 |---|---|---|---|
 | 권한 deny | `.claude/settings.json` `permissions.deny` | Read·Grep 도구 호출마다 | 시크릿 파일 읽기 |
-| 훅 | `.claude/hooks/guard.py` (PreToolUse) | Bash·Edit·Write 호출마다 | 생성 파일 편집, 보호 브랜치 커밋·push, 시크릿을 여는 셸 명령(보조) |
+| 훅 | `.claude/hooks/guard.py` (PreToolUse) | Bash·Edit·Write 호출마다 | 생성 파일 편집, 보호 브랜치 커밋·push, 시크릿을 여는 셸 명령(보조), GitHub 기록의 사용자 응답 인용(보조, 4장) |
 | 훅 테스트 | `.claude/hooks/test_guard.py` (`make hooks-test`) | `make check`·CI | 훅 규칙, 시크릿 목록 세 곳(.gitignore·deny·훅) 일치 |
 | 로컬 검사 | `make check` (`CHECK_TARGETS` + `hooks-test`) | PR 직전 | 생성 코드 최신 여부, lint, test, build |
 | CI | `.github/workflows/ci.yml` | PR·main push | `make check`와 같은 검사 |
