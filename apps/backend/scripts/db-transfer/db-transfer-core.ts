@@ -24,7 +24,81 @@ export type ColumnInfo = {
   name: string;
   kind: ColumnKind;
   nullable: boolean;
+  /** 값이 들어갈 수 있는 한도. MySQL만 채운다(역방향 이전 사전 점검). */
+  limit?: ColumnLimit;
 };
+
+/**
+ * MySQL 컬럼의 값 한도. PostgreSQL은 문자열이 `citext`(길이 제한 없음)이고 정수가 `smallint` 이상이라,
+ * PostgreSQL을 쓰는 동안 들어온 값이 MySQL로 되옮길 때(되돌리기 B) strict 모드에서 거부될 수 있다.
+ */
+export type ColumnLimit =
+  | { type: 'chars'; max: number } // varchar·char: 글자 수
+  | { type: 'bytes'; max: number } // text 계열: 바이트 수(utf8mb4)
+  | { type: 'integer'; min: string; max: string };
+
+const MYSQL_INTEGER_BITS: Record<string, number> = {
+  tinyint: 8,
+  smallint: 16,
+  mediumint: 24,
+  int: 32,
+  bigint: 64,
+};
+
+/** MySQL information_schema.COLUMNS 값 → 값 한도. 한도가 없거나 따질 필요가 없는 타입은 undefined. */
+export function mysqlColumnLimit(column: {
+  dataType: string;
+  columnType: string;
+  maxChars: number | string | null;
+  maxBytes: number | string | null;
+}): ColumnLimit | undefined {
+  const dataType = column.dataType.toLowerCase();
+  const bits = MYSQL_INTEGER_BITS[dataType];
+  if (bits !== undefined) {
+    const unsigned = /\bunsigned\b/i.test(column.columnType);
+    const span = 2n ** BigInt(bits);
+    return unsigned
+      ? { type: 'integer', min: '0', max: String(span - 1n) }
+      : {
+          type: 'integer',
+          min: String(-(span / 2n)),
+          max: String(span / 2n - 1n),
+        };
+  }
+  if ((dataType === 'varchar' || dataType === 'char') && column.maxChars) {
+    return { type: 'chars', max: Number(column.maxChars) };
+  }
+  if (dataType.endsWith('text') && column.maxBytes) {
+    return { type: 'bytes', max: Number(column.maxBytes) };
+  }
+  return undefined;
+}
+
+/** PostgreSQL에서 그 한도를 넘는 행을 고르는 WHERE 조건(ident는 따옴표 친 컬럼). */
+export function postgresOverLimitCondition(
+  ident: string,
+  limit: ColumnLimit,
+): string {
+  switch (limit.type) {
+    case 'chars':
+      return `char_length(${ident}::text) > ${limit.max}`;
+    case 'bytes':
+      return `octet_length(${ident}::text) > ${limit.max}`;
+    case 'integer':
+      return `(${ident} < ${limit.min} OR ${ident} > ${limit.max})`;
+  }
+}
+
+export function describeLimit(limit: ColumnLimit): string {
+  switch (limit.type) {
+    case 'chars':
+      return `${limit.max}자`;
+    case 'bytes':
+      return `${limit.max}바이트`;
+    case 'integer':
+      return `${limit.min}~${limit.max}`;
+  }
+}
 
 export type TableInfo = {
   name: string;
@@ -142,6 +216,8 @@ export type TablePlan = {
     kind: ColumnKind;
     source: ColumnKind;
     target: ColumnKind;
+    /** 대상 컬럼의 값 한도(대상이 MySQL일 때만). */
+    targetLimit?: ColumnLimit;
   }>;
   primaryKey: string[];
 };
@@ -202,6 +278,7 @@ export function planTables(
           kind: pairKind(column.kind, targetColumn.kind),
           source: column.kind,
           target: targetColumn.kind,
+          ...(targetColumn.limit ? { targetLimit: targetColumn.limit } : {}),
         });
       } catch (error) {
         problems.push(
@@ -516,9 +593,9 @@ export function describeDbError(error: unknown): string {
     column?: string;
     table?: string;
   };
-  const message = String(e?.message ?? error)
-    .replace(/"[^"]*"/g, '"…"')
-    .replace(/'[^']*'/g, "'…'");
+  // 값 안에 따옴표가 있으면(O'Brien) 따옴표 쌍으로는 경계를 알 수 없으므로 첫 따옴표부터 끝까지 가린다.
+  // 이름(제약·컬럼)은 아래 code·table·column·constraint 필드로 따로 남는다.
+  const message = String(e?.message ?? error).replace(/["'`][\s\S]*$/, '…');
   const parts = [
     e?.code ? `code ${e.code}` : '',
     e?.errno ? `errno ${e.errno}` : '',

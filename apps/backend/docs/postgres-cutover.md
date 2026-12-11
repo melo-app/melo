@@ -23,7 +23,7 @@
 
 | 파일 | 역할 |
 |---|---|
-| `scripts/db-transfer/transfer.ts`(`make db-transfer`) | 로컬 MySQL ↔ 로컬 PostgreSQL 행 이전. 대상 DB의 외래 키로 적재 순서를 정하고, 대상 테이블이 모두 비어 있어야 시작하며, 전체를 트랜잭션 하나로 넣는다. PostgreSQL로 옮기면 SERIAL 시퀀스를 `MAX(id)`로 맞춘다. `TRANSFER_FROM=postgres`면 반대 방향(되돌리기 B) |
+| `scripts/db-transfer/transfer.ts`(`make db-transfer`) | 로컬 MySQL ↔ 로컬 PostgreSQL 행 이전. 대상 DB의 외래 키로 적재 순서를 정하고, 대상 테이블이 모두 비어 있어야 시작하며, 전체를 트랜잭션 하나로 넣는다. PostgreSQL로 옮기면 SERIAL 시퀀스를 `MAX(id)`로 맞춘다. `TRANSFER_FROM=postgres`면 반대 방향(되돌리기 B. 적재 전에 MySQL 컬럼 한도를 넘는 값을 세고 있으면 멈춤) |
 | `scripts/db-transfer/verify.ts`(`make db-transfer-verify`) | 두 로컬 DB 비교: 테이블별 행 수, 숫자 컬럼 합계(DB 안에서 계산), 모든 행을 기본 키 순서로 정규화해 비교한 테이블 해시, 날짜 컬럼 MIN·MAX와 표본(DB 안에서 서식화), PostgreSQL 시퀀스 |
 | `scripts/db-transfer/compare-api.ts` | 같은 사용자의 조회 API 응답 23개를 두 DB로 띄운 서버에서 비교(키 경로별 해시만 저장) |
 | `scripts/db-transfer/pg-table-checksums.sql` | PostgreSQL 두 DB(로컬 ↔ RDS)의 테이블별 행 수·md5와 시퀀스 값. `psql`만으로 돈다 |
@@ -182,6 +182,7 @@ pm2 describe main     # 실행 경로·cwd가 docs/deployment.md와 같은지
 ```
 
 - `psql`이 `\restrict` 메타 명령을 모르는 버전이면(16.10·15.14·14.19·13.22·17.6 이전) 5단계에서 그 두 줄을 지우고 적재한다(아래 명령에 있음). 로컬 `pg_dump` 16.16이 넣는다.
+- **EC2 `pg_dump` 메이저 버전 ≥ RDS PostgreSQL 메이저 버전**이어야 한다(되돌리기 B 3단계가 EC2에서 RDS를 덤프한다. 서버보다 오래된 `pg_dump`는 "server version mismatch"로 멈춘다). 낮으면 전환 전에 PGDG 저장소의 같은 메이저 `postgresql-client`를 설치한다 **[승인]**(서버 메모리 911MB라 설치만 하고 빌드는 하지 않는다).
 - `shared/.env`에서 지금 `DB_HOST`·`DB_NAME`(MySQL)과 RDS MySQL 버전을 적어 둔다.
 
 **노트북**: 메인 체크아웃이 이 문서가 들어간 `main`이고 `make install`이 끝나 있는지, 로컬 MySQL 8.0·PostgreSQL 16이 떠 있는지, `~/melo-dumps`(권한 700)에 덤프 두 벌이 들어갈 여유가 있는지. 직전 덤프로 리허설을 한 번 더 하면 점검 시간을 다시 잴 수 있다(선택).
@@ -264,7 +265,9 @@ cp -p .env .env.mysql-backup-<날짜>
 #   DB_TYPE=postgres
 #   DB_HOST=<melo-vector 엔드포인트>   DB_PORT=5432   DB_NAME=melo
 #   DB_USERNAME=melo_app   DB_PASSWORD=<새 비밀번호>
-#   DB_SSL=true   DB_SSL_CA_PATH=<CA 파일, shared 기준 상대 경로>   DB_SSL_REJECT_UNAUTHORIZED=true
+#   DB_SSL=true   DB_SSL_CA_PATH=/home/ubuntu/melo-backend/shared/<CA 파일>(절대 경로)   DB_SSL_REJECT_UNAUTHORIZED=true
+# DB_SSL_CA_PATH는 절대 경로로 쓴다. 앱(pm2, cwd shared/)은 상대 경로도 찾지만 운영 마이그레이션
+# (make prod-migrate-*, deploy/migrate-ec2.sh)은 cwd가 <릴리스>/apps/backend라 상대 경로면 "파일이 없습니다"로 멈춘다.
 ```
 
 ```sh
@@ -291,7 +294,7 @@ date -u +%Y-%m-%dT%H:%M:%SZ            # T1(전환 시각)
 - [ ] 식사 기록: 메뉴 검색 → 기록 저장 → 같은 날짜 조회에 보임 → 삭제
 - [ ] 홈: 월간 캘린더(섭취·운동·체중·물), 30일 분석, 체중·물 기록
 - [ ] 채팅: 대화 1회 → 채팅 기록 목록에 보임
-- [ ] 새 행의 id가 이어지는지: `psql "$PGURL" -c 'SELECT max(id) FROM meal'`이 `checksums-local.txt`의 `meal_id_seq` 값보다 크다
+- [ ] 새 행의 id가 이어지는지: `psql "$PGURL" -At -c 'SELECT last_value, is_called FROM meal_id_seq'`의 `last_value`가 `checksums-local.txt`의 `meal_id_seq` 값보다 크다. 위에서 기록한 식사를 지웠어도 시퀀스는 되돌아가지 않으므로 `max(id)`가 아니라 시퀀스를 본다(기존 끼니에 메뉴만 더했으면 `meal` 행이 생기지 않으니 `meal_menu_id_seq`를 본다)
 - [ ] `pm2 logs main`에 DB 오류 없음
 
 하나라도 실패하면 바로 "되돌리기 A"로 갑니다.
@@ -338,7 +341,7 @@ MySQL은 바뀌지 않았으므로 `pm2 start main`(또는 `pm2 restart main`)�
 
 ### B. 관찰 기간 중(역방향 이전)
 
-전환 뒤 며칠이 지나 MySQL로 돌아가야 하면, PostgreSQL의 데이터를 같은 스크립트로 MySQL에 되옮깁니다(리허설에서 MySQL → PostgreSQL → MySQL 왕복 결과가 원본과 `CHECKSUM TABLE` 기준 같음을 확인).
+전환 뒤 며칠이 지나 MySQL로 돌아가야 하면, PostgreSQL의 데이터를 같은 스크립트로 MySQL에 되옮깁니다(리허설에서 MySQL → PostgreSQL → MySQL 왕복 결과가 원본과 `CHECKSUM TABLE` 기준 같음을 확인. 다만 이것은 MySQL에서 온 값만으로 한 시험이라, PostgreSQL 기간에 새로 들어온 값은 아래 4단계의 사전 점검이 따로 막는다).
 
 1. 2단계처럼 쓰기를 멈춥니다(`DEPLOY_ENABLED=false`, `pm2 stop main`).
 2. 그사이 PostgreSQL에만 적용한 마이그레이션이 있으면 MySQL 쪽 마이그레이션도 같은 상태여야 합니다(스키마 변경 PR은 두 폴더에 하나씩 만든다). `make prod-migrate-show`로 두 쪽을 확인합니다.
@@ -360,6 +363,14 @@ MySQL은 바뀌지 않았으므로 `pm2 start main`(또는 `pm2 restart main`)�
    make db-transfer-verify TRANSFER_MYSQL_DB=melo_dev_rollback TRANSFER_PG_DB=melo_dev_rollback
    mysqldump -h 127.0.0.1 --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF melo_dev_rollback | gzip -1 > melo-rollback-mysql.sql.gz
    ```
+
+   PostgreSQL을 쓰는 동안 들어온 값은 MySQL에 들어가지 않을 수 있습니다. 문자열이 `citext`(길이 제한 없음), 정수가 `smallint` 이상이고, `citext`는 악센트·전각 문자를 구분하지만 MySQL `utf8mb4_0900_ai_ci` UNIQUE는 같은 값으로 봅니다. 그래서 `make db-transfer`는 두 단계로 막습니다.
+   - **사전 점검**: 적재 전에 MySQL 컬럼 한도(varchar 글자 수, text 바이트 수, 정수 범위)를 넘는 행을 모두 세고, 하나라도 있으면 아무것도 넣지 않고 `<테이블>.<컬럼>: N행이 MySQL 한도(…)를 넘음` 목록을 출력하고 멈춥니다.
+   - **UNIQUE 충돌**: 적재 중 `ER_DUP_ENTRY`(errno 1062)로 멈추고 `<테이블> 적재 실패`를 출력합니다. 트랜잭션 하나라 로컬 MySQL은 빈 상태로 돌아갑니다.
+
+   둘 다 로컬 PG `melo_dev_rollback`에서 그 행을 찾아(값은 터미널에서만 보고 저장소·채팅에 남기지 않는다) 사용자와 처리 방법을 정합니다(잘라 넣기, 한쪽 값 바꾸기 등). 그 뒤 로컬 PG에서 고치고 빈 MySQL을 다시 만들어 4단계를 반복합니다. RDS PostgreSQL 원본은 고치지 않습니다.
+   - 길이 초과 찾기: `SELECT id FROM <테이블> WHERE char_length(<컬럼>::text) > <한도>`
+   - `ai_ci` 중복 찾기(예: user.email): `SELECT lower(email) FROM "user" GROUP BY 1 HAVING count(*) > 1`로 대소문자 중복을 찾습니다. 악센트·전각 차이는 로컬 MySQL에 그 컬럼만 넣어 보는 쪽이 정확합니다.
 5. RDS MySQL에 **새 데이터베이스**(예: `<MySQL DB>_rollback`)를 만들고 앱 계정에 권한을 준 뒤 적재합니다. 기존 DB는 비교·복구용으로 남깁니다 **[승인]**.
 
    ```sh

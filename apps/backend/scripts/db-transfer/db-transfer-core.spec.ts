@@ -6,12 +6,14 @@ import {
   failureMessage,
   insertBatchSize,
   mysqlColumnKind,
+  mysqlColumnLimit,
   normalizeDateTime,
   normalizeDecimal,
   orderTablesByReferences,
   pairKind,
   planTables,
   postgresColumnKind,
+  postgresOverLimitCondition,
   sumsEqual,
   TableHasher,
   TableInfo,
@@ -347,8 +349,19 @@ describe('오류 출력은 값을 가린다', () => {
         }),
       ),
     ).toBe(
-      'invalid input syntax for type json: "…" (code 22P02, column symptoms)',
+      'invalid input syntax for type json: … (code 22P02, column symptoms)',
     );
+  });
+
+  it("값 안에 따옴표가 있어도(O'Brien) 값 일부가 남지 않는다", () => {
+    const message = describeDbError(
+      Object.assign(
+        new Error("Duplicate entry 'O'Brien' for key 'user.UQ_user_nickname'"),
+        { code: 'ER_DUP_ENTRY', errno: 1062 },
+      ),
+    );
+    expect(message).toBe('Duplicate entry … (code ER_DUP_ENTRY, errno 1062)');
+    expect(message).not.toContain('Brien');
   });
 
   it('스크립트가 만든 오류는 그대로, 드라이버 오류만 가린다', () => {
@@ -359,7 +372,121 @@ describe('오류 출력은 값을 가린다', () => {
       failureMessage(
         Object.assign(new Error("Duplicate entry 'x'"), { errno: 1062 }),
       ),
-    ).toBe("Duplicate entry '…' (errno 1062)");
+    ).toBe('Duplicate entry … (errno 1062)');
+  });
+});
+
+describe('역방향 이전 사전 점검: MySQL 컬럼 한도', () => {
+  it('정수 타입별 범위(signed·unsigned)', () => {
+    expect(
+      mysqlColumnLimit({
+        dataType: 'tinyint',
+        columnType: 'tinyint',
+        maxChars: null,
+        maxBytes: null,
+      }),
+    ).toEqual({ type: 'integer', min: '-128', max: '127' });
+    expect(
+      mysqlColumnLimit({
+        dataType: 'int',
+        columnType: 'int unsigned',
+        maxChars: null,
+        maxBytes: null,
+      }),
+    ).toEqual({ type: 'integer', min: '0', max: '4294967295' });
+    expect(
+      mysqlColumnLimit({
+        dataType: 'bigint',
+        columnType: 'bigint',
+        maxChars: null,
+        maxBytes: null,
+      }),
+    ).toEqual({
+      type: 'integer',
+      min: '-9223372036854775808',
+      max: '9223372036854775807',
+    });
+  });
+
+  it('varchar는 글자 수, text는 바이트 수, 그 밖에는 한도 없음', () => {
+    expect(
+      mysqlColumnLimit({
+        dataType: 'varchar',
+        columnType: 'varchar(255)',
+        maxChars: '255',
+        maxBytes: '1020',
+      }),
+    ).toEqual({ type: 'chars', max: 255 });
+    expect(
+      mysqlColumnLimit({
+        dataType: 'text',
+        columnType: 'text',
+        maxChars: 65535,
+        maxBytes: 65535,
+      }),
+    ).toEqual({ type: 'bytes', max: 65535 });
+    expect(
+      mysqlColumnLimit({
+        dataType: 'datetime',
+        columnType: 'datetime(6)',
+        maxChars: null,
+        maxBytes: null,
+      }),
+    ).toBeUndefined();
+  });
+
+  it('PostgreSQL 조건식', () => {
+    expect(
+      postgresOverLimitCondition('"nickname"', { type: 'chars', max: 255 }),
+    ).toBe('char_length("nickname"::text) > 255');
+    expect(
+      postgresOverLimitCondition('"content"', { type: 'bytes', max: 65535 }),
+    ).toBe('octet_length("content"::text) > 65535');
+    expect(
+      postgresOverLimitCondition('"gender"', {
+        type: 'integer',
+        min: '-128',
+        max: '127',
+      }),
+    ).toBe('("gender" < -128 OR "gender" > 127)');
+  });
+
+  it('대상 컬럼 한도는 계획에 실린다', () => {
+    const limit = { type: 'chars' as const, max: 20 };
+    const [plan] = planTables(
+      {
+        kind: 'postgres',
+        tables: [
+          {
+            name: 't',
+            columns: [
+              { name: 'id', kind: 'integer', nullable: false },
+              { name: 'name', kind: 'string', nullable: false },
+            ],
+            primaryKey: ['id'],
+          },
+        ],
+      },
+      {
+        kind: 'mysql',
+        tables: [
+          {
+            name: 't',
+            columns: [
+              { name: 'id', kind: 'integer', nullable: false },
+              { name: 'name', kind: 'string', nullable: false, limit },
+            ],
+            primaryKey: ['id'],
+          },
+        ],
+      },
+    );
+    expect(plan.columns.find((c) => c.name === 'name').targetLimit).toEqual(
+      limit,
+    );
+    expect(
+      plan.columns.find((c) => c.name === 'id').targetLimit,
+    ).toBeUndefined();
   });
 });
 

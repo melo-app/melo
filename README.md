@@ -198,7 +198,7 @@ make db-transfer TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>          # �
 make db-transfer-verify TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>   # 행 수·합계·전체 행 해시·날짜 표본·시퀀스 비교
 ```
 
-DB 이름 기본값은 이 이슈의 DB(`melo_dev_N`)다. 스크립트는 `127.0.0.1`·`localhost`에만 붙고, 출력에는 행 값을 넣지 않는다.
+DB 이름 기본값은 이 이슈의 DB(`melo_dev_N`)다. 다른 이름을 쓸 때도 로컬 MySQL 계정 권한(`melo\_dev\_%`) 때문에 `melo_dev_`로 시작한다(예: `melo_dev_cutover`). 스크립트는 `127.0.0.1`·`localhost`에만 붙고, 출력에는 행 값을 넣지 않는다.
 
 ## 작업 방식
 

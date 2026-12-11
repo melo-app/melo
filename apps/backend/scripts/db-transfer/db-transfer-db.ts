@@ -5,9 +5,12 @@ import * as mysql from 'mysql2/promise';
 import { Client, types as pgTypes } from 'pg';
 import {
   ColumnKind,
+  ColumnLimit,
   DbKind,
   mysqlColumnKind,
+  mysqlColumnLimit,
   postgresColumnKind,
+  postgresOverLimitCondition,
   quoteIdent,
   TableInfo,
   TablePlan,
@@ -200,7 +203,7 @@ class MysqlSide extends BaseSide implements DbSide {
       "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_NAME",
     );
     const columns = await this.query(
-      'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS dt, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION',
+      'SELECT TABLE_NAME AS t, COLUMN_NAME AS c, DATA_TYPE AS dt, COLUMN_TYPE AS ct, CHARACTER_MAXIMUM_LENGTH AS ml, CHARACTER_OCTET_LENGTH AS ol, IS_NULLABLE AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION',
     );
     const keys = await this.query(
       "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'PRIMARY' ORDER BY TABLE_NAME, ORDINAL_POSITION",
@@ -215,6 +218,12 @@ class MysqlSide extends BaseSide implements DbSide {
             name: String(c.c),
             kind: mysqlColumnKind(String(c.dt)),
             nullable: c.n === 'YES',
+            limit: mysqlColumnLimit({
+              dataType: String(c.dt),
+              columnType: String(c.ct),
+              maxChars: c.ml as number | string | null,
+              maxBytes: c.ol as number | string | null,
+            }),
           })),
         primaryKey: keys.filter((k) => k.t === name).map((k) => String(k.c)),
       };
@@ -389,6 +398,18 @@ class PostgresSide extends BaseSide implements DbSide {
     return kind === 'date'
       ? `to_char(${expr}, 'YYYY-MM-DD')`
       : `to_char(${expr}, 'YYYY-MM-DD HH24:MI:SS.US')`;
+  }
+
+  /** MySQL 컬럼 한도를 넘는 행 수(역방향 이전 사전 점검). 값은 읽지 않는다. */
+  async countOverLimit(
+    table: string,
+    column: string,
+    limit: ColumnLimit,
+  ): Promise<number> {
+    const rows = await this.query(
+      `SELECT COUNT(*) AS n FROM ${this.q(table)} WHERE ${postgresOverLimitCondition(this.q(column), limit)}`,
+    );
+    return Number(rows[0].n);
   }
 
   /** SERIAL 시퀀스를 각 테이블의 MAX(id)로 맞춘다(id를 그대로 옮기면 시퀀스는 1에 남는다). 맞춘 개수를 돌려준다. */
