@@ -7,7 +7,7 @@
 ## 구조
 
 ```
-apps/backend/        백엔드(NestJS 10, MySQL·TypeORM(DB_TYPE=postgres로 PostgreSQL도), Gemini). menu-ranker 기록 보존 이동
+apps/backend/        백엔드(NestJS 10, TypeORM(운영 PostgreSQL, DB_TYPE=mysql도 지원), Gemini). menu-ranker 기록 보존 이동
 apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← ihyeeun/melo frontend_web/에서 이동
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
@@ -86,7 +86,7 @@ make mobile-dev    # 앱(expo start), Metro METRO_PORT
 
 ### 로컬 DB
 
-주 DB는 `DB_TYPE=mysql|postgres`(기본 `mysql`)로 고른다. 운영은 지금 MySQL이고, PostgreSQL은 이전(#80·#81)을 위해 같은 코드로 돌 수 있게 해 둔 것이다. 각자 PC의 DB 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB(`melo_dev_N`)만 나눈다. 서버는 직접 띄운다. make는 DB 만들기·지우기만 한다. 아래 make 타깃은 `DB_TYPE=postgres`를 붙이면 PostgreSQL을 쓴다.
+주 DB는 `DB_TYPE=mysql|postgres`(기본 `mysql`)로 고른다. 운영은 2026-12-12부터 PostgreSQL이다(#13). 로컬 기본값은 아직 `mysql`이고, MySQL 지원은 운영 관찰이 끝난 뒤 따로 정리한다. 각자 PC의 DB 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB(`melo_dev_N`)만 나눈다. 서버는 직접 띄운다. make는 DB 만들기·지우기만 한다. 아래 make 타깃은 `DB_TYPE=postgres`를 붙이면 PostgreSQL을 쓴다.
 
 ```sh
 make db-create     # 이 이슈의 DB(make dev-env의 DB_NAME) 만들기
@@ -183,14 +183,14 @@ SSH 호스트는 `PROD_SSH_HOST`(기본 `melo-prod`)다. 각자 `~/.ssh/config`�
 
 ```
 Host melo-prod
-  HostName <EC2 호스트>
+  HostName <EC2 탄력적 IP>   # 2026-12-12부터 고정 IP(#18). 옛 자동 할당 IP는 더 이상 쓰지 않는다
   User ubuntu
   IdentityFile ~/.ssh/<EC2 접속 키>
 ```
 
 ### PostgreSQL 전환(MySQL → PostgreSQL)
 
-운영 주 DB를 RDS MySQL에서 RDS PostgreSQL(`melo-vector` 인스턴스의 새 DB)로 옮기는 절차는 `apps/backend/docs/postgres-cutover.md`에 있다(메인 체크아웃에서, 단계마다 사용자 승인). EC2에서는 `mysqldump`·`psql`만 돌리고, 행 이전과 검증은 노트북의 로컬 DB 사이에서 한다.
+운영 주 DB를 RDS MySQL에서 RDS PostgreSQL(`melo-vector` 인스턴스의 `melo` DB)로 옮긴 절차(2026-12-12 전환, 쓰기 중단 약 9분 30초, 결과는 #13)와 되돌리기는 `apps/backend/docs/postgres-cutover.md`에 있다(메인 체크아웃에서, 단계마다 사용자 승인). EC2에서는 `mysqldump`·`psql`만 돌리고, 행 이전과 검증은 노트북의 로컬 DB 사이에서 한다.
 
 ```sh
 make db-transfer-pg-schema TRANSFER_PG_DB=<이름>    # 로컬 PostgreSQL에 DB를 만들고 baseline만 적용(.env 안 씀)
