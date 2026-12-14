@@ -79,7 +79,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - 앱을 추가·이동하면 → 루트 `package.json`의 `workspaces`(`apps/*`·`packages/*` 밖이면), 루트에서 `npm install`로 `package-lock.json` 갱신, `Makefile`의 앱 타깃·`CHECK_TARGETS`, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`, 루트 `.vscode/settings.json`의 `eslint.workingDirectories`(ESLint를 쓰는 앱이면).
 - 의존성을 추가·변경하면 → 루트에서 `npm install --install-strategy=nested <패키지> -w <workspace>`로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다. `nested`를 빼면 npm이 새 패키지를 루트로 올리면서 다른 앱의 더 오래된 같은 패키지를 지워 버전이 바뀐다(#5에서 확인). lock diff에서 기존 항목이 바뀌지 않았는지 확인한다.
 - `.github/workflows/deploy.yml`의 `on.push.paths`를 바꾸면 → 같은 파일 `Refuse stale commit` 단계의 `git log` 경로와 `apps/backend/docs/deployment.md` "언제 배포되나"도.
-- `.github/workflows/ci.yml`의 job 이름(`name:`)을 바꾸거나 job을 추가·삭제하거나 `on:`에 경로 필터를 넣으면 → ruleset `main 보호`의 필수 검사 목록(`gh api repos/melo-app/melo/rulesets`)도 같이 고친다. 필수 검사 이름이 실제 job과 다르거나 그 job이 돌지 않는 PR은 "대기"로 남아 머지되지 않는다(#101).
+- `.github/workflows/ci.yml`에서 main 대상 PR에 보고되는 체크 이름이나 실행 여부가 바뀌면 → ruleset `main 보호`의 필수 검사 목록(`gh api repos/melo-app/melo/rulesets`)도 같이 고친다. 해당하는 변경: job `name:`, matrix `label`·항목(체크 이름이 `backend db test (<label>)`), job 추가·삭제, `on:`의 `pull_request` 트리거·`branches`·경로 필터, merge queue 도입(`merge_group` 트리거 필요). 필수 검사 이름이 보고되지 않는 PR은 "대기"로 남아 머지되지 않고 우회도 없다(#101).
 - 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
 ## 설명 규칙
