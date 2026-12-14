@@ -202,6 +202,19 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
     });
   });
 
+  (DB_TEST_TYPE === 'postgres' ? it : it.skip)(
+    '검색 인덱스를 추가해도 아주 긴 브랜드를 저장할 수 있다(PostgreSQL citext는 길이 제한이 없다)',
+    async () => {
+      // btree 인덱스는 압축 뒤에도 약 2,700바이트를 넘는 값을 거부한다. 잘 압축되지 않게 서로 다른 한글 1,500자를 쓴다.
+      const brand = Array.from({ length: 1500 }, (_, index) =>
+        String.fromCharCode(0xac00 + ((index * 7919) % 11172)),
+      ).join('');
+      await addMenu('긴 브랜드 메뉴', { brand });
+      const found = await post('/home/searchInBrand', { brand, input: ' ' });
+      expect(namesOf(found)).toEqual(['긴 브랜드 메뉴']);
+    },
+  );
+
   // MySQL은 helper가 원래 조건을 그대로 돌려주므로(src/config/db-dialect.spec.ts) PostgreSQL에서만 비교한다.
   const describePostgres =
     DB_TEST_TYPE === 'postgres' ? describe : describe.skip;

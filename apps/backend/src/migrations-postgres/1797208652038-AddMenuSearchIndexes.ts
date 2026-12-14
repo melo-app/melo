@@ -16,8 +16,15 @@ const TRIGRAM_COLUMNS = [
   'brand',
   'category',
 ];
-// 정확 일치·접두 일치(LIKE '키워드(%')용. text_pattern_ops라야 DB 로케일과 상관없이 접두 LIKE에 쓰인다.
-const LOWER_COLUMNS = ['name', 'brand'];
+// 정확 일치·접두 일치용 LOWER 식 인덱스.
+// - name: 접두 일치(LIKE '키워드(%')에도 쓰므로 btree. text_pattern_ops라야 DB 로케일과 상관없이 접두 LIKE에 쓰인다.
+// - brand: 정확 일치에만 쓰므로 hash. btree는 한 값이 약 2,700바이트(한글 900자)를 넘으면 저장을 거부하는데,
+//   citext에는 길이 제한이 없고 brand에는 지금까지 인덱스가 없어, btree를 걸면 저장되던 값이 실패하게 된다.
+//   name은 search_name·canonical_name btree(baseline)에 이미 같은 한도가 있다.
+const LOWER_INDEXES = [
+  { column: 'name', method: 'btree', operatorClass: ' text_pattern_ops' },
+  { column: 'brand', method: 'hash', operatorClass: '' },
+];
 
 export class AddMenuSearchIndexes1797208652038 implements MigrationInterface {
   name = 'AddMenuSearchIndexes1797208652038';
@@ -31,9 +38,9 @@ export class AddMenuSearchIndexes1797208652038 implements MigrationInterface {
         `CREATE INDEX "IDX_menu_${column}_trgm" ON "menu" USING gin ((CAST("${column}" AS text)) gin_trgm_ops)`,
       );
     }
-    for (const column of LOWER_COLUMNS) {
+    for (const { column, method, operatorClass } of LOWER_INDEXES) {
       await queryRunner.query(
-        `CREATE INDEX "IDX_menu_${column}_lower" ON "menu" (LOWER(CAST("${column}" AS text)) text_pattern_ops)`,
+        `CREATE INDEX "IDX_menu_${column}_lower" ON "menu" USING ${method} (LOWER(CAST("${column}" AS text))${operatorClass})`,
       );
     }
     // 식 인덱스의 통계는 ANALYZE 전까지 없어, 그동안 플래너가 행 수를 잘못 짐작한다.
@@ -42,7 +49,7 @@ export class AddMenuSearchIndexes1797208652038 implements MigrationInterface {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     await this.limitLockWait(queryRunner);
-    for (const column of [...LOWER_COLUMNS].reverse()) {
+    for (const { column } of [...LOWER_INDEXES].reverse()) {
       await queryRunner.query(`DROP INDEX "IDX_menu_${column}_lower"`);
     }
     for (const column of [...TRIGRAM_COLUMNS].reverse()) {

@@ -82,7 +82,7 @@ export function containsIgnoreCase(
 }
 
 /**
- * 접두 일치(`키워드(%`). PostgreSQL에서는 LOWER 식의 btree 인덱스(IDX_menu_*_lower)를 쓴다.
+ * 접두 일치(`키워드(%`). PostgreSQL에서는 LOWER 식의 btree 인덱스(IDX_menu_name_lower)를 쓴다.
  * citext LIKE도 양쪽을 DB 로케일로 소문자로 바꿔 비교하므로 결과가 같다.
  * 인덱스는 첫 와일드카드(%·_) 앞까지만 쓰므로, 패턴 앞쪽 고정 문구의 _는 likeLiteral로 감싼다.
  */
@@ -99,7 +99,7 @@ export function startsWithIgnoreCase(
   ];
 }
 
-/** 정확 일치. PostgreSQL에서는 startsWithIgnoreCase와 같은 btree 인덱스를 쓴다. */
+/** 정확 일치. PostgreSQL에서는 LOWER 식 인덱스(IDX_menu_*_lower)를 쓴다. */
 export function equalsIgnoreCase(
   column: string,
   parameterName: string,
