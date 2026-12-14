@@ -241,11 +241,11 @@ TRANSFER_PG_DB    ?= $(DB_NAME)
 TRANSFER_ARGS      = --mysql-db $(TRANSFER_MYSQL_DB) --pg-db $(TRANSFER_PG_DB) --host $(LOCAL_DB_HOST) --mysql-port $(LOCAL_MYSQL_PORT) --pg-port $(LOCAL_PG_PORT)
 
 .PHONY: db-transfer-pg-schema db-transfer db-transfer-verify
-# 이전 대상 PostgreSQL을 준비한다: TRANSFER_PG_DB가 없으면 만들고 baseline(src/migrations-postgres)만 적용한다.
+# 이전 대상 PostgreSQL을 준비한다: TRANSFER_PG_DB가 없으면 만들고 마이그레이션(src/migrations-postgres)만 적용한다.
 # 접속 값(DB_TYPE·DB_HOST…·DB_SSL*)은 모두 셸로 넘긴다. CLI의 dotenv는 override 없이 읽어 이미 있는 셸 값을 덮지 않으므로
 # .env가 다른 DB를 가리키는 메인 체크아웃에서도 운영 전환용 로컬 DB(예: melo_dev_cutover)를 만들 수 있다.
 # datasource의 dotenv/config는 DOTENV_CONFIG_PATH=/dev/null로 .env를 아예 읽지 않게 한다.
-db-transfer-pg-schema: install ## 로컬 PostgreSQL에 TRANSFER_PG_DB를 만들고 baseline만 적용(이전 대상 준비, .env 안 씀)
+db-transfer-pg-schema: install ## 로컬 PostgreSQL에 TRANSFER_PG_DB를 만들고 마이그레이션만 적용(이전 대상 준비, .env 안 씀)
 	@case "$(LOCAL_DB_HOST)" in 127.0.0.1|localhost) ;; *) echo "LOCAL_DB_HOST($(LOCAL_DB_HOST))가 로컬이 아니라 중단합니다" >&2; exit 1;; esac
 	@case "$(TRANSFER_PG_DB)" in *[!A-Za-z0-9_]*|'') echo "TRANSFER_PG_DB는 영문·숫자·_만 씁니다" >&2; exit 1;; esac
 	@if [ "$$($(PSQL) -X -q -At -v ON_ERROR_STOP=1 -h $(LOCAL_DB_HOST) -p $(LOCAL_PG_PORT) -d postgres -c "SELECT 1 FROM pg_database WHERE datname = '$(TRANSFER_PG_DB)'")" = 1 ]; then \
