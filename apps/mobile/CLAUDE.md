@@ -49,7 +49,10 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 
 ## 빌드·배포·환경변수
 
-- EAS(`eas.json`): `development`(dev client, 내부 배포), `preview`(내부 배포, 채널 `preview`), `production`(빌드 번호 자동 증가, 채널 `production`). `appVersionSource: remote`라 빌드 번호는 EAS가 관리한다. 제출은 `eas submit`의 `production` 프로필.
+- EAS(`eas.json`): `development`(dev client, 내부 배포), `preview`(내부 배포, 채널 `preview`), `production`(빌드 번호 자동 증가, 채널 `production`). `appVersionSource: remote`라 빌드 번호는 EAS가 관리한다. 제출은 `eas submit`의 `production` 프로필. `requireCommit: true`라 커밋하지 않은 변경이 있으면 `eas build`가 커밋을 요구한다(로컬 빌드도 커밋한 상태에서).
+- **출시 빌드**(#104): `app.config.ts`의 `version`을 올린 PR이 `main`에 머지되면 `.github/workflows/mobile-release.yml`이 EAS production 빌드를 만든다. iOS는 `--auto-submit`으로 TestFlight까지 올리고(`eas.json`의 `submit.production.ios.ascAppId`와 EAS에 등록한 App Store Connect API 키로 비대화형 제출), Android는 `.aab`만 만든다. 그다음은 사람이 한다: App Store Connect(새 버전 → 빌드 선택 → 출시 노트 → 심사 제출), Play Console(Expo 빌드 페이지에서 `.aab` 받기 → 업로드 → 출시 노트 → 검토 제출). version을 올리지 않은 머지는 빌드하지 않는다(`scripts/release-version.sh`가 push 직전 `main`과 version을 비교, 테스트 `make mobile-release-test`). version을 올린 PR은 머지가 곧 스토어 빌드라 사용자가 직접 머지한다. 실행 직전 승인을 받으려면 GitHub environment `mobile-release`에 Required reviewers를 건다(사용자 단계). 필요한 것: `EXPO_TOKEN`(environment `mobile-release`의 secret 권장, 저장소 secret도 됨), EAS에 등록한 App Store Connect API 키, EAS `production` 환경변수.
+- 출시 빌드가 실패하면(사용자 승인 후): 빌드는 성공하고 iOS 제출만 실패했으면 다시 빌드하지 말고 `eas submit -p ios --profile production --id <빌드 ID>`로 제출만 다시 한다. 빌드가 실패했으면 Actions에서 실패한 job을 다시 실행하거나 수동 실행(workflow_dispatch, main, 플랫폼 선택)으로 다시 빌드한다. Actions job을 취소하거나 시간이 넘어도 EAS 서버의 빌드·제출은 따로 계속되므로 다시 돌리기 전에 Expo 대시보드에서 상태를 본다.
+- **version 규칙**: 스토어에 낼 때만 올린다(`x.y.z`, 내리면 판정 스크립트가 실패한다). JS만 바뀐 수정은 version을 그대로 두고 OTA로 낸다. `runtimeVersion`이 `appVersion` 정책이라 OTA는 같은 version의 빌드만 받는다. 그래서 네이티브 변경(권한·네이티브 모듈·config plugin·SDK)은 같은 PR에서 version을 올린다. 올리지 않고 머지한 뒤 `main`에서 OTA를 내면 새 네이티브 코드를 기대하는 JS가 옛 빌드에 내려가 크래시한다. 반대로 version을 올린 뒤 출시 전까지 `main`에서 낸 OTA는 새 version에만 가므로, 옛 version 사용자에게 급한 JS 수정을 보내려면 옛 version 커밋에서 OTA를 내야 한다(출시 태그·브랜치는 아직 없다). 이 규칙을 기계로 검사하는 일(fingerprint)은 후속 과제다.
 - OTA: `npm run update:production`이 `eas update --channel production`을 올리고 Sentry 소스맵을 올린다. EAS·스토어 쓰기는 루트 규칙대로 사용자 승인 후에만.
 - `EXPO_PUBLIC_*`(`.env.example` 참고)는 번들에 그대로 들어가는 공개값이다. 빌드 때는 EAS 환경(`development`/`preview`/`production`)의 변수를 쓴다(확인 필요).
 - 로컬 네이티브 실행(`npm run ios`/`android`)은 Xcode·Android Studio가 필요하다. EAS 빌드는 로컬·CI 검사 대상이 아니다.
@@ -61,7 +64,10 @@ plugins/with-health-connect-android.js   Health Connect 설정 config plugin
 - 앱 → 웹 이벤트 이름·`window.__MELO_*` 값을 바꾸면 → 웹 `webNavigationCommand.ts`, `AppUpdateToastBridge.tsx`, `analytics.ts`·`useCurrentLocation.ts`(`MELO_APP_FOREGROUND`), `StackflowRuntime.tsx`(`__MELO_APP_ENTRY__`)도.
 - 백엔드 API(경로·DTO)가 바뀌어 `make generate`로 생성 타입이 바뀌면 → `make mobile-typecheck`로 `postApi`·`postPublicApi` 호출부와 `appleLogin.tsx`(애플 콜백 응답 타입)를 확인한다. GET 등 POST 밖의 API를 앱이 직접 부르게 되면 `publicApi.ts`에 같은 방식의 함수를 추가한다.
 - 토큰 저장 키·refresh 흐름을 바꾸면 → `apiClient.ts`, `requestFromWeb.ts`, `handleWebMessage.ts`의 세션 종료 목록, `app/_layout.tsx`의 부팅 확인을 같이 본다. 백엔드 인증 응답 형태(`data.accessToken`·`data.refreshToken`)는 계약이다.
-- 권한·네이티브 모듈·config plugin(`app.config.ts`의 `plugins`, `ios.infoPlist`, `android.permissions`)을 바꾸면 → `version`을 올린 스토어 빌드가 필요하다(OTA로 안 바뀐다).
+- 권한·네이티브 모듈·config plugin(`app.config.ts`의 `plugins`, `ios.infoPlist`, `android.permissions`)을 바꾸면 → `version`을 올린 스토어 빌드가 필요하다(OTA로 안 바뀐다). version을 올린 PR이 `main`에 머지되면 바로 스토어 빌드가 돈다(위 "출시 빌드").
+- `app.config.ts`의 `version` 줄 형식(최상위 `  version: "x.y.z",` 한 줄)을 바꾸면 → `scripts/release-version.sh`와 `scripts/test-release-version.sh`도 고친다(실제 파일을 읽는 테스트가 먼저 실패한다).
+- `eas.json`의 production 빌드·제출 프로필을 바꾸면 → 이 파일 "출시 빌드"와 루트 `README.md` "배포" 표도. 워크플로(`.github/workflows/mobile-release.yml`)를 바꿀 때의 연쇄 수정은 루트 `CLAUDE.md` "X를 바꾸면 Y도".
+- 로컬 `eas-cli` 버전을 올리면 → `eas.json`의 `cli.version`과 워크플로의 `eas-version`(지금 18.5.0)도 맞춘다. 로컬과 CI가 같은 CLI로 빌드하게 하려는 것이다.
 - `EXPO_PUBLIC_*`를 추가하면 → `.env.example`, EAS 환경변수(사용자 단계), 이 파일.
 - 웹 운영 도메인이 바뀌면 → `EXPO_PUBLIC_WEB_APP_URL`, `app.config.ts`의 `APP_LINK_HOST`(Android 앱 링크), 웹 `public/.well-known/assetlinks.json`(Android 앱 링크 검증).
 

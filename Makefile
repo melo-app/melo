@@ -18,7 +18,7 @@ DEV_DB_PREFIX       := melo
 # (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
 GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-lint backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint web-deploy-test mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-lint backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint web-deploy-test mobile-typecheck mobile-lint mobile-release-test
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -131,7 +131,7 @@ web-deploy-test: ## 웹 배포 판정 스크립트 테스트(main의 웹 관련 
 # Expo SDK 54는 npm workspaces를 자동으로 인식한다(Metro가 루트까지 감시). 의존성은 apps/mobile/node_modules에 있다.
 MOBILE := apps/mobile
 
-.PHONY: mobile-typecheck mobile-lint mobile-dev
+.PHONY: mobile-typecheck mobile-lint mobile-dev mobile-release-test
 mobile-typecheck: install ## 앱 타입 검사(tsc --noEmit)
 	npm exec -w $(MOBILE) -- tsc --noEmit
 
@@ -140,6 +140,10 @@ mobile-lint: install ## 앱 lint(expo lint)
 
 mobile-dev: ## 앱 개발 서버(expo start, Metro 포트 METRO_PORT)
 	npm run start -w $(MOBILE) -- --port $(METRO_PORT)
+
+# 출시 빌드 판정 스크립트(.github/workflows/mobile-release.yml이 부름)를 임시 git 저장소로 검사한다. EAS에 접속하지 않는다(#104).
+mobile-release-test: ## 앱 출시 빌드 판정 스크립트 테스트(app.config.ts version을 올린 머지만 스토어 빌드)
+	bash $(MOBILE)/scripts/test-release-version.sh
 
 # ---- 로컬 DB(이슈별 DB melo_dev_N, MySQL 또는 PostgreSQL) ----
 # 각자 PC의 DB 서버 하나를 모든 worktree가 함께 쓰고, 이슈마다 DB만 나눈다(#3 결정). 서버를 띄우는 타깃은 없다.
