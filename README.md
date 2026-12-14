@@ -117,7 +117,7 @@ MySQL 8 서버(Linux·WSL은 apt `mysql-server`, macOS는 Docker Desktop이나 H
 
 #### PostgreSQL
 
-PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이나 Homebrew). `citext` 확장(대소문자 무시 문자열, apt는 `postgresql-contrib`에 들어 있다)을 baseline 마이그레이션이 켠다.
+PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이나 Homebrew). `citext`(대소문자 무시 문자열)·`pg_trgm`(메뉴 검색 인덱스) 확장을 마이그레이션이 켠다(apt는 `postgresql-contrib`에 들어 있다).
 
 1. OS 사용자 이름과 같은 role을 DB 생성 권한(`CREATEDB`)과 비밀번호로 만든다. 이슈 DB는 이 role이 만들어 주인이 되므로 따로 권한을 주지 않는다.
 
@@ -132,7 +132,7 @@ PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이�
 
 ### 날짜 통합 테스트(실제 DB)
 
-`make backend-db-test`는 로컬 DB에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). `DB_TYPE=postgres`를 붙이면 같은 테스트를 PostgreSQL에서 돌린다. 두 DB에서 기대값이 같다는 것이 PostgreSQL 이전(#80)에서 동작이 같다는 근거다.
+`make backend-db-test`는 로컬 DB에 붙어 날짜가 "입력 → DB 원시 값 → API 응답"으로 어떻게 바뀌는지 검사한다(`apps/backend/test/db/`). `DB_TYPE=postgres`를 붙이면 같은 테스트를 PostgreSQL에서 돌린다. 두 DB에서 기대값이 같다는 것이 PostgreSQL 이전(#80)에서 동작이 같다는 근거다. 메뉴 검색의 결과·순서와 PostgreSQL 검색 인덱스 사용 여부도 함께 검사한다.
 
 - 실행할 때마다 이 이슈의 DB(`DB_NAME`)를 **지우고 다시 만든 뒤** 마이그레이션을 적용한다. 개발 데이터가 있으면 사라진다.
 - 호스트가 `127.0.0.1`·`localhost`이고 DB 이름이 `melo_dev_<번호>`일 때만 돈다. 메인 체크아웃 개발 DB `melo_dev_0`(main·이슈 번호 없는 브랜치)은 CI에서만 허용하므로 이슈 브랜치 worktree에서 실행한다. 계정은 `DB_TEST_USERNAME`·`DB_TEST_PASSWORD` 환경변수, 없으면 MySQL은 `~/.my.cnf`의 `[client]`, PostgreSQL은 OS 사용자 이름 + `~/.pgpass`를 쓴다. 앱의 `.env`·`DB_*`는 읽지 않는다.
@@ -193,7 +193,7 @@ Host melo-prod
 운영 주 DB를 RDS MySQL에서 RDS PostgreSQL(`melo-vector` 인스턴스의 `melo` DB)로 옮긴 절차(2026-12-12 전환, 쓰기 중단 약 9분 30초, 결과는 #13)와 되돌리기는 `apps/backend/docs/postgres-cutover.md`에 있다(메인 체크아웃에서, 단계마다 사용자 승인). EC2에서는 `mysqldump`·`psql`만 돌리고, 행 이전과 검증은 노트북의 로컬 DB 사이에서 한다.
 
 ```sh
-make db-transfer-pg-schema TRANSFER_PG_DB=<이름>    # 로컬 PostgreSQL에 DB를 만들고 baseline만 적용(.env 안 씀)
+make db-transfer-pg-schema TRANSFER_PG_DB=<이름>    # 로컬 PostgreSQL에 DB를 만들고 마이그레이션만 적용(.env 안 씀)
 make db-transfer TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>          # 로컬 MySQL → 로컬 PostgreSQL(TRANSFER_FROM=postgres면 반대)
 make db-transfer-verify TRANSFER_MYSQL_DB=<이름> TRANSFER_PG_DB=<이름>   # 행 수·합계·전체 행 해시·날짜 표본·시퀀스 비교
 ```

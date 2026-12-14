@@ -141,7 +141,15 @@ import {
 } from './dto/request-dto/recent-analysis-request-dto';
 import { RecentAnalysisResponseDto } from './dto/response-dto/recent-analysis-response-dto';
 import { RegisteredMenuListRequestDto } from './dto/request-dto/registered-menu-list-request-dto';
-import { dateOf, pessimisticWriteLock } from '../config/db-dialect';
+import {
+  containsIgnoreCase,
+  dateOf,
+  equalsIgnoreCase,
+  inIgnoreCase,
+  likeLiteral,
+  pessimisticWriteLock,
+  startsWithIgnoreCase,
+} from '../config/db-dialect';
 
 const FOOD_IMAGE_RECOGNITION_FAILURE_MESSAGES = {
   LOW_IMAGE_QUALITY: 'food image quality is too low',
@@ -988,10 +996,10 @@ export class HomeService {
     const exactParentheticalPatterns = [
       `${keyword}(%`,
       `${keyword} (%`,
-      `(식약처_음식) ${keyword}(%`,
-      `(식약처_음식) ${keyword} (%`,
-      `(식약처_가공) ${keyword}(%`,
-      `(식약처_가공) ${keyword} (%`,
+      `${likeLiteral('(식약처_음식)')} ${keyword}(%`,
+      `${likeLiteral('(식약처_음식)')} ${keyword} (%`,
+      `${likeLiteral('(식약처_가공)')} ${keyword}(%`,
+      `${likeLiteral('(식약처_가공)')} ${keyword} (%`,
     ];
     const rawFetchLimit = Math.min(limit * 4 + 1, 401);
     const buildSearchQuery = () => {
@@ -1008,40 +1016,62 @@ export class HomeService {
         .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
         .andWhere(
           new Brackets((qb) => {
-            qb.where('menu.name LIKE :keyword', {
-              keyword: keywordPattern,
-            }).orWhere('menu.brand = :brandKeyword', {
-              brandKeyword: keyword,
-            });
+            qb.where(
+              ...containsIgnoreCase('menu.name', 'keyword', keywordPattern),
+            ).orWhere(
+              ...equalsIgnoreCase('menu.brand', 'brandKeyword', keyword),
+            );
 
             if (searchName) {
-              qb.orWhere('menu.search_name LIKE :searchNamePattern', {
-                searchNamePattern,
-              });
+              qb.orWhere(
+                ...containsIgnoreCase(
+                  'menu.search_name',
+                  'searchNamePattern',
+                  searchNamePattern,
+                ),
+              );
             }
 
             if (canonicalName) {
-              qb.orWhere('menu.canonical_name LIKE :canonicalNamePattern', {
-                canonicalNamePattern,
-              });
+              qb.orWhere(
+                ...containsIgnoreCase(
+                  'menu.canonical_name',
+                  'canonicalNamePattern',
+                  canonicalNamePattern,
+                ),
+              );
             }
 
             if (keywordTokens.length > 1) {
               qb.orWhere(
                 new Brackets((tokenQb) => {
                   keywordTokens.forEach((token, index) => {
+                    const parameterName = `searchToken${index}`;
+                    const tokenPattern = `%${token}%`;
                     tokenQb.andWhere(
                       new Brackets((fieldQb) => {
                         fieldQb
-                          .where(`menu.name LIKE :searchToken${index}`, {
-                            [`searchToken${index}`]: `%${token}%`,
-                          })
-                          .orWhere(`menu.brand LIKE :searchToken${index}`, {
-                            [`searchToken${index}`]: `%${token}%`,
-                          })
-                          .orWhere(`menu.category LIKE :searchToken${index}`, {
-                            [`searchToken${index}`]: `%${token}%`,
-                          });
+                          .where(
+                            ...containsIgnoreCase(
+                              'menu.name',
+                              parameterName,
+                              tokenPattern,
+                            ),
+                          )
+                          .orWhere(
+                            ...containsIgnoreCase(
+                              'menu.brand',
+                              parameterName,
+                              tokenPattern,
+                            ),
+                          )
+                          .orWhere(
+                            ...containsIgnoreCase(
+                              'menu.category',
+                              parameterName,
+                              tokenPattern,
+                            ),
+                          );
                       }),
                     );
                   });
@@ -1058,51 +1088,67 @@ export class HomeService {
       return menuQuery;
     };
 
-    const exactMenus =
-      cursor === undefined
-        ? await this.menuRepository
-            .createQueryBuilder('menu')
-            .leftJoinAndSelect('menu.user', 'user')
-            .where(
-              new Brackets((qb) => {
-                qb.where('user.id IS NULL').orWhere('user.id = :userId', {
-                  userId: user.id,
-                });
-              }),
-            )
-            .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
-            .andWhere(
-              new Brackets((qb) => {
-                qb.where('menu.name IN (:...exactNameCandidates)', {
-                  exactNameCandidates,
-                });
-                if (searchName) {
-                  qb.orWhere('menu.search_name = :searchName', {
-                    searchName,
-                  });
-                }
-                if (canonicalName) {
-                  qb.orWhere('menu.canonical_name = :canonicalName', {
-                    canonicalName,
-                  });
-                }
+    let exactMenus: MenuEntity[] = [];
+    if (cursor === undefined) {
+      const exactMenuQuery = this.menuRepository
+        .createQueryBuilder('menu')
+        .leftJoinAndSelect('menu.user', 'user')
+        .where(
+          new Brackets((qb) => {
+            qb.where('user.id IS NULL').orWhere('user.id = :userId', {
+              userId: user.id,
+            });
+          }),
+        )
+        .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
+        .andWhere(
+          new Brackets((qb) => {
+            qb.where(
+              ...inIgnoreCase(
+                'menu.name',
+                'exactNameCandidates',
+                exactNameCandidates,
+              ),
+            );
+            if (searchName) {
+              qb.orWhere('menu.search_name = :searchName', {
+                searchName,
+              });
+            }
+            if (canonicalName) {
+              qb.orWhere('menu.canonical_name = :canonicalName', {
+                canonicalName,
+              });
+            }
 
-                exactParentheticalPatterns.forEach((pattern, index) => {
-                  qb.orWhere(`menu.name LIKE :exactParenthetical${index}`, {
-                    [`exactParenthetical${index}`]: pattern,
-                  });
-                });
-              }),
-            )
-            .orderBy(
-              isGenericPlainSaltName(keyword)
-                ? `CASE WHEN menu.id = ${PREFERRED_REFINED_SALT_MENU_ID} THEN 0 ELSE 1 END`
-                : 'menu.id',
-              'ASC',
-            )
-            .take(rawFetchLimit)
-            .getMany()
-        : [];
+            exactParentheticalPatterns.forEach((pattern, index) => {
+              qb.orWhere(
+                ...startsWithIgnoreCase(
+                  'menu.name',
+                  `exactParenthetical${index}`,
+                  pattern,
+                ),
+              );
+            });
+          }),
+        );
+
+      // 일반 소금 검색은 정제염을 맨 앞에 둔다. join + take()에서 TypeORM은 orderBy 문자열의 첫 점 앞을 별칭으로
+      // 읽으므로 CASE 식을 orderBy에 바로 넣으면 오류가 난다. 계산 컬럼으로 select하고 그 별칭으로 정렬한다.
+      if (isGenericPlainSaltName(keyword)) {
+        exactMenuQuery
+          .addSelect(
+            `CASE WHEN menu.id = ${PREFERRED_REFINED_SALT_MENU_ID} THEN 0 ELSE 1 END`,
+            'refined_salt_order',
+          )
+          .orderBy('refined_salt_order', 'ASC')
+          .addOrderBy('menu.id', 'ASC');
+      } else {
+        exactMenuQuery.orderBy('menu.id', 'ASC');
+      }
+
+      exactMenus = await exactMenuQuery.take(rawFetchLimit).getMany();
+    }
     const remainingRawLimit = Math.max(rawFetchLimit - exactMenus.length, 0);
     const exactMenuIds = exactMenus.map((menu) => menu.id);
     const rawMenuList = this.dedupeMenusById(
@@ -1289,7 +1335,7 @@ export class HomeService {
           }),
         )
         .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
-        .andWhere('menu.brand = :brand', { brand })
+        .andWhere(...equalsIgnoreCase('menu.brand', 'brand', brand))
         .getMany();
 
       return menuList.map((menu) => new MenuSimpleResponseDto(menu));
@@ -1308,10 +1354,8 @@ export class HomeService {
         }),
       )
       .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
-      .andWhere('menu.brand = :brand', { brand })
-      .andWhere('menu.name LIKE :keyword', {
-        keyword: keywordPattern,
-      })
+      .andWhere(...equalsIgnoreCase('menu.brand', 'brand', brand))
+      .andWhere(...containsIgnoreCase('menu.name', 'keyword', keywordPattern))
       .getMany();
 
     return menuList.map((menu) => new MenuSimpleResponseDto(menu));
@@ -2153,7 +2197,7 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
     const searchedBrandRows = await this.menuRepository
       .createQueryBuilder('menu')
       .select('menu.brand', 'brand')
-      .where('menu.brand LIKE :keyword', { keyword: keywordPattern })
+      .where(...containsIgnoreCase('menu.brand', 'keyword', keywordPattern))
       .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
       .andWhere('menu.user IS NULL')
       .groupBy('menu.brand')

@@ -30,7 +30,7 @@
 | `scripts/db-transfer/compare-api.ts` | 같은 사용자의 조회 API 응답 23개를 두 DB로 띄운 서버에서 비교(키 경로별 해시만 저장) |
 | `scripts/db-transfer/pg-table-checksums.sql` | PostgreSQL 두 DB(로컬 ↔ RDS)의 테이블별 행 수·md5와 시퀀스 값. `psql`만으로 돈다 |
 | `scripts/db-transfer/seed-synthetic.ts` | 운영 덤프 없이 스크립트를 시험하는 합성 데이터(경계값) 생성기. 이슈 DB에만 쓴다 |
-| `make db-transfer-pg-schema` | 이름을 정한 로컬 PostgreSQL DB(`TRANSFER_PG_DB`)를 만들고 baseline만 적용. `.env`를 쓰지 않아 메인 체크아웃에서도 쓴다 |
+| `make db-transfer-pg-schema` | 이름을 정한 로컬 PostgreSQL DB(`TRANSFER_PG_DB`)를 만들고 마이그레이션(`src/migrations-postgres`)만 적용. `.env`를 쓰지 않아 메인 체크아웃에서도 쓴다 |
 | `scripts/db-transfer/db-transfer-core.ts`·`db-transfer-db.ts` | 타입 대응·값 변환·정규화(단위 테스트 `db-transfer-core.spec.ts`), DB 연결(로컬 호스트만 허용) |
 
 ### 이전이 다루는 것
