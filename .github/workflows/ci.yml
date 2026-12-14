@@ -1,6 +1,8 @@
 # PR 검사: main 대상 PR과 main push마다 `make check`를 실행한다.
 # 검사 내용은 전부 Makefile(CHECK_TARGETS + hooks-test)에 있으므로 로컬 `make check`와 CI가 같다.
 # 백엔드 운영 배포(EC2)는 deploy.yml이 따로 맡는다(저장소 변수 DEPLOY_ENABLED가 'true'일 때만 돈다).
+# job 이름(name:, db-test는 matrix label이 들어간 이름)은 GitHub ruleset `main 보호`의 필수 검사 이름이다.
+# name·matrix·job 목록·pull_request 트리거를 바꾸면 ruleset도 같이 고친다(루트 CLAUDE.md "X를 바꾸면 Y도", #101).
 name: CI
 
 on:
