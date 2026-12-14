@@ -25,7 +25,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 
 ## 작업 절차
 
-모든 작업은 **이슈 생성 → 새 브랜치 → PR → 이슈 Closing** 순서로 진행한다. `main`에 직접 커밋·푸시하지 않는다(훅이 막는다).
+모든 작업은 **이슈 생성 → 새 브랜치 → PR → 이슈 Closing** 순서로 진행한다. `main`에 직접 커밋·푸시하지 않는다. GitHub ruleset `main 보호`가 막는다: 직접 push·강제 push·삭제 금지, PR 필수(승인 0명, merge commit만), CI 세 job 통과 필수, 우회 없음(#101). 로컬 훅도 main 커밋·push를 막는다.
 
 1. `gh issue create`로 작업 단위 이슈를 만든다(만들기 전 `gh issue list --search`로 중복 확인).
 2. `main`에서 `<타입>/#<이슈번호>-<짧은-설명>` 브랜치(예: `feat/#12-profile-api`).
@@ -79,6 +79,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - 앱을 추가·이동하면 → 루트 `package.json`의 `workspaces`(`apps/*`·`packages/*` 밖이면), 루트에서 `npm install`로 `package-lock.json` 갱신, `Makefile`의 앱 타깃·`CHECK_TARGETS`, `README.md` 구조 표, 새 폴더의 `CLAUDE.md`, 루트 `.vscode/settings.json`의 `eslint.workingDirectories`(ESLint를 쓰는 앱이면).
 - 의존성을 추가·변경하면 → 루트에서 `npm install --install-strategy=nested <패키지> -w <workspace>`로 하고 루트 `package-lock.json`을 함께 커밋한다. 앱 폴더에 `package-lock.json`을 만들지 않는다. `nested`를 빼면 npm이 새 패키지를 루트로 올리면서 다른 앱의 더 오래된 같은 패키지를 지워 버전이 바뀐다(#5에서 확인). lock diff에서 기존 항목이 바뀌지 않았는지 확인한다.
 - `.github/workflows/deploy.yml`의 `on.push.paths`를 바꾸면 → 같은 파일 `Refuse stale commit` 단계의 `git log` 경로와 `apps/backend/docs/deployment.md` "언제 배포되나"도.
+- `.github/workflows/ci.yml`의 job 이름(`name:`)을 바꾸거나 job을 추가·삭제하거나 `on:`에 경로 필터를 넣으면 → ruleset `main 보호`의 필수 검사 목록(`gh api repos/melo-app/melo/rulesets`)도 같이 고친다. 필수 검사 이름이 실제 job과 다르거나 그 job이 돌지 않는 PR은 "대기"로 남아 머지되지 않는다(#101).
 - 공통 규칙을 앱 하나에만 해당하게 바꾸면 → 그 앱 `CLAUDE.md`로 내리고 여기엔 한 줄 포인터만 둔다.
 
 ## 설명 규칙

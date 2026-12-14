@@ -202,7 +202,7 @@ DB 이름 기본값은 이 이슈의 DB(`melo_dev_N`)다. 다른 이름을 쓸 �
 
 ## 작업 방식
 
-이슈 → `<타입>/#<이슈번호>-<설명>` 브랜치 → PR(`Closes #N`) → merge commit 머지. `main` 직접 커밋·push는 훅이 막는다. 세션은 메인 / 계획별 오케스트레이터 / 이슈별 작업자 3단으로 나눈다(`docs/agent-workflow.md`, `CLAUDE.md`).
+이슈 → `<타입>/#<이슈번호>-<설명>` 브랜치 → PR(`Closes #N`) → merge commit 머지. `main`에는 PR로만 들어간다: GitHub ruleset `main 보호`가 직접 push·강제 push·삭제를 막고, CI(`make check`, 두 DB 통합 테스트) 통과를 머지 조건으로 건다(승인 수 0, merge commit만). 세션은 메인 / 계획별 오케스트레이터 / 이슈별 작업자 3단으로 나눈다(`docs/agent-workflow.md`, `CLAUDE.md`).
 
 ## 환경변수
 
