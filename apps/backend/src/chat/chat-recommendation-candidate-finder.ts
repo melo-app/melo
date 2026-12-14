@@ -1,6 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
+import {
+  caseSensitiveText,
+  containsIgnoreCase,
+  likeLiteral,
+  startsWithIgnoreCase,
+} from '../config/db-dialect';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { MenuVectorService } from '../vector/menu-vector.service';
 import { normalizeCompactText } from './menu-text-similarity.util';
@@ -144,9 +150,13 @@ export class ChatRecommendationCandidateFinder {
     );
 
     if (this.shouldUseDefaultRecommendationMenuScope(intent)) {
-      builder.andWhere('menu.name LIKE :defaultMenuNamePrefix', {
-        defaultMenuNamePrefix: `${DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX}%`,
-      });
+      builder.andWhere(
+        ...startsWithIgnoreCase(
+          'menu.name',
+          'defaultMenuNamePrefix',
+          `${likeLiteral(DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX)}%`,
+        ),
+      );
     }
 
     // 브랜드가 지정된 경우 우선 브랜드 필터를 걸어 관련 메뉴만 남깁니다.
@@ -154,15 +164,18 @@ export class ChatRecommendationCandidateFinder {
       builder.andWhere(
         new Brackets((qb) => {
           brandFilters.forEach((brand, index) => {
-            const parameterName = `brand${index}`;
-            const condition = `menu.brand LIKE :${parameterName}`;
+            const condition = containsIgnoreCase(
+              'menu.brand',
+              `brand${index}`,
+              `%${brand}%`,
+            );
 
             if (index === 0) {
-              qb.where(condition, { [parameterName]: `%${brand}%` });
+              qb.where(...condition);
               return;
             }
 
-            qb.orWhere(condition, { [parameterName]: `%${brand}%` });
+            qb.orWhere(...condition);
           });
         }),
       );
@@ -174,14 +187,20 @@ export class ChatRecommendationCandidateFinder {
         new Brackets((qb) => {
           categoryFilters.forEach((category, index) => {
             const parameterName = `category${index}`;
-            const condition = `(menu.category LIKE :${parameterName} OR menu.name LIKE :${parameterName} OR menu.brand LIKE :${parameterName})`;
+            const pattern = `%${category}%`;
+            const condition = `(${['menu.category', 'menu.name', 'menu.brand']
+              .map(
+                (column) =>
+                  containsIgnoreCase(column, parameterName, pattern)[0],
+              )
+              .join(' OR ')})`;
 
             if (index === 0) {
-              qb.where(condition, { [parameterName]: `%${category}%` });
+              qb.where(condition, { [parameterName]: pattern });
               return;
             }
 
-            qb.orWhere(condition, { [parameterName]: `%${category}%` });
+            qb.orWhere(condition, { [parameterName]: pattern });
           });
         }),
       );
@@ -333,19 +352,22 @@ export class ChatRecommendationCandidateFinder {
       return [];
     }
 
+    // 브랜드 표기마다 한 행씩 읽는다. 대소문자만 다른 표기는 MySQL에서는 한 행, PostgreSQL에서는 각각 한 행이지만,
+    // 아래 비교와 호출부가 모두 normalizeCompactText(소문자)로 보므로 결과는 같다(#98).
+    const brandColumn = caseSensitiveText('menu.brand');
     const rows = await this.menuRepository
       .createQueryBuilder('menu')
       .leftJoin('menu.user', 'user')
-      .select('menu.brand', 'brand')
+      .select(brandColumn, 'brand')
       .where('menu.brand IS NOT NULL')
-      .andWhere('menu.brand != :emptyBrand', { emptyBrand: '' })
+      .andWhere(`${brandColumn} != :emptyBrand`, { emptyBrand: '' })
       .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
       .andWhere(
         new Brackets((qb) => {
           qb.where('user.id IS NULL').orWhere('user.id = :userId', { userId });
         }),
       )
-      .groupBy('menu.brand')
+      .groupBy(brandColumn)
       .getRawMany<{ brand: string }>();
 
     const normalizedFilters = brandFilters

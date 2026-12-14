@@ -2220,7 +2220,7 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
     const existingBrand = await this.menuRepository
       .createQueryBuilder('menu')
       .select('menu.brand', 'brand')
-      .where('menu.brand = :brand', { brand })
+      .where(...equalsIgnoreCase('menu.brand', 'brand', brand))
       .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 })
       .andWhere('menu.user IS NULL')
       .getRawOne<{ brand: string }>();

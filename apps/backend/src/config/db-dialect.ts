@@ -136,3 +136,12 @@ export function inIgnoreCase(
 export function likeLiteral(text: string): string {
   return isPostgres ? text.replace(/[\\%_]/g, '\\$&') : text;
 }
+
+/**
+ * 값을 묶거나(GROUP BY) 빈 문자열과 비교할 때 쓰는, 대소문자를 구분하는 문자열 식(#98).
+ * PostgreSQL에서 citext로 묶으면 행을 정렬하면서 비교할 때마다 소문자로 바꿔 menu 전체(27만 행)에서 1초가 넘는다.
+ * 대소문자만 다른 값이 따로 나와도 되는 곳에만 쓴다. MySQL은 원래 컬럼 그대로라 여전히 대소문자를 구분하지 않는다.
+ */
+export function caseSensitiveText(column: string): string {
+  return isPostgres ? asText(column) : column;
+}

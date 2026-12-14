@@ -9,14 +9,17 @@ import {
   WhereCondition,
 } from '../../src/config/db-dialect';
 import { MenuEntity } from '../../src/home/entity/menu.entity';
-import {
-  canonicalizeMenuSearchName,
-  normalizeMenuSearchName,
-  PREFERRED_REFINED_SALT_MENU_ID,
-} from '../../src/utils/menu-name.util';
+import { PREFERRED_REFINED_SALT_MENU_ID } from '../../src/utils/menu-name.util';
 import { createDbTestApp, createDbTestUser, DbTestUser } from './db-test-app';
-import { insertReturningId } from './db-test-sql';
+import { clearMenus, insertTestMenu, TestMenuOptions } from './menu-fixture';
 import { DB_TEST_TYPE } from './pin-db-type';
+import {
+  expressionIndexesIn,
+  explainMenuQueries,
+  INDEX_ONLY_SETTINGS,
+  MENU_FULL_SCAN,
+  withPostgresSettings,
+} from './postgres-plan';
 
 // 대소문자·와일드카드·로케일에 따라 소문자 변환이 다를 수 있는 이름. K는 켈빈 기호(소문자가 ASCII k)다.
 const SPECIAL_NAMES = [
@@ -49,38 +52,8 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
   let dataSource: DataSource;
   let me: DbTestUser;
 
-  const addMenu = async (
-    name: string,
-    options: {
-      id?: number;
-      brand?: string;
-      category?: string;
-      ownerId?: number;
-      isDeleted?: boolean;
-    } = {},
-  ): Promise<number> => {
-    const columns: Record<string, unknown> = {
-      ...(options.id === undefined ? {} : { id: options.id }),
-      data_source: options.ownerId === undefined ? 0 : 1,
-      name,
-      search_name: normalizeMenuSearchName(name),
-      canonical_name: canonicalizeMenuSearchName(name),
-      brand: options.brand ?? null,
-      category: options.category ?? null,
-      unit: 0,
-      weight: 100,
-      unit_quantity: '1인분',
-      calories: 100,
-      is_deleted: options.isDeleted ? 1 : 0,
-      userId: options.ownerId ?? null,
-    };
-    const names = Object.keys(columns);
-    return insertReturningId(
-      dataSource,
-      `INSERT INTO \`menu\` (${names.map((column) => `\`${column}\``).join(', ')}) VALUES (${names.map(() => '?').join(', ')})`,
-      Object.values(columns),
-    );
-  };
+  const addMenu = (name: string, options?: TestMenuOptions) =>
+    insertTestMenu(dataSource, name, options);
 
   const post = async (path: string, body: object) => {
     const response = await request(app.getHttpServer())
@@ -100,6 +73,7 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
     ({ app, dataSource } = await createDbTestApp());
     me = await createDbTestUser(dataSource);
     const other = await createDbTestUser(dataSource);
+    await clearMenus(dataSource);
 
     await addMenu('닭가슴살 샐러드', { brand: 'Melo키친', category: '채소류' });
     await addMenu('(식약처_음식) 닭가슴살');
@@ -220,24 +194,6 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
     DB_TEST_TYPE === 'postgres' ? describe : describe.skip;
 
   describePostgres('PostgreSQL 조건', () => {
-    // 작은 테이블에서도 인덱스를 쓰게 한다. 남는 선택지가 bitmap scan뿐이라 조건에 맞는 인덱스가 있을 때만 쓰인다.
-    const INDEX_ONLY_SETTINGS = [
-      'SET LOCAL enable_seqscan = off',
-      'SET LOCAL enable_indexscan = off',
-      'SET LOCAL enable_indexonlyscan = off',
-    ];
-
-    const withSettings = async <T>(
-      settings: string[],
-      work: (query: DataSource['query']) => Promise<T>,
-    ): Promise<T> =>
-      dataSource.transaction(async (manager) => {
-        for (const setting of settings) await manager.query(setting);
-        return work((text: string, params?: unknown[]) =>
-          manager.query(text, params),
-        );
-      });
-
     const idsOf = async (
       condition: WhereCondition,
       settings: string[] = [],
@@ -248,7 +204,8 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
         .select('menu.id', 'id')
         .where(...condition)
         .getQueryAndParameters();
-      const rows: Array<{ id: number }> = await withSettings(
+      const rows: Array<{ id: number }> = await withPostgresSettings(
+        dataSource,
         settings,
         (query) => query(text, params),
       );
@@ -290,48 +247,18 @@ describe('메뉴 검색(search·searchBrand·searchInBrand)', () => {
     );
 
     it('세 검색 API의 쿼리가 menu 전체 검사 없이 인덱스로 실행될 수 있다', async () => {
-      const captured: Array<[string, unknown[] | undefined]> = [];
-      const spy = jest
-        .spyOn(dataSource.logger, 'logQuery')
-        .mockImplementation((text: string, params?: unknown[]) => {
-          if (text.startsWith('SELECT') && text.includes('"menu" "menu"')) {
-            captured.push([text, params]);
-          }
-        });
-      try {
+      const plans = await explainMenuQueries(dataSource, async () => {
         await search('닭가슴살');
         await search('닭가슴살 샐러드');
         await search('bbq');
         await post('/home/searchBrand', { input: 'bbq' });
         await post('/home/searchInBrand', { brand: 'bbq', input: ' ' });
         await post('/home/searchInBrand', { brand: 'bbq', input: '올리브' });
-      } finally {
-        spy.mockRestore();
-      }
-
-      const plans = await withSettings(INDEX_ONLY_SETTINGS, async (query) => {
-        const texts: string[] = [];
-        for (const [text, params] of captured) {
-          const rows: Array<{ 'QUERY PLAN': string }> = await query(
-            `EXPLAIN ${text}`,
-            params,
-          );
-          texts.push(rows.map((row) => row['QUERY PLAN']).join('\n'));
-        }
-        return texts;
       });
 
       expect(plans.length).toBeGreaterThanOrEqual(6);
-      // 조건에 맞는 인덱스가 없으면 Seq Scan이나, 인덱스를 처음부터 끝까지 읽는 Index Scan이 나온다.
-      for (const plan of plans) {
-        expect(plan).not.toMatch(
-          /(?:Seq Scan|Index (?:Only )?Scan using \S+) on menu\b/,
-        );
-      }
-      const usedIndexes = new Set(
-        plans.join('\n').match(/IDX_menu_\w+_(?:trgm|lower)/g),
-      );
-      expect([...usedIndexes].sort()).toEqual([
+      for (const plan of plans) expect(plan).not.toMatch(MENU_FULL_SCAN);
+      expect(expressionIndexesIn(plans)).toEqual([
         'IDX_menu_brand_lower',
         'IDX_menu_brand_trgm',
         'IDX_menu_canonical_name_trgm',

@@ -1,6 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
+import {
+  containsIgnoreCase,
+  inIgnoreCase,
+  likeLiteral,
+  startsWithIgnoreCase,
+} from '../config/db-dialect';
 import { MenuEntity } from '../home/entity/menu.entity';
 import { MenuVectorService } from '../vector/menu-vector.service';
 import {
@@ -1077,24 +1083,31 @@ ${JSON.stringify(
         .andWhere('menu.is_deleted = :isDeleted', { isDeleted: 0 });
 
       if (matchMode === 'exact') {
-        builder.andWhere('menu.name IN (:...exactCandidateNames)', {
-          exactCandidateNames,
-        });
+        builder.andWhere(
+          ...inIgnoreCase(
+            'menu.name',
+            'exactCandidateNames',
+            exactCandidateNames,
+          ),
+        );
       }
 
       if (matchMode === 'contains') {
         builder.andWhere(
           new Brackets((qb) => {
             searchNames.forEach((searchName, index) => {
-              const parameterName = `candidateName${index}`;
-              const condition = `menu.name LIKE :${parameterName}`;
+              const condition = containsIgnoreCase(
+                'menu.name',
+                `candidateName${index}`,
+                `%${searchName}%`,
+              );
 
               if (index === 0) {
-                qb.where(condition, { [parameterName]: `%${searchName}%` });
+                qb.where(...condition);
                 return;
               }
 
-              qb.orWhere(condition, { [parameterName]: `%${searchName}%` });
+              qb.orWhere(...condition);
             });
           }),
         );
@@ -1108,24 +1121,31 @@ ${JSON.stringify(
             supportedCandidateBrandKeys,
           ))
       ) {
-        builder.andWhere('menu.name LIKE :defaultMenuNamePrefix', {
-          defaultMenuNamePrefix: `${DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX}%`,
-        });
+        builder.andWhere(
+          ...startsWithIgnoreCase(
+            'menu.name',
+            'defaultMenuNamePrefix',
+            `${likeLiteral(DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX)}%`,
+          ),
+        );
       }
 
       if (brandFilters && brandFilters.length > 0) {
         builder.andWhere(
           new Brackets((qb) => {
             brandFilters.forEach((brand, index) => {
-              const parameterName = `fallbackBrand${index}`;
-              const condition = `menu.brand LIKE :${parameterName}`;
+              const condition = containsIgnoreCase(
+                'menu.brand',
+                `fallbackBrand${index}`,
+                `%${brand}%`,
+              );
 
               if (index === 0) {
-                qb.where(condition, { [parameterName]: `%${brand}%` });
+                qb.where(...condition);
                 return;
               }
 
-              qb.orWhere(condition, { [parameterName]: `%${brand}%` });
+              qb.orWhere(...condition);
             });
           }),
         );
@@ -1241,24 +1261,31 @@ ${JSON.stringify(
         );
 
       if (useDefaultPrefix) {
-        builder.andWhere('menu.name LIKE :defaultMenuNamePrefix', {
-          defaultMenuNamePrefix: `${DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX}%`,
-        });
+        builder.andWhere(
+          ...startsWithIgnoreCase(
+            'menu.name',
+            'defaultMenuNamePrefix',
+            `${likeLiteral(DEFAULT_RECOMMENDATION_MENU_NAME_PREFIX)}%`,
+          ),
+        );
       }
 
       if (brandFilters && brandFilters.length > 0) {
         builder.andWhere(
           new Brackets((qb) => {
             brandFilters.forEach((brand, index) => {
-              const parameterName = `normalizedFallbackBrand${index}`;
-              const condition = `menu.brand LIKE :${parameterName}`;
+              const condition = containsIgnoreCase(
+                'menu.brand',
+                `normalizedFallbackBrand${index}`,
+                `%${brand}%`,
+              );
 
               if (index === 0) {
-                qb.where(condition, { [parameterName]: `%${brand}%` });
+                qb.where(...condition);
                 return;
               }
 
-              qb.orWhere(condition, { [parameterName]: `%${brand}%` });
+              qb.orWhere(...condition);
             });
           }),
         );
