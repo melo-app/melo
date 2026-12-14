@@ -49,6 +49,10 @@ describe('db-dialect 문자열 조건(#95)', () => {
     it('고정 문구를 이스케이프하지 않는다', () => {
       expect(dialect.likeLiteral('(식약처_음식)')).toBe('(식약처_음식)');
     });
+
+    it('묶을 때도 원래 컬럼을 쓴다', () => {
+      expect(dialect.caseSensitiveText('menu.brand')).toBe('menu.brand');
+    });
   });
 
   describe('PostgreSQL: 인덱스 식(IDX_menu_*)과 같은 식을 만든다', () => {
@@ -99,6 +103,12 @@ describe('db-dialect 문자열 조건(#95)', () => {
     it('고정 문구의 와일드카드와 역슬래시를 이스케이프한다', () => {
       expect(dialect.likeLiteral('(식약처_음식)')).toBe('(식약처\\_음식)');
       expect(dialect.likeLiteral('100%\\')).toBe('100\\%\\\\');
+    });
+
+    it('대소문자를 구분해 묶는 식은 text로 바꾼 컬럼이다', () => {
+      expect(dialect.caseSensitiveText('menu.brand')).toBe(
+        'CAST(menu.brand AS text)',
+      );
     });
   });
 });
