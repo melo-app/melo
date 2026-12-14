@@ -12,7 +12,7 @@ apps/web/            웹(React 19 + Vite, Vercel). 앱 WebView가 띄운다 ← 
 apps/mobile/         모바일 앱(Expo SDK 54, EAS)                     ← ihyeeun/melo frontend_app/에서 이동
 packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
 .claude/             Claude Code 하네스(훅·스킬·권한)
-.github/             CI(workflows/ci.yml → make check + 날짜 통합 테스트(MySQL·PostgreSQL)), 백엔드 배포(workflows/deploy.yml), PR 템플릿
+.github/             CI(workflows/ci.yml → make check + 날짜 통합 테스트(MySQL·PostgreSQL)), 백엔드 배포(workflows/deploy.yml), 앱 출시 빌드(workflows/mobile-release.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
 docs/                에이전트 작업 흐름, 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
@@ -64,6 +64,7 @@ make web-lint        # 웹 eslint
 make web-deploy-test # 웹 배포 판정 스크립트 테스트(Vercel ignoreCommand, make check에 포함)
 make mobile-typecheck  # 앱 tsc --noEmit
 make mobile-lint     # 앱 expo lint
+make mobile-release-test  # 앱 출시 빌드 판정 스크립트 테스트(version 비교, make check에 포함)
 make hooks-test      # Claude Code 훅 테스트
 make issue-read N=19 # 이슈 본문+댓글 읽기(gh issue view --comments가 실패하는 gh 버전 대체)
 make pr-read N=16    # PR 본문+댓글+리뷰+코드 댓글 읽기
@@ -160,7 +161,7 @@ PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이�
 |---|---|---|
 | 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있다 |
 | 웹 | Vercel: `main`에 웹 관련 경로(`apps/web`·`packages/api-types`·루트 `package.json`·`package-lock.json`, `.md` 제외)가 바뀐 머지만 운영 배포한다. PR·브랜치 미리보기 배포는 하지 않는다(`apps/web/vercel.json`의 `ignoreCommand` → `apps/web/scripts/vercel-ignore-build.sh`). 되돌리기와 대시보드 전제는 `apps/web/CLAUDE.md` | 이 저장소에 연결됨. 건너뛴 배포는 Vercel 목록에 `Canceled`로 남는다 |
-| 앱 | EAS(빌드·제출·OTA 업데이트) | 이 저장소의 `apps/mobile`에서 빌드한다 |
+| 앱 | `.github/workflows/mobile-release.yml`: `apps/mobile/app.config.ts`의 `version`을 올린 머지만 EAS production 빌드. iOS는 TestFlight까지 자동 제출, Android는 `.aab`를 만든다. App Store 심사 제출·Play Console 업로드·OTA 업데이트(`npm run update:production -w apps/mobile`)는 사람이 한다. 절차·실패 시 복구는 `apps/mobile/CLAUDE.md` "출시 빌드" | `EXPO_TOKEN`(GitHub environment `mobile-release` 또는 저장소 secret)과 EAS에 등록한 App Store Connect API 키가 있어야 돈다 |
 
 ```sh
 make backend-release       # 배포와 같은 tar를 로컬에 만든다(apps/backend/release/, 서버에 보내지 않음)

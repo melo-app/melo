@@ -1,0 +1,89 @@
+# 앱 출시 빌드(#104): apps/mobile/app.config.ts의 version을 올린 PR이 main에 머지되면 EAS production 빌드를 만든다.
+# - iOS: 빌드 → TestFlight 자동 제출(--auto-submit, eas.json submit.production). App Store 심사 제출은 사람이 App Store Connect에서 한다.
+# - Android: 빌드(.aab)만 만든다. Play Console 업로드는 사람이 한다.
+# version을 올리지 않은 머지는 빌드하지 않는다. JS만 바뀐 수정은 OTA 업데이트로 내보낸다(apps/mobile/CLAUDE.md "출시 빌드").
+# pull_request 트리거가 없어 PR 검사가 아니다. ruleset `main 보호`의 필수 검사와 관계없다.
+# 필요한 것: environment `mobile-release`의 secret EXPO_TOKEN(또는 저장소 secret), EAS에 등록한 App Store Connect API 키,
+# EAS production 환경변수. 실행 직전 승인을 받으려면 environment `mobile-release`에 Required reviewers를 건다.
+name: Mobile release
+
+on:
+  # paths 필터를 쓰지 않는다. GitHub는 변경 파일이 300개를 넘으면 paths 필터로 거른 워크플로를 시작하지 않아
+  # version을 올린 큰 머지가 빠질 수 있다. 대신 가벼운 detect job이 매 push마다 version을 비교한다.
+  push:
+    branches: [main]
+  # 출시 빌드가 실패했을 때 version을 올리지 않고 다시 만든다(main에서만). 이미 승인된 version이면 App Store가 받지 않는다.
+  # 빌드는 성공하고 제출만 실패했으면 다시 빌드하지 말고 제출만 다시 한다(apps/mobile/CLAUDE.md "출시 빌드").
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 빌드할 플랫폼
+        type: choice
+        options: [all, ios, android]
+        default: all
+
+# concurrency를 걸지 않는다. GitHub는 같은 그룹에 대기 중인 실행이 있으면 새 실행이 올 때 대기 중인 쪽을 취소해서
+# version을 올린 실행이 빠질 수 있다. 출시 빌드가 겹쳐도 EAS가 자기 대기열에서 차례로 빌드한다.
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: version 비교
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bumped: ${{ steps.version.outputs.bumped }}
+    steps:
+      - uses: actions/checkout@v4
+      # push 직전 main(github.event.before)과 이번 커밋의 version을 비교한다. merge 방식과 관계없이 push 전체를 본다.
+      - id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BEFORE"
+          bash apps/mobile/scripts/release-version.sh "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: EAS 빌드 (${{ matrix.platform }})
+    needs: detect
+    # 수동 실행은 main에서만. detect가 건너뛰어져도(수동 실행) 돌도록 !cancelled()를 쓴다. detect가 실패하면 bumped가 비어 돌지 않는다.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || needs.detect.outputs.bumped == 'true')
+    runs-on: ubuntu-latest
+    # 승인(Required reviewers)과 EXPO_TOKEN을 이 environment에 둘 수 있다. 없으면 첫 실행 때 보호 규칙 없이 만들어진다.
+    environment: mobile-release
+    # EAS 무료 플랜 대기열(혼잡하면 90분 이상) + 빌드(최대 45분) + iOS 제출. 이 job을 취소하거나 시간이 넘어도
+    # EAS 서버의 빌드·제출은 따로 계속되므로, 다시 돌리기 전에 Expo 대시보드에서 상태를 본다.
+    timeout-minutes: 240
+    strategy:
+      # 한 플랫폼이 실패해도 다른 플랫폼은 끝까지 빌드한다.
+      fail-fast: false
+      matrix:
+        # 수동 실행에서 플랫폼 하나를 고르면 그것만, 아니면 둘 다.
+        platform: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ios","android"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # eas build가 app.config.ts를 읽으려면 앱 의존성(expo)이 설치돼 있어야 한다. 실제 빌드는 EAS 서버에서 다시 설치한다.
+      - run: make install
+      # EXPO_TOKEN을 받는 서드파티 action이라 태그 대신 커밋으로 고정한다(v8). EAS CLI는 eas.json cli.version·로컬과 같은 버전.
+      - uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8
+        with:
+          eas-version: 18.5.0
+          token: ${{ secrets.EXPO_TOKEN }}
+      # --no-wait를 쓰지 않는다. 빌드(iOS는 제출까지)가 끝날 때까지 기다려서 이 job의 성공·실패가 결과를 보여 준다(#104 결정).
+      - name: eas build
+        working-directory: apps/mobile
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          extra=()
+          if [[ "$PLATFORM" == ios ]]; then extra+=(--auto-submit); fi
+          eas build --platform "$PLATFORM" --profile production --non-interactive "${extra[@]}"
