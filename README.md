@@ -61,6 +61,7 @@ make backend-migrate-test # 운영 마이그레이션 스크립트 테스트(가
 make web-build       # 웹 tsc -b + vite build(apps/web/dist)
 make web-typecheck   # 웹 타입 검사만
 make web-lint        # 웹 eslint
+make web-deploy-test # 웹 배포 판정 스크립트 테스트(Vercel ignoreCommand, make check에 포함)
 make mobile-typecheck  # 앱 tsc --noEmit
 make mobile-lint     # 앱 expo lint
 make hooks-test      # Claude Code 훅 테스트
@@ -158,8 +159,8 @@ PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이�
 | 앱 | 방식 | 상태 |
 |---|---|---|
 | 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있다 |
-| 웹 | Vercel | 전환 때 연결 |
-| 앱 | EAS(빌드·제출·OTA 업데이트) | 전환 때 연결 |
+| 웹 | Vercel: `main`에 웹 관련 경로(`apps/web`·`packages/api-types`·루트 `package.json`·`package-lock.json`, `.md` 제외)가 바뀐 머지만 운영 배포한다. PR·브랜치 미리보기 배포는 하지 않는다(`apps/web/vercel.json`의 `ignoreCommand` → `apps/web/scripts/vercel-ignore-build.sh`). 되돌리기와 대시보드 전제는 `apps/web/CLAUDE.md` | 이 저장소에 연결됨. 건너뛴 배포는 Vercel 목록에 `Canceled`로 남는다 |
+| 앱 | EAS(빌드·제출·OTA 업데이트) | 이 저장소의 `apps/mobile`에서 빌드한다 |
 
 ```sh
 make backend-release       # 배포와 같은 tar를 로컬에 만든다(apps/backend/release/, 서버에 보내지 않음)

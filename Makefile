@@ -18,7 +18,7 @@ DEV_DB_PREFIX       := melo
 # (손으로 쓰는 src/index.ts·README를 고치는 중에 generate-check가 실패하지 않게). *.gen.ts는 새 생성 파일도 잡는다.
 GENERATED_PATHS     := packages/api-types/openapi.json packages/api-types/src/*.gen.ts
 # web-build는 tsc -b(web-typecheck)를 포함한다
-CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-lint backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint mobile-typecheck mobile-lint
+CHECK_TARGETS       := generate-check backend-deps-check api-types-typecheck backend-lint backend-test backend-build backend-deploy-test backend-migrate-test web-build web-lint web-deploy-test mobile-typecheck mobile-lint
 ISSUE_CLEAN_TARGETS := db-drop
 .DEFAULT_GOAL := help
 include Makefile.harness
@@ -109,7 +109,7 @@ api-types-typecheck: install ## API 타입 패키지 타입 검사(보조 타입
 # ---- 웹(apps/web, React + Vite) ----
 WEB := apps/web
 
-.PHONY: web-typecheck web-lint web-build web-dev
+.PHONY: web-typecheck web-lint web-build web-dev web-deploy-test
 web-typecheck: install ## 웹 타입 검사만(tsc -b, 산출물 없음)
 	npm exec -w $(WEB) -- tsc -b
 
@@ -122,6 +122,10 @@ web-build: install ## 웹 빌드(tsc -b && vite build → apps/web/dist)
 
 web-dev: ## 웹 개발 서버(vite, 포트 WEB_PORT)
 	npm run dev -w $(WEB) -- --port $(WEB_PORT) --strictPort
+
+# Vercel 배포 판정 스크립트(vercel.json의 ignoreCommand)를 임시 git 저장소로 검사한다. Vercel에 접속하지 않는다(#103).
+web-deploy-test: ## 웹 배포 판정 스크립트 테스트(main의 웹 관련 변경만 배포, 미리보기 건너뜀)
+	bash $(WEB)/scripts/test-vercel-ignore-build.sh
 
 # ---- 앱(apps/mobile, Expo) ----
 # Expo SDK 54는 npm workspaces를 자동으로 인식한다(Metro가 루트까지 감시). 의존성은 apps/mobile/node_modules에 있다.
