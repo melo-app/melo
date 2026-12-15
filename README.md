@@ -2,7 +2,7 @@
 
 식단·영양 관리 앱 MELO의 모노레포. 백엔드(NestJS), 웹(React + Vite), 모바일 앱(Expo React Native)을 한 저장소에서 다룬다.
 
-> 합치는 중이다. 운영 배포는 전환일까지 기존 저장소(백엔드 `3hyeonS/menu-ranker`)에서 나간다. 웹·앱은 이 저장소에서 배포하고, 기존 `ihyeeun/melo`에서는 push·EAS 명령을 하지 않는다(아래 "배포"). 진행 상황은 열린 `plan:` 이슈를 본다.
+> 운영 배포는 세 앱 모두 이 저장소의 `main`에서 나간다(아래 "배포", 2026-12-16 전환 완료). 기존 저장소 `3hyeonS/menu-ranker`는 archive했고, `ihyeeun/melo`에서도 push·EAS 명령을 하지 않는다. 진행 중인 계획은 열린 `plan:` 이슈를 본다.
 
 ## 구조
 
@@ -155,11 +155,11 @@ PostgreSQL 16 서버(Linux·WSL은 apt `postgresql`, macOS는 Docker Desktop이�
 
 ## 배포
 
-전환일까지는 기존 저장소에서 배포한다(맨 위 안내). 웹·앱은 이 저장소에서 배포한다. 이 저장소의 배포 경로는 다음과 같다.
+세 앱 모두 이 저장소의 `main` 머지로 배포한다. 앱마다 배포가 도는 조건이 다르다.
 
 | 앱 | 방식 | 상태 |
 |---|---|---|
-| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있다 |
+| 백엔드 | `.github/workflows/deploy.yml`: `main` push 중 `apps/backend/**` 등 백엔드 관련 경로가 바뀌면 Actions가 테스트·빌드하고, `dist`와 백엔드 운영 의존성을 tar로 EC2에 보낸다. 서버는 새 릴리스 폴더에 풀어 링크를 바꾸고 `pm2 restart` → `/health`를 확인하며, 실패하면 이전 릴리스로 되돌린다 | 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돈다. 지금은 켜져 있고, 끄면 배포가 멈춘다 |
 | 웹 | Vercel: `main`에 웹 관련 경로(`apps/web`·`packages/api-types`·루트 `package.json`·`package-lock.json`, `.md` 제외)가 바뀐 머지만 운영 배포한다. PR·브랜치 미리보기 배포는 하지 않는다(`apps/web/vercel.json`의 `ignoreCommand` → `apps/web/scripts/vercel-ignore-build.sh`). 되돌리기와 대시보드 전제는 `apps/web/CLAUDE.md` | 이 저장소에 연결됨. 건너뛴 배포는 Vercel 목록에 `Canceled`로 남는다 |
 | 앱 | `.github/workflows/mobile-release.yml`: `apps/mobile/app.config.ts`의 `version`을 올린 머지만 EAS production 빌드. iOS는 TestFlight까지 자동 제출, Android는 `.aab`를 만든다. App Store 심사 제출·Play Console 업로드·OTA 업데이트(`npm run update:production -w apps/mobile`)는 사람이 한다. 절차·실패 시 복구는 `apps/mobile/CLAUDE.md` "출시 빌드" | `EXPO_TOKEN`(GitHub environment `mobile-release` 또는 저장소 secret)과 EAS에 등록한 App Store Connect API 키가 있어야 돈다 |
 
@@ -168,7 +168,7 @@ make backend-release       # 배포와 같은 tar를 로컬에 만든다(apps/ba
 make backend-deploy-test   # 서버 배포 스크립트 테스트(make check에 포함)
 ```
 
-서버 폴더 구조, Secrets, 처음 전환하는 절차, 되돌리는 방법은 `apps/backend/docs/deployment.md`에 있다.
+서버 폴더 구조, Secrets, 되돌리는 방법은 `apps/backend/docs/deployment.md`에 있다.
 
 ### 운영 DB 마이그레이션
 

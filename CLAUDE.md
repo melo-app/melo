@@ -6,11 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 프로젝트 상태
 
-MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebView 안의 실제 화면), 모바일 앱(Expo React Native 껍데기: 로그인·건강 데이터·카메라·WebView)을 한 저장소로 합치는 중이다(2026-12-06 시작). 두 사람이 기획·개발을 모두 맡고 구현은 대부분 에이전트가 한다.
+MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebView 안의 실제 화면), 모바일 앱(Expo React Native 껍데기: 로그인·건강 데이터·카메라·WebView)을 한 저장소로 합쳤다(2026-12-06 시작, 2026-12-16 운영 전환 완료, #7). 두 사람이 기획·개발을 모두 맡고 구현은 대부분 에이전트가 한다.
 
-- **합치는 동안 운영 배포는 기존 저장소에서 나간다**: 백엔드 `3hyeonS/menu-ranker`의 `main` → EC2. 전환일까지 기존 저장소에 들어간 변경은 이 저장소로 옮겨 온다(계획 이슈 참고).
-- **웹·앱 운영 배포는 이 저장소에서 나간다**(방식은 아래 "구현 원칙 > 웹·앱 배포"). 기존 `ihyeeun/melo`에는 push하지 않고, 그 체크아웃에서 EAS 명령도 실행하지 않는다(같은 EAS 프로젝트·version이라 옛 JS가 운영 앱에 내려간다). 기준점 `05e2ee0` 이후 옮겨 올 커밋은 없다(2026-12-15 확인).
-- 순서: **동작을 바꾸지 않고 합치기 → 그 뒤 리팩토링을 이슈 단위로.** 이동 PR과 리팩토링 PR을 섞지 않는다.
+- **운영 배포는 모두 이 저장소의 `main`에서 나간다**: 백엔드 → EC2, 웹 → Vercel, 앱 → EAS(방식은 아래 "구현 원칙 > 배포"·"웹·앱 배포"). `main`에 머지하면 운영에 나간다고 보고 작업한다.
+- **기존 저장소는 쓰지 않는다**: `3hyeonS/menu-ranker`는 archive(읽기 전용)했고, `ihyeeun/melo`에도 push하지 않는다. `ihyeeun/melo` 체크아웃에서 EAS 명령도 실행하지 않는다(같은 EAS 프로젝트·version이라 옛 JS가 운영 앱에 내려간다). 두 저장소의 마지막 커밋까지 옮겨 와 옮길 것은 없다.
+- 지금 단계: 합치기는 끝났고, 리팩토링을 이슈 단위로 한다(범위는 #8).
 - 진행 중인 계획은 열린 `plan:` 이슈에서 본다.
 
 근거 문서:
@@ -34,7 +34,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 4. 실행 방법·환경변수·명령·디렉터리 구조가 바뀌거나 기능이 완성되면 같은 PR에서 `README.md`도 갱신한다.
 5. `CLAUDE.md`를 수정하는 PR에서는 파일 전체를 점검해 PR 본문에 적는다: 200줄 초과 여부, 코드와 어긋난 내용, README·코드와 중복, 하위 `CLAUDE.md`로 옮길 규칙.
 6. PR 직전 `make check`가 통과한 변경분을 `/code-review`로 검토하고, 지적마다 반영 여부와 이유를 PR 본문에 적는다. 리뷰 후 고쳤으면 검사를 다시 돌린다.
-7. 머지는 기본 merge commit(`gh pr merge --merge`). **기존 저장소 기록을 옮겨 오는 PR은 반드시 merge commit**으로 머지한다(squash·rebase는 옮긴 기록을 뭉개거나 다시 쓴다).
+7. 머지는 merge commit(`gh pr merge --merge`)만 쓴다. ruleset이 squash·rebase를 막는다.
 8. 머지되면 오케스트레이터가 정리한다(절차는 `.claude/skills/merge-cleanup/SKILL.md`: 머지·미커밋 확인 → 원격 브랜치 삭제 → worktree·이슈별 자원 삭제 → `git fetch --prune`).
 
 세션은 3단으로 나눈다(근거·명령은 `docs/agent-workflow.md`). Orca를 쓴다.
@@ -73,7 +73,7 @@ MELO: 식단·영양 관리 앱. 백엔드(NestJS), 웹(React + Vite, 앱 WebVie
 - **훅.** `.claude/settings.json`의 PreToolUse 훅(`.claude/hooks/guard.py`)이 생성 파일 편집, main 커밋과 main으로의 push, 인증서·서명 키를 여는 셸 명령, GitHub 기록(`gh issue`·`gh pr` 쓰기, `gh api`, `git commit`)의 사용자 응답 인용(보조 검사)을 exit 2로 막는다. 훅이 실패하거나 시간을 넘겨도 막는다(`onFailure: "block"`). 규칙을 바꾸면 `.claude/hooks/test_guard.py`도 고친다(`make hooks-test`, `make check`·CI에 포함).
 - **연쇄 수정은 문서로.** 하나를 바꾸면 여러 곳을 함께 고쳐야 하는 경우 그 목록을 해당 폴더 `CLAUDE.md`에 "X를 바꾸면 Y도" 형식으로 적는다(앱별은 `apps/*/CLAUDE.md`, 루트 파일은 아래 "X를 바꾸면 Y도").
 - **병렬 작업.** 이슈 번호로 로컬 포트·DB 이름을 자동 분리한다(브랜치 `#N` → API `13000+N`, 웹 `15000+N`, Metro `18000+N`, DB `melo_dev_N`. `make dev-env`로 확인). 공유 컨테이너는 메인 체크아웃에서만 띄운다. 프로세스는 이름(`pkill`)이 아니라 직접 띄운 PID로만 끈다. 병렬 PR이 충돌하면 나중에 머지되는 쪽이 rebase하고 검사를 다시 돌린다.
-- **배포.** 지금은 기존 저장소에서 나간다(맨 위 참고). 전환 후 백엔드: `apps/backend/**` 등 백엔드 관련 경로가 바뀐 `main` push만 EC2로(루트 `deploy.yml`). 저장소 변수 `DEPLOY_ENABLED=true`일 때만 돌고, 켜는 일은 전환 단계에서 사용자가 한다. 서버에서는 설치·빌드하지 않고 CI가 만든 tar(dist + 백엔드 운영 의존성)를 받는다. DB 마이그레이션은 배포에 넣지 않는다. 절차·서버 구조는 `apps/backend/docs/deployment.md`.
+- **배포.** 백엔드: `apps/backend/**` 등 백엔드 관련 경로가 바뀐 `main` 머지는 자동으로 EC2에 배포된다(루트 `deploy.yml`). 저장소 변수 `DEPLOY_ENABLED`가 `true`일 때만 돈다(지금 켜져 있음. 배포를 멈출 때 끄는 스위치이고, 바꾸는 일은 사용자가 한다). 서버에서는 설치·빌드하지 않고 CI가 만든 tar(dist + 백엔드 운영 의존성)를 받는다. DB 마이그레이션은 배포에 넣지 않는다. 절차·서버 구조는 `apps/backend/docs/deployment.md`.
 - **웹·앱 배포.** 웹: `main`에 웹 관련 경로가 바뀐 머지만 Vercel 운영 배포, 미리보기 배포 없음(`apps/web/CLAUDE.md` "빌드·배포·환경변수"). 앱: `version`을 올린 머지만 EAS 스토어 빌드(iOS는 TestFlight까지, `.github/workflows/mobile-release.yml`). 그런 PR은 머지가 곧 스토어 빌드라 사용자가 직접 머지한다. 심사 제출·Play Console 업로드·OTA는 사람이 한다(`apps/mobile/CLAUDE.md` "출시 빌드").
 
 ## X를 바꾸면 Y도 (루트 파일)

@@ -3,7 +3,7 @@
 #   ssh ubuntu@EC2 bash -s -- <커밋 SHA> /tmp/melo-backend-<커밋 SHA>.tar.gz < apps/backend/deploy/deploy-ec2.sh
 # tar는 apps/backend/deploy/pack-release.sh가 만든다. 서버에서는 설치·빌드하지 않는다(메모리 911MB).
 #
-# 서버 폴더(전환 절차는 apps/backend/docs/deployment.md):
+# 서버 폴더(설명·복구 방법은 apps/backend/docs/deployment.md "서버 구성"):
 #   /home/ubuntu/melo-backend/releases/<UTC시각>-<sha7>/   tar를 푼 릴리스. 최근 KEEP_RELEASES개만 남긴다
 #   /home/ubuntu/melo-backend/current -> releases/...      지금 돌고 있는 릴리스(심볼릭 링크)
 #   /home/ubuntu/melo-backend/shared/                      .env·인증서 등 서버 전용 파일. pm2 앱의 cwd
@@ -48,7 +48,7 @@ shared="$BASE/shared"
 current="$BASE/current"
 entry="apps/backend/dist/main.js"
 
-test -f "$shared/.env" || fail "$shared/.env가 없습니다(전환 절차를 먼저 하세요)"
+test -f "$shared/.env" || fail "$shared/.env가 없습니다(docs/deployment.md \"서버 구성\" 참고)"
 test -f "$artifact" || fail "tar가 없습니다: $artifact"
 mkdir -p "$releases"
 
