@@ -7,7 +7,7 @@
 - `main` push 중 `apps/backend/**`(문서 `*.md`·`docs/`와 `deploy/Caddyfile` 제외), 루트 `package.json`·`package-lock.json`·`.nvmrc`, `deploy.yml`이 바뀐 경우. 웹·앱 코드와 `packages/api-types`(웹·앱용 생성 타입, 운영 백엔드는 쓰지 않음)만 바뀐 push는 배포하지 않습니다. 다만 웹·앱 의존성을 바꿔도 루트 `package-lock.json`이 바뀌므로 그때는 배포(재시작)됩니다.
 - 옛 실행을 다시 돌려도(Re-run) 운영이 뒤로 가지 않습니다. 이 커밋이 `main`에 있고, `main`에서 위 경로를 마지막으로 바꾼 커밋을 포함할 때만 배포합니다(`Refuse stale commit` 단계).
 - Actions → Deploy backend to EC2 → Run workflow로 `main`을 수동 배포할 수 있습니다.
-- **전환 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.
+- **배포 스위치**: 저장소 변수(Settings → Secrets and variables → Actions → Variables) `DEPLOY_ENABLED`가 `true`일 때만 job이 돕니다. 변수가 없거나 다른 값이면 job은 skip됩니다. 끄려면 변수를 지우거나 `false`로 바꿉니다.
 - 배포는 `production-deploy` 그룹으로 하나씩 순서대로 처리합니다. 서버에서도 잠금(`flock ~/.melo-deploy.lock`)으로 겹치는 실행을 막습니다.
 - DB 마이그레이션·데이터 변경은 배포 때 실행하지 않습니다. 배포가 끝난 뒤 사람이 따로 실행합니다(아래 "DB 마이그레이션").
 
@@ -123,7 +123,6 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 ### 주의
 
 - `show`도 기록 테이블(`migrations`, PostgreSQL은 `migrations_postgres`)이 없으면 만듭니다. 운영 PostgreSQL `melo` DB에는 전환 때 baseline을 적용해 `migrations_postgres`가 이미 있어서 바뀌는 것은 없습니다.
-- 부트스트랩 릴리스(전환 절차 4)가 `current`인 동안에는 `~/menu-ranker`의 빌드로 실행됩니다. 이 저장소의 첫 배포 뒤에 실행합니다.
 - typeorm CLI는 엔티티를 모두 불러오는 Node 프로세스 하나입니다. 로컬에서 `show`의 최대 메모리는 약 85MB였고, 배포 직후 가용 메모리(약 430MB) 안에서 돕니다.
 
 | 메시지 | 원인 |
@@ -140,44 +139,13 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 | Secret | `EC2_HOST` | EC2 접속 호스트(탄력적 IP) |
 | Secret | `EC2_SSH_KEY` | 자동 배포 전용 SSH 개인키 |
 | Secret | `EC2_KNOWN_HOSTS` | 확인된 EC2 SSH 호스트 공개키 |
-| Variable | `DEPLOY_ENABLED` | `true`일 때만 배포(전환 스위치) |
+| Variable | `DEPLOY_ENABLED` | `true`일 때만 배포(배포 스위치) |
 
 서버의 `~/.ssh/authorized_keys`에는 배포 전용 공개키를 등록합니다. EC2 SSH 보안 그룹은 Actions 실행 환경의 접속을 허용해야 합니다. 개인키와 운영 `.env`는 저장소에 커밋하지 않습니다.
 
-## 처음 전환하기(menu-ranker 배포 → 이 저장소)
+## 전환 기록
 
-서버에서 사용자가 직접 진행합니다. 옛 배포는 `/home/ubuntu/menu-ranker`에서 `git merge` → `npm ci` → `pm2 restart main` 순서였습니다.
-
-1. **확인**
-   - `uname -m`가 `x86_64`인지 봅니다. `aarch64`면 `deploy.yml`의 `runs-on`을 `ubuntu-24.04-arm`으로 바꾼 뒤 진행합니다.
-   - `~/.nvm/versions/node/v20.20.1/bin/node -v`가 `v20.20.1`인지 봅니다.
-   - `df -h ~ /tmp`로 여유 공간이 1.5GB 이상인지 봅니다. 릴리스 하나가 풀면 약 300MB이고, 최근 3개와 실패한 릴리스, 새로 푸는 릴리스, tar(54MB)가 동시에 있을 수 있습니다.
-   - `pm2 describe main`의 script path·exec cwd·interpreter args 등을 그대로 적어 둡니다. 되돌릴 때 씁니다.
-2. **menu-ranker 배포 끄기**: `3hyeonS/menu-ranker`의 Deploy workflow를 끕니다(Actions → workflow → Disable workflow). 켜 둔 채로 두면 옛 배포가 `~/menu-ranker`에서 `npm ci`를 돌리고, 바뀐 pm2 앱을 재시작합니다.
-3. **폴더와 서버 전용 파일**
-   ```sh
-   mkdir -p ~/melo-backend/releases ~/melo-backend/shared && chmod 700 ~/melo-backend/shared
-   cp -p ~/menu-ranker/.env ~/melo-backend/shared/.env
-   cd ~/menu-ranker && git status --porcelain --ignored | grep -vE ' (node_modules|dist)/$'   # .env 말고 서버 전용 파일이 있는지
-   ```
-   `.env`가 상대 경로로 가리키는 파일(인증서 등)도 `shared/`의 같은 상대 위치로 복사합니다.
-4. **부트스트랩 릴리스**: 지금 돌고 있는 `~/menu-ranker` 빌드를 첫 릴리스로 연결합니다. 코드는 그대로 두고 pm2 경로만 먼저 바꿔서, 문제가 생기면 그 원인을 경로 변경 하나로 좁힐 수 있습니다. 첫 실제 배포가 실패했을 때 되돌아갈 곳도 이 릴리스입니다.
-   ```sh
-   mkdir -p ~/melo-backend/releases/00000000T000000Z-bootstrap/apps
-   ln -s /home/ubuntu/menu-ranker ~/melo-backend/releases/00000000T000000Z-bootstrap/apps/backend
-   ln -sfn /home/ubuntu/melo-backend/releases/00000000T000000Z-bootstrap ~/melo-backend/current
-   ```
-5. **pm2 앱 경로 바꾸기**(이때 몇 초 중단). 1에서 적은 옵션(인자, 메모리 제한 등)이 있었다면 같이 넘깁니다.
-   ```sh
-   pm2 delete main
-   pm2 start /home/ubuntu/melo-backend/current/apps/backend/dist/main.js --name main --cwd /home/ubuntu/melo-backend/shared
-   pm2 save
-   pm2 describe main     # script path가 current/... 그대로인지, exec cwd가 shared인지
-   curl -fsS http://127.0.0.1:<PORT>/health
-   ```
-   pm2는 script path를 링크를 풀지 않고 그대로 저장합니다(`path.resolve`). 그래서 재시작할 때마다 `current`가 가리키는 릴리스가 실행됩니다. `pm2 describe main`이 `releases/...` 경로를 보여 주면 배포 스크립트가 경로 확인에서 멈추므로, 그때는 진행하지 말고 원인을 먼저 확인합니다.
-6. **GitHub**: 이 저장소에 Secrets 3개를 기존 값으로 등록하고, 변수 `DEPLOY_ENABLED=true`를 만듭니다.
-7. **첫 배포**: Actions에서 Run workflow로 `main`을 배포합니다. 로그 끝의 `배포 성공`, `pm2 describe main`, `/health`를 확인합니다. 부트스트랩 릴리스는 배포가 3번 더 성공하면 자동으로 지워집니다(링크만 지우고 `~/menu-ranker`는 남습니다).
+2026-12-06에 옛 저장소 `3hyeonS/menu-ranker`의 배포(서버 `~/menu-ranker`에서 `git merge` → `npm ci` → `pm2 restart main`)를 이 방식으로 옮겼습니다. 절차와 결과는 #7과 이 문서의 git 기록에 있습니다. 옛 배포 workflow는 끄고 저장소는 2026-12-16에 archive했으므로 옛 방식으로는 되돌릴 수 없습니다. 전환 때 `~/menu-ranker`를 가리키던 부트스트랩 릴리스(`releases/00000000T000000Z-bootstrap`)는 배포가 쌓이며 자동으로 지워졌습니다(2026-12-16 서버 확인). 서버의 `~/menu-ranker` 폴더는 더 이상 쓰지 않으며 정리는 #7에서 합니다. 지우기 전에 `ls -l ~/melo-backend/releases`에 그 폴더를 가리키는 릴리스가 없는지 다시 봅니다(있으면 자동·수동 되돌리기가 깨진 링크로 갑니다).
 
 ## 되돌리기
 
@@ -189,7 +157,6 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
   ```
   그다음 커밋이 다시 배포되면 그 릴리스로 바뀝니다. 원인을 고칠 때까지 `DEPLOY_ENABLED`를 꺼 둡니다.
   그 릴리스의 마이그레이션을 이미 적용했고 스키마도 되돌려야 하면, 링크를 바꾸기 **전에** `make prod-migrate-revert`를 합니다(이전 릴리스에는 그 마이그레이션 파일이 없어 되돌릴 수 없습니다. "DB 마이그레이션 > 되돌리기").
-- **옛 방식으로 완전히**: `DEPLOY_ENABLED`를 끄고, `pm2 delete main` 뒤 전환 1에서 적어 둔 원래 설정으로 `pm2 start`를 한 다음 `pm2 save`를 합니다. 그 뒤 menu-ranker Deploy workflow를 다시 켭니다. 부트스트랩 릴리스가 남아 있는 동안에는 `~/menu-ranker`를 지우지 않습니다.
 
 ## 실패 확인
 
@@ -198,7 +165,17 @@ Actions 로그에서 실패한 단계를 봅니다. 서버에서는 `pm2 status`
 | 메시지 | 원인 |
 |---|---|
 | 다른 배포가 진행 중 | 수동 배포 등 다른 실행이 잠금을 잡고 있음 |
-| shared/.env가 없습니다 | 전환 절차 3을 하지 않음 |
-| pm2 앱의 실행 파일·cwd가 … 아닙니다 | pm2가 옛 경로를 가리킴(전환 절차 5) |
+| shared/.env가 없습니다 | 서버 `shared/.env`가 지워지거나 옮겨짐. "서버 구성"의 위치로 되돌림 |
+| pm2 앱의 실행 파일·cwd가 … 아닙니다 | pm2 앱 `main`이 다른 경로로 다시 등록됨. 아래 명령으로 다시 등록 |
 | release.json이 이 서버와 맞지 않습니다 | 빌드와 서버의 Node 버전·아키텍처가 다름 |
 | health check를 통과하지 못했습니다 | 새 코드가 뜨지 않음. 이전 릴리스로 되돌린 뒤 `pm2 logs main` 확인 |
+
+pm2 앱 `main`을 다시 등록하는 명령입니다(몇 초 중단). 지금 운영 앱은 추가 옵션 없이 등록돼 있습니다(fork 1개, 인자·`node_args`·`max_memory_restart` 없음, 2026-12-16 확인). 옵션을 더해 두었다면 지우기 전에 `pm2 jlist`로 확인해 `pm2 start`에 같이 넘깁니다(`pm2 describe`·`pm2 jlist`는 환경변수 값도 보여 주므로 출력을 공유하지 않습니다). pm2는 script path를 링크를 풀지 않고 저장하므로, 재시작할 때마다 `current`가 가리키는 릴리스가 실행됩니다. `pm2 describe main`이 `releases/...` 경로를 보여 주면 배포 스크립트가 경로 확인에서 멈춥니다.
+
+```sh
+pm2 delete main
+pm2 start /home/ubuntu/melo-backend/current/apps/backend/dist/main.js --name main --cwd /home/ubuntu/melo-backend/shared
+pm2 save
+pm2 describe main     # script path가 current/... 그대로인지, exec cwd가 shared인지
+curl -fsS http://127.0.0.1:<PORT>/health
+```
