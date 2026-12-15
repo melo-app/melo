@@ -145,7 +145,7 @@ make prod-migrate-show PROD_SSH_HOST=<다른 별칭>   # 호스트 기본값은 
 
 ## 전환 기록
 
-2026-12-06에 옛 저장소 `3hyeonS/menu-ranker`의 배포(서버 `~/menu-ranker`에서 `git merge` → `npm ci` → `pm2 restart main`)를 이 방식으로 옮겼습니다. 절차와 결과는 #7과 이 문서의 git 기록에 있습니다. 옛 배포 workflow는 끄고 저장소는 2026-12-16에 archive했으므로 옛 방식으로는 되돌릴 수 없습니다. 서버의 `~/menu-ranker` 폴더는 더 이상 쓰지 않습니다(정리는 #7).
+2026-12-06에 옛 저장소 `3hyeonS/menu-ranker`의 배포(서버 `~/menu-ranker`에서 `git merge` → `npm ci` → `pm2 restart main`)를 이 방식으로 옮겼습니다. 절차와 결과는 #7과 이 문서의 git 기록에 있습니다. 옛 배포 workflow는 끄고 저장소는 2026-12-16에 archive했으므로 옛 방식으로는 되돌릴 수 없습니다. 전환 때 `~/menu-ranker`를 가리키던 부트스트랩 릴리스(`releases/00000000T000000Z-bootstrap`)는 배포가 쌓이며 자동으로 지워졌습니다(2026-12-16 서버 확인). 서버의 `~/menu-ranker` 폴더는 더 이상 쓰지 않으며 정리는 #7에서 합니다. 지우기 전에 `ls -l ~/melo-backend/releases`에 그 폴더를 가리키는 릴리스가 없는지 다시 봅니다(있으면 자동·수동 되돌리기가 깨진 링크로 갑니다).
 
 ## 되돌리기
 
@@ -170,7 +170,7 @@ Actions 로그에서 실패한 단계를 봅니다. 서버에서는 `pm2 status`
 | release.json이 이 서버와 맞지 않습니다 | 빌드와 서버의 Node 버전·아키텍처가 다름 |
 | health check를 통과하지 못했습니다 | 새 코드가 뜨지 않음. 이전 릴리스로 되돌린 뒤 `pm2 logs main` 확인 |
 
-pm2 앱 `main`을 다시 등록하는 명령입니다(몇 초 중단). pm2는 script path를 링크를 풀지 않고 저장하므로, 재시작할 때마다 `current`가 가리키는 릴리스가 실행됩니다. `pm2 describe main`이 `releases/...` 경로를 보여 주면 배포 스크립트가 경로 확인에서 멈춥니다.
+pm2 앱 `main`을 다시 등록하는 명령입니다(몇 초 중단). 지금 운영 앱은 추가 옵션 없이 등록돼 있습니다(fork 1개, 인자·`node_args`·`max_memory_restart` 없음, 2026-12-16 확인). 옵션을 더해 두었다면 지우기 전에 `pm2 jlist`로 확인해 `pm2 start`에 같이 넘깁니다(`pm2 describe`·`pm2 jlist`는 환경변수 값도 보여 주므로 출력을 공유하지 않습니다). pm2는 script path를 링크를 풀지 않고 저장하므로, 재시작할 때마다 `current`가 가리키는 릴리스가 실행됩니다. `pm2 describe main`이 `releases/...` 경로를 보여 주면 배포 스크립트가 경로 확인에서 멈춥니다.
 
 ```sh
 pm2 delete main
