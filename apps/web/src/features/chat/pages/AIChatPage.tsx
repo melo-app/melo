@@ -476,7 +476,8 @@ export default function AIChatPage() {
         {cameraImage && (
           <ImageAnalysisFlow
             key={cameraImage.id}
-            enabled={historyQuery.isSuccess && !isTimelinePending}
+            // 대화를 다시 불러오다 실패해도 받아 둔 대화가 있으면 다음 사진을 분석한다
+            enabled={historyQuery.data !== undefined && !isTimelinePending}
             waitForResponse={waitForResponse}
             onAnalysisStart={handleImageAnalysisStart}
           />

@@ -97,6 +97,12 @@ export interface UpsertWorkoutRecordRequestDto {
   set_list?: WorkoutSetRequestDto[];
 }
 
+// 하루 운동 전체를 보낸 순서대로 바꾼다
+export interface ReplaceWorkoutRecordsRequestDto {
+  date: string;
+  workout_list: Omit<UpsertWorkoutRecordRequestDto, "date">[];
+}
+
 export interface WorkoutSetRequestDto {
   set_order: number;
   weight: number;

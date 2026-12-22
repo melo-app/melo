@@ -48,11 +48,15 @@ export function ImageAnalysisFlow({
     status: "waiting",
   });
   const [{ dateKey, mealTime: initMealTime }] = useState(getCurrentDateTime);
-  const [historyStatus, setHistoryStatus] = useState<"pending" | "success" | "error">("pending");
-  const [flowError, setFlowError] = useState<string | null>(null);
+  // 저장에 실패해 시간대 카드를 다시 띄운 횟수
+  const [retryCount, setRetryCount] = useState(0);
+  const flowEndRef = useRef<HTMLDivElement>(null);
+  const [historyStatus, setHistoryStatus] = useState<"pending" | "success">("pending");
 
   const hasStartedRef = useRef(false);
   const historyRequestedRef = useRef(false);
+  // 분석 답변을 대화에 이미 보여 줬으면, 저장을 다시 시도할 때 답변을 또 기다리지 않는다
+  const isResponseShownRef = useRef(false);
 
   const previewSrc = getImage ? getCapturedImagePreviewSrc(getImage.image) : null;
   const mode = getImage?.image.mode;
@@ -152,19 +156,25 @@ export function ImageAnalysisFlow({
       let step: "history" | "meal" = "history";
 
       try {
-        const history = await refreshChatHistory(queryClient, screen);
-        screen.assertActive();
-
-        setHistoryStatus("success");
-
-        if (shouldSaveMeal && selectedMealTime !== undefined) {
-          const responseChatId = history.chat_list[0]?.id;
-          if (responseChatId === undefined) {
-            throw new Error("표시할 응답을 찾지 못했어요.");
-          }
-          await screen.run(() => waitForResponse(responseChatId));
+        if (!isResponseShownRef.current) {
+          const history = await refreshChatHistory(queryClient, screen);
           screen.assertActive();
 
+          if (shouldSaveMeal) {
+            const responseChatId = history.chat_list[0]?.id;
+            if (responseChatId === undefined) {
+              throw new Error("표시할 응답을 찾지 못했어요.");
+            }
+            setHistoryStatus("success");
+            await screen.run(() => waitForResponse(responseChatId));
+            screen.assertActive();
+          } else {
+            setHistoryStatus("success");
+          }
+          isResponseShownRef.current = true;
+        }
+
+        if (shouldSaveMeal && selectedMealTime !== undefined) {
           step = "meal";
 
           await registerChatMeal({
@@ -187,12 +197,30 @@ export function ImageAnalysisFlow({
       } catch (error) {
         if (isRequestAbortError(error) || !screen.isActive()) return;
 
-        if (step === "history") {
-          setHistoryStatus("error");
-          setFlowError("분석 결과를 대화에 불러오지 못했어요.");
-        } else {
-          setFlowError("식사 기록 처리를 완료하지 못했어요. 기록을 확인해주세요.");
+        const hasMenus = (result.feedback?.menus ?? []).length > 0;
+
+        // 사진 상태가 남아 있으면 입력창이 계속 막힌다. 저장할 음식이 없으면 알리고 바로 끝낸다
+        if (!shouldSaveMeal || !hasMenus) {
+          if (step === "history") {
+            toast.error("분석 결과를 대화에 불러오지 못했어요", "잠시 후 다시 확인해주세요");
+          } else {
+            toast.error("사진에서 음식을 찾지 못했어요", "음식이 잘 보이게 다시 촬영해주세요");
+          }
+          clearImage(captureId);
+          return;
         }
+
+        toast.error(
+          step === "history"
+            ? "분석 결과를 불러오지 못했어요. 다시 시도해주세요."
+            : "식사 기록을 저장하지 못했어요. 다시 시도해주세요.",
+        );
+
+        // 시간대 카드로 돌아가 다시 고르거나 그만둘 수 있게 한다
+        historyRequestedRef.current = false;
+        setHistoryStatus((status) => (status === "success" ? status : "pending"));
+        setDecision({ status: "waiting" });
+        setRetryCount((count) => count + 1);
       }
     }
 
@@ -212,10 +240,15 @@ export function ImageAnalysisFlow({
     waitForResponse,
   ]);
 
+  // 다시 띄운 카드가 입력창 아래로 가려지지 않게 한다
+  useEffect(() => {
+    if (retryCount > 0) flowEndRef.current?.scrollIntoView({ block: "end" });
+  }, [retryCount]);
+
   const isHistoryLoading = analysisSuccess && historyStatus === "pending";
 
   const showPending =
-    !isMealTimeCardVisible && !flowError && (analyzePending || isHistoryLoading || isSavingMeal);
+    !isMealTimeCardVisible && (analyzePending || isHistoryLoading || isSavingMeal);
 
   return (
     <div className={styles.conversation}>
@@ -239,13 +272,8 @@ export function ImageAnalysisFlow({
         )}
 
         {showPending && <AssistantPendingMessage />}
-
-        {flowError && (
-          <p role="alert" className="body-m-regular text-primary">
-            {flowError}
-          </p>
-        )}
       </div>
+      <div ref={flowEndRef} />
     </div>
   );
 }

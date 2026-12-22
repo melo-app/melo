@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { calendarKeys } from "@/features/calendar/hooks/queries/calendar.queryKey";
 import {
   deleteTodayWorkoutRecord,
+  replaceWorkoutRecords,
   upsertWorkoutRecord,
 } from "@/features/health/api/health-record.api";
 import {
@@ -65,13 +66,11 @@ function getWorkoutSummary(workouts: WorkoutRecordItemResponseDto[]) {
   );
 }
 
-function createUpsertWorkoutRecordRequest(
-  date: string,
+function createWorkoutRecordItemRequest(
   workout: WorkoutRecordItemResponseDto,
-): UpsertWorkoutRecordRequestDto {
+): Omit<UpsertWorkoutRecordRequestDto, "date"> {
   const baseRequest = {
     burned_calories: workout.burned_calories,
-    date,
     workout_duration: workout.workout_duration,
     workout_id: workout.workout_id,
   };
@@ -94,15 +93,18 @@ function createUpsertWorkoutRecordRequest(
   };
 }
 
+function createUpsertWorkoutRecordRequest(
+  date: string,
+  workout: WorkoutRecordItemResponseDto,
+): UpsertWorkoutRecordRequestDto {
+  return { ...createWorkoutRecordItemRequest(workout), date };
+}
+
 function cloneWorkoutRecord(record: WorkoutRecordItemResponseDto): WorkoutRecordItemResponseDto {
   return {
     ...record,
     ...(record.set_list ? { set_list: record.set_list.map((set) => ({ ...set })) } : {}),
   };
-}
-
-function createUpsertWorkoutRecordRequests(date: string, records: WorkoutRecordItemResponseDto[]) {
-  return records.map((record) => createUpsertWorkoutRecordRequest(date, record));
 }
 
 function serializeWorkoutRecordRequest(date: string, workout: WorkoutRecordItemResponseDto) {
@@ -115,7 +117,7 @@ function areSameWorkoutIds(left: number[], right: number[]) {
   );
 }
 
-function canSaveWorkoutRecordsWithoutReset(
+function canSaveWorkoutRecordsWithoutReplace(
   currentRecords: WorkoutRecordItemResponseDto[],
   nextRecords: WorkoutRecordItemResponseDto[],
 ) {
@@ -140,13 +142,13 @@ function getWorkoutRecordSavePlan({
   date: string;
   nextRecords: WorkoutRecordItemResponseDto[];
 }) {
-  const shouldResetBeforeUpsert = !canSaveWorkoutRecordsWithoutReset(currentRecords, nextRecords);
+  const shouldReplaceAll = !canSaveWorkoutRecordsWithoutReplace(currentRecords, nextRecords);
 
-  if (shouldResetBeforeUpsert) {
+  if (shouldReplaceAll) {
     return {
       deleteWorkoutIds: [],
-      shouldResetBeforeUpsert,
-      upsertRequests: createUpsertWorkoutRecordRequests(date, nextRecords),
+      shouldReplaceAll,
+      upsertRequests: [],
     };
   }
 
@@ -173,14 +175,14 @@ function getWorkoutRecordSavePlan({
 
   return {
     deleteWorkoutIds,
-    shouldResetBeforeUpsert,
+    shouldReplaceAll,
     upsertRequests,
   };
 }
 
 function hasWorkoutRecordSaveChanges(savePlan: ReturnType<typeof getWorkoutRecordSavePlan>) {
   return (
-    savePlan.shouldResetBeforeUpsert ||
+    savePlan.shouldReplaceAll ||
     savePlan.deleteWorkoutIds.length > 0 ||
     savePlan.upsertRequests.length > 0
   );
@@ -269,22 +271,26 @@ export default function WorkoutRecordEditPage() {
     try {
       setIsSavePending(true);
 
-      if (savePlan.shouldResetBeforeUpsert) {
-        if (serverWorkouts.length > 0) {
-          await deleteTodayWorkoutRecord({ date: dateKey });
-        }
-      } else if (savePlan.deleteWorkoutIds.length === serverWorkouts.length) {
-        if (serverWorkouts.length > 0) {
-          await deleteTodayWorkoutRecord({ date: dateKey });
-        }
+      if (savePlan.shouldReplaceAll) {
+        // 순서가 바뀌면 그날 운동을 다시 넣어야 한다. 중간에 끊겨도 기록이 사라지지 않게 한 번에 보낸다
+        await replaceWorkoutRecords({
+          date: dateKey,
+          workout_list: draftRecords.map(createWorkoutRecordItemRequest),
+        });
       } else {
-        for (const workoutId of savePlan.deleteWorkoutIds) {
-          await deleteTodayWorkoutRecord({ date: dateKey, workout_id: workoutId });
+        if (savePlan.deleteWorkoutIds.length === serverWorkouts.length) {
+          if (serverWorkouts.length > 0) {
+            await deleteTodayWorkoutRecord({ date: dateKey });
+          }
+        } else {
+          for (const workoutId of savePlan.deleteWorkoutIds) {
+            await deleteTodayWorkoutRecord({ date: dateKey, workout_id: workoutId });
+          }
         }
-      }
 
-      for (const request of savePlan.upsertRequests) {
-        await upsertWorkoutRecord(request);
+        for (const request of savePlan.upsertRequests) {
+          await upsertWorkoutRecord(request);
+        }
       }
 
       queryClient.setQueryData<WorkoutRecordResponseDto>(workoutKeys.records.byDate(dateKey), {

@@ -992,12 +992,39 @@ function FolderPanel({
     data: folders,
     isPending: isFolderPending,
     isError: isFolderError,
+    isFetching: isFolderFetching,
+    isFetchNextPageError: isFolderNextPageError,
+    hasNextPage: hasNextFolderPage,
+    fetchNextPage: fetchNextFolderPage,
     refetch: refetchFolderList,
   } = useFolderListInfiniteQuery({
     enabled: isActive,
     limit: MENU_SEARCH_PAGE_LIMIT,
   });
   const folderList = folders?.pages.flatMap((page) => page.folder_list) ?? [];
+  const folderLoadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  // 목록 끝이 보이면 다음 폴더를 이어서 불러온다
+  useEffect(() => {
+    const target = folderLoadMoreRef.current;
+    if (!target || !isActive || !hasNextFolderPage || isFolderFetching || isFolderError) return;
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) {
+        void fetchNextFolderPage({ cancelRefetch: false });
+      }
+    });
+
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [
+    fetchNextFolderPage,
+    folderList.length,
+    hasNextFolderPage,
+    isActive,
+    isFolderError,
+    isFolderFetching,
+  ]);
 
   return (
     <div className={styles.searchContent}>
@@ -1005,7 +1032,7 @@ function FolderPanel({
         <section className={styles.loadingContainer}>
           <LoadingIndicator iconSize={24} />
         </section>
-      ) : isFolderError ? (
+      ) : isFolderError && !folders ? (
         <div className={styles.emptyResultContainer}>
           <section className={`${styles.emptyResult} ${styles.folderEmptyResult}`}>
             <p className="body-l-medium">폴더를 불러오지 못했어요</p>
@@ -1051,6 +1078,33 @@ function FolderPanel({
               </button>
             </article>
           ))}
+          {isFolderError ? (
+            <section className={styles.emptyResult}>
+              <p className="body-s-medium">
+                {isFolderNextPageError
+                  ? "폴더를 더 불러오지 못했어요"
+                  : "폴더를 새로고침하지 못했어요"}
+              </p>
+              <Button
+                variant="text"
+                size="xs"
+                disabled={isFolderFetching}
+                onClick={() => {
+                  if (isFolderNextPageError) {
+                    void fetchNextFolderPage({ cancelRefetch: false });
+                  } else {
+                    void refetchFolderList();
+                  }
+                }}
+              >
+                다시 시도
+              </Button>
+            </section>
+          ) : hasNextFolderPage ? (
+            <div ref={folderLoadMoreRef} className={styles.loadMoreState}>
+              <LoadingIndicator iconSize={24} />
+            </div>
+          ) : null}
           {folderList.length === 0 && (
             <section className={styles.searchEmptyResult}>
               <img src="/icons/characters/search-mono.png" alt="" aria-hidden="true" width={200} />
