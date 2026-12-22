@@ -17,6 +17,7 @@ import {
   useFolderDraftSetName,
 } from "@/features/personal-menu/folder/stores/folderDraft.store";
 import styles from "@/features/personal-menu/folder/styles/CreateFolderPage.module.css";
+import { isDeletedMenu } from "@/features/personal-menu/folder/utils/isDeletedMenu";
 import { PATH } from "@/router/path";
 import { isRequestAbortError } from "@/shared/api/requestCancellation";
 import { Button } from "@/shared/commons/button/Button";
@@ -172,6 +173,7 @@ export default function CreateFolderPage() {
                   weight={viewMenu.weight ?? undefined}
                   unit={viewMenu.unit}
                   quantity={requestMenu.menuQuantity}
+                  isDeleted={isDeletedMenu(viewMenu)}
                   icon="delete"
                   onClick={() => handleMenuDetailOpen(requestMenu.menuId)}
                   onIconClick={() => removeSelectedMenu(requestMenu.menuId)}

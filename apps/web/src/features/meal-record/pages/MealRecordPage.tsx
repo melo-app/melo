@@ -1,3 +1,4 @@
+import { useActivity } from "@stackflow/react";
 import { isToday } from "date-fns";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -160,7 +161,15 @@ export default function MealRecordPage() {
   // 요약 값은 고른 끼니의 칼로리 합이라 끼니 이름을 함께 쓴다
   const mealTypeLabel = MEAL_TYPE_OPTIONS.find((option) => option.key === mealType)?.label ?? "";
 
-  const { data: currentMenus, isPending: isSummaryReady } = useDayMealsQuery(dateKey);
+  const {
+    data: currentMenus,
+    isPending: isSummaryReady,
+    isError: isDayMealsError,
+  } = useDayMealsQuery(dateKey);
+  const { isActive } = useActivity();
+  const hasLeftForFailureRef = useRef(false);
+  // 다시 불러오다 실패해도 받아 둔 기록이 있으면 그대로 쓴다
+  const isMealRecordUnavailable = isDayMealsError && !currentMenus;
 
   const { mutateAsync: registerMealAsync, isPending: isRegisterPending } =
     useTodayMealRecordRegisterMutation();
@@ -555,6 +564,16 @@ export default function MealRecordPage() {
     navigateBack({ fallbackTo: PATH.HOME });
   };
 
+  // 식사 기록을 불러오지 못하면 기록이 없는 것처럼 보이지 않게, 안내하고 이전 화면으로 돌아간다.
+  // 이 화면이 맨 위일 때 한 번만 돌아가야 다른 화면을 닫지 않는다
+  useEffect(() => {
+    if (!isMealRecordUnavailable || !isActive || hasLeftForFailureRef.current) return;
+
+    hasLeftForFailureRef.current = true;
+    toast.error("식사 기록을 불러오지 못했어요", "잠시 후 다시 시도해주세요");
+    navigateBack({ fallbackTo: PATH.HOME, skipBackHandler: true });
+  }, [isActive, isMealRecordUnavailable]);
+
   const handleExit = () => {
     clearAllDrafts();
     navigateBack({
@@ -567,7 +586,7 @@ export default function MealRecordPage() {
     navigate(getMealSearchPath(dateKey, mealType));
   };
 
-  if (isSummaryReady) return <MealRecordPageSkeleton onBack={handleBack} />;
+  if (isSummaryReady || isMealRecordUnavailable) return <MealRecordPageSkeleton onBack={handleBack} />;
 
   return (
     <section className={`${styles.page} page`}>

@@ -17,6 +17,7 @@ import {
   useFolderDraftSetDraft,
 } from "@/features/personal-menu/folder/stores/folderDraft.store";
 import styles from "@/features/personal-menu/folder/styles/FolderDetailPage.module.css";
+import { isDeletedMenu } from "@/features/personal-menu/folder/utils/isDeletedMenu";
 import { PATH } from "@/router/path";
 import { getFolderDetailPath, getMealSearchPath } from "@/router/pathHelpers";
 import { isRequestAbortError } from "@/shared/api/requestCancellation";
@@ -78,11 +79,6 @@ function scaleCaloriesByQuantity(menu: MenuSimpleResponseDto, quantity: number) 
 }
 
 const DELETED_MENU_MESSAGE = "삭제된 음식이라 담을 수 없어요";
-
-// 폴더 응답의 음식 타입에는 is_deleted가 없어서, 서버가 내려준 값을 그대로 읽는다(끼니 요약과 같은 방식)
-function isDeletedMenu(folderMenu: FolderDetailMenu) {
-  return (folderMenu.menu as { is_deleted?: unknown }).is_deleted === 1;
-}
 
 // screen: DIET-03-001
 export default function FolderDetailPage() {
@@ -177,7 +173,7 @@ export default function FolderDetailPage() {
 
   // 지운 내 음식은 폴더에 '삭제됨'으로 남지만 담을 수 없다(폴더 수정에서 직접 뺀다)
   const selectableFolderMenus = serverFolderMenus.filter(
-    (folderMenu) => !isDeletedMenu(folderMenu),
+    (folderMenu) => !isDeletedMenu(folderMenu.menu),
   );
   const areAllFolderMenusSelected =
     selectableFolderMenus.length > 0 &&
@@ -269,7 +265,7 @@ export default function FolderDetailPage() {
       return;
     }
 
-    if (isDeletedMenu(folderMenu)) {
+    if (isDeletedMenu(folderMenu.menu)) {
       toast.warning(DELETED_MENU_MESSAGE);
       return;
     }
@@ -398,7 +394,7 @@ export default function FolderDetailPage() {
                 weight={folderMenu.menu.weight}
                 unit={folderMenu.menu.unit}
                 quantity={folderMenu.quantity}
-                isDeleted={isDeletedMenu(folderMenu)}
+                isDeleted={isDeletedMenu(folderMenu.menu)}
                 icon={"add"}
                 state={isSelected}
                 onClick={() => handleMenuDetailOpen(folderMenu)}
