@@ -1143,6 +1143,24 @@ exports[`API route contract HomeController routes 1`] = `
     "roles": null,
     "status": 201,
   },
+  "POST /home/workout/replace": {
+    "filters": [],
+    "guards": [
+      "AuthGuard()",
+    ],
+    "handler": "replaceWorkoutRecords",
+    "interceptors": [
+      "ResponseTransformInterceptor",
+    ],
+    "params": [
+      "0: @GetUser() UserEntity",
+      "1: @Body() ReplaceWorkoutRecordsRequestDto",
+    ],
+    "pipes": [],
+    "responseMessage": "Workout records replaced successfully",
+    "roles": null,
+    "status": 201,
+  },
 }
 `;
 

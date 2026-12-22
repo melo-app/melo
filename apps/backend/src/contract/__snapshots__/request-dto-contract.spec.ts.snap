@@ -1691,6 +1691,91 @@ exports[`API request DTO contract RegisteredMenuListRequestDto 1`] = `
 }
 `;
 
+exports[`API request DTO contract ReplaceWorkoutRecordItemRequestDto 1`] = `
+{
+  "burned_calories": {
+    "designType": "Number",
+    "hasTransform": false,
+    "transformType": "Number",
+    "validators": [
+      "isNumber [{"allowNaN":false,"allowInfinity":false,"maxDecimalPlaces":1}]",
+      "min [0]",
+    ],
+  },
+  "intensity": {
+    "designType": "Number",
+    "hasTransform": false,
+    "transformType": "Number",
+    "validators": [
+      "isNumber [{}]",
+      "isOptional",
+      "max [2]",
+      "min [0]",
+    ],
+  },
+  "set_list": {
+    "designType": "Array",
+    "hasTransform": false,
+    "transformType": "WorkoutSetRequestDto",
+    "validators": [
+      "isArray",
+      "isOptional",
+      "nestedValidation each message="each value in nested property $property must be either object or array"",
+    ],
+  },
+  "workout_duration": {
+    "designType": "Number",
+    "hasTransform": false,
+    "transformType": "Number",
+    "validators": [
+      "isNumber [{"allowNaN":false,"allowInfinity":false,"maxDecimalPlaces":1}]",
+      "min [0]",
+    ],
+  },
+  "workout_id": {
+    "designType": "Number",
+    "hasTransform": false,
+    "transformType": "Number",
+    "validators": [
+      "isNumber [{}]",
+    ],
+  },
+  "workout_type": {
+    "designType": "String",
+    "hasTransform": false,
+    "transformType": null,
+    "validators": [
+      "isIn [["cardio","weight"]]",
+    ],
+  },
+}
+`;
+
+exports[`API request DTO contract ReplaceWorkoutRecordsRequestDto 1`] = `
+{
+  "date": {
+    "designType": "String",
+    "hasTransform": false,
+    "transformType": null,
+    "validators": [
+      "isDateString [null]",
+      "isNotEmpty",
+    ],
+  },
+  "workout_list": {
+    "designType": "Array",
+    "hasTransform": false,
+    "transformType": "ReplaceWorkoutRecordItemRequestDto",
+    "validators": [
+      "arrayNotEmpty",
+      "arrayUnique",
+      "isArray",
+      "nestedValidation each message="each value in nested property $property must be either object or array"",
+    ],
+  },
+}
+`;
+
 exports[`API request DTO contract RestaurantBrandsRequestDto 1`] = `
 {
   "place_ids": {
@@ -2426,6 +2511,8 @@ exports[`API request DTO contract lists every request DTO 1`] = `
   "RegisterSubCodeRequestDto",
   "RegisterUserInfoRequestDto",
   "RegisterWeightRequestDto",
+  "ReplaceWorkoutRecordItemRequestDto",
+  "ReplaceWorkoutRecordsRequestDto",
   "RestaurantBrandsRequestDto",
   "RestaurantDetailRequestDto",
   "RestaurantPlaceRequestDto",

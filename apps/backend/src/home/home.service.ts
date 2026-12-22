@@ -6,13 +6,21 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  Between,
+  Brackets,
+  EntityManager,
+  In,
+  Repository,
+  SelectQueryBuilder,
+} from 'typeorm';
 import { UserEntity } from '../auth/entity/user/user.entity';
 import { UserInfoEntity } from '../auth/entity/user/userInfo.entity';
 import { MenuEntity } from './entity/menu.entity';
 import { SearchMenuRequestDto } from './dto/request-dto/search-menu-request-dto';
 import { SearchResponseDto } from './dto/response-dto/search-response-dto';
 import { MenuSimpleResponseDto } from './dto/response-dto/menu-simple-response-dto';
+import { FolderMenuResponseDto } from './dto/response-dto/folder-menu-response-dto';
 import { MenuListResponseDto } from './dto/response-dto/menu-list-response-dto';
 import { MenuResponseDto } from './dto/response-dto/menu-response-dto';
 import { RegisterMealRequestDto } from './dto/request-dto/register-meal-request-dto';
@@ -115,6 +123,10 @@ import { DeleteWorkoutRecordRequestDto } from './dto/request-dto/delete-workout-
 import { SearchWorkoutRequestDto } from './dto/request-dto/search-workout-request-dto';
 import { WorkoutDetailRequestDto } from './dto/request-dto/workout-detail-request-dto';
 import { UpsertWorkoutRecordRequestDto } from './dto/request-dto/upsert-workout-record-request-dto';
+import {
+  ReplaceWorkoutRecordItemRequestDto,
+  ReplaceWorkoutRecordsRequestDto,
+} from './dto/request-dto/replace-workout-records-request-dto';
 import { WorkoutIdResponseDto } from './dto/response-dto/workout-id-response-dto';
 import {
   WorkoutRecordItemResponseDto,
@@ -3416,8 +3428,16 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
       user,
       uniqueMenuIds,
     ).getCount();
+    const keptDeletedMenuCount =
+      menuCount !== uniqueMenuIds.length && dto.folder_id
+        ? await this.countDeletedMenusInFolder(
+            user,
+            dto.folder_id,
+            uniqueMenuIds,
+          )
+        : 0;
 
-    if (menuCount !== uniqueMenuIds.length) {
+    if (menuCount + keptDeletedMenuCount !== uniqueMenuIds.length) {
       throw new NotFoundException('Menu not found');
     }
 
@@ -3557,9 +3577,6 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
         folder: {
           id: folder.id,
         },
-        menu: {
-          is_deleted: 0,
-        },
       },
       relations: {
         menu: true,
@@ -3573,7 +3590,7 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
     return new FolderDetailResponseDto(
       folder.name,
       folderMenus.map(
-        (folderMenu) => new MenuSimpleResponseDto(folderMenu.menu),
+        (folderMenu) => new FolderMenuResponseDto(folderMenu.menu),
       ),
       folderMenus.map((folderMenu) => folderMenu.quantity),
       folderMenus.map((folderMenu) => folderMenu.menu_input_mode),
@@ -3617,6 +3634,23 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
           });
         }),
       );
+  }
+
+  // 폴더를 수정할 때, 이미 그 폴더에 있던 삭제된 메뉴는 사용자가 직접 뺄 때까지 그대로 둘 수 있다
+  private async countDeletedMenusInFolder(
+    user: UserEntity,
+    folderId: number,
+    menuIds: number[],
+  ): Promise<number> {
+    const folderMenus = await this.folderMenuRepository.find({
+      where: {
+        folder: { id: folderId, user: { id: user.id } },
+        menu: { id: In(menuIds), is_deleted: 1 },
+      },
+      relations: { menu: true },
+    });
+
+    return new Set(folderMenus.map((folderMenu) => folderMenu.menu.id)).size;
   }
 
   private validateFolderMenuArrays(dto: UpsertFolderRequestDto): void {
@@ -4128,31 +4162,13 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
     user: UserEntity,
     dto: UpsertWorkoutRecordRequestDto,
   ): Promise<WorkoutIdResponseDto> {
-    const workout = await this.workoutRepository.findOne({
-      where: { id: dto.workout_id },
-    });
-
-    if (!workout) {
-      throw new NotFoundException('Workout not found');
-    }
-
-    if (workout.workout_type !== dto.workout_type) {
-      throw new BadRequestException(
-        'workout_type does not match selected workout',
-      );
-    }
-
-    this.validateWorkoutRecordRequest(dto);
-
+    const workout = await this.findWorkoutForRecord(dto);
     const date = dto.date;
 
     await retryOnceOnDuplicateEntry(() =>
       this.workoutRecordRepository.manager.transaction(async (manager) => {
         const workoutRecordRepository =
           manager.getRepository(WorkoutRecordEntity);
-        const workoutRecordSetRepository = manager.getRepository(
-          WorkoutRecordSetEntity,
-        );
 
         let record = await workoutRecordRepository
           .createQueryBuilder('record')
@@ -4171,38 +4187,108 @@ ${SUGAR_ALTERNATIVE_PROMPT_SECTION}
           });
         }
 
-        record.workout_duration = roundToOneDecimal(dto.workout_duration);
-        record.burned_calories = roundToOneDecimal(dto.burned_calories);
-        record.workout_type = dto.workout_type;
-        record.intensity =
-          dto.workout_type === 'cardio' ? (dto.intensity ?? null) : null;
-
-        const savedRecord = await workoutRecordRepository.save(record);
-
-        await workoutRecordSetRepository.delete({
-          workoutRecord: { id: savedRecord.id },
-        });
-
-        if (dto.workout_type === 'weight') {
-          const setRows = (dto.set_list ?? []).map((set) =>
-            workoutRecordSetRepository.create({
-              workoutRecord: savedRecord,
-              set_order: set.set_order,
-              weight: roundToOneDecimal(set.weight),
-              reps: set.reps,
-            }),
-          );
-
-          await workoutRecordSetRepository.save(setRows);
-        }
+        await this.saveWorkoutRecord(manager, record, dto);
       }),
     );
 
     return new WorkoutIdResponseDto(workout.id);
   }
 
+  // 하루 운동을 보낸 목록과 순서로 한 번에 바꾼다. 조회 순서가 id 순이라 지우고 순서대로 다시 넣는다.
+  // 한 트랜잭션이라 중간에 실패하면 원래 기록이 그대로 남는다
+  async replaceWorkoutRecords(
+    user: UserEntity,
+    dto: ReplaceWorkoutRecordsRequestDto,
+  ): Promise<void> {
+    const workouts: WorkoutEntity[] = [];
+    for (const item of dto.workout_list) {
+      workouts.push(await this.findWorkoutForRecord(item));
+    }
+
+    await retryOnceOnDuplicateEntry(() =>
+      this.workoutRecordRepository.manager.transaction(async (manager) => {
+        const workoutRecordRepository =
+          manager.getRepository(WorkoutRecordEntity);
+
+        await workoutRecordRepository.delete({
+          user: { id: user.id },
+          date: dto.date,
+        });
+
+        for (const [index, item] of dto.workout_list.entries()) {
+          const record = workoutRecordRepository.create({
+            user,
+            workout: workouts[index],
+            date: dto.date,
+          });
+
+          await this.saveWorkoutRecord(manager, record, item);
+        }
+      }),
+    );
+  }
+
+  private async findWorkoutForRecord(
+    dto: ReplaceWorkoutRecordItemRequestDto,
+  ): Promise<WorkoutEntity> {
+    const workout = await this.workoutRepository.findOne({
+      where: { id: dto.workout_id },
+    });
+
+    if (!workout) {
+      throw new NotFoundException('Workout not found');
+    }
+
+    if (workout.workout_type !== dto.workout_type) {
+      throw new BadRequestException(
+        'workout_type does not match selected workout',
+      );
+    }
+
+    this.validateWorkoutRecordRequest(dto);
+
+    return workout;
+  }
+
+  private async saveWorkoutRecord(
+    manager: EntityManager,
+    record: WorkoutRecordEntity,
+    dto: ReplaceWorkoutRecordItemRequestDto,
+  ): Promise<void> {
+    const workoutRecordSetRepository = manager.getRepository(
+      WorkoutRecordSetEntity,
+    );
+
+    record.workout_duration = roundToOneDecimal(dto.workout_duration);
+    record.burned_calories = roundToOneDecimal(dto.burned_calories);
+    record.workout_type = dto.workout_type;
+    record.intensity =
+      dto.workout_type === 'cardio' ? (dto.intensity ?? null) : null;
+
+    const savedRecord = await manager
+      .getRepository(WorkoutRecordEntity)
+      .save(record);
+
+    await workoutRecordSetRepository.delete({
+      workoutRecord: { id: savedRecord.id },
+    });
+
+    if (dto.workout_type === 'weight') {
+      const setRows = (dto.set_list ?? []).map((set) =>
+        workoutRecordSetRepository.create({
+          workoutRecord: savedRecord,
+          set_order: set.set_order,
+          weight: roundToOneDecimal(set.weight),
+          reps: set.reps,
+        }),
+      );
+
+      await workoutRecordSetRepository.save(setRows);
+    }
+  }
+
   private validateWorkoutRecordRequest(
-    dto: UpsertWorkoutRecordRequestDto,
+    dto: ReplaceWorkoutRecordItemRequestDto,
   ): void {
     if (dto.workout_type === 'weight') {
       if (!dto.set_list || dto.set_list.length === 0) {
