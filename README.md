@@ -14,7 +14,7 @@ packages/api-types/  백엔드 Swagger에서 생성한 API 타입(make generate)
 .claude/             Claude Code 하네스(훅·스킬·권한)
 .github/             CI(workflows/ci.yml → make check + 날짜 통합 테스트(MySQL·PostgreSQL)), 백엔드 배포(workflows/deploy.yml), 앱 출시 빌드(workflows/mobile-release.yml), PR 템플릿
 .vscode/             에디터 설정(저장 시 eslint 자동 수정)
-docs/                에이전트 작업 흐름, 핵심 범위
+docs/                화면 문서(screens/), 에이전트 작업 흐름, 핵심 범위
 CLAUDE.md            에이전트 공통 규칙(앱별 규칙은 apps/*/CLAUDE.md)
 Makefile             명령 모음(make help). 하네스 공통 타깃은 Makefile.harness
 ```
