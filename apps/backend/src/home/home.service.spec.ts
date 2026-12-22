@@ -508,7 +508,7 @@ describe('HomeService menu search priority', () => {
     );
   });
 
-  it('excludes deleted menus from folder detail', async () => {
+  it('keeps deleted menus in folder detail and marks them', async () => {
     const folderService = Object.create(HomeService.prototype) as any;
     const queryBuilder: Record<string, jest.Mock> = {};
     ['innerJoin', 'where', 'andWhere'].forEach((method) => {
@@ -521,22 +521,35 @@ describe('HomeService menu search priority', () => {
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
     folderService.folderMenuRepository = {
-      find: jest.fn().mockResolvedValue([]),
+      find: jest.fn().mockResolvedValue([
+        {
+          menu: { id: 1, name: '김밥', is_deleted: 0 },
+          quantity: 200,
+          menu_input_mode: 0,
+        },
+        {
+          menu: { id: 2, name: '지운 음식', is_deleted: 1 },
+          quantity: 100,
+          menu_input_mode: 1,
+        },
+      ]),
     };
 
     await expect(
       folderService.getFolderDetail({ id: 50 }, { folder_id: 10 }),
-    ).resolves.toEqual({
+    ).resolves.toMatchObject({
       folder_name: '아침 메뉴',
-      menu_list: [],
-      menu_quantities: [],
-      menu_input_modes: [],
+      menu_list: [
+        { id: 1, is_deleted: 0 },
+        { id: 2, is_deleted: 1 },
+      ],
+      menu_quantities: [200, 100],
+      menu_input_modes: [0, 1],
     });
     expect(folderService.folderMenuRepository.find).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           folder: { id: 10 },
-          menu: { is_deleted: 0 },
         },
       }),
     );

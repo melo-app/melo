@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
-import { MenuSimpleResponseDto } from './menu-simple-response-dto';
+import { FolderMenuResponseDto } from './folder-menu-response-dto';
 
 export class FolderDetailResponseDto {
   @ApiProperty({
@@ -13,11 +13,11 @@ export class FolderDetailResponseDto {
 
   @ValidateNested({ each: true })
   @ApiProperty({
-    type: [MenuSimpleResponseDto],
+    type: [FolderMenuResponseDto],
     description: '메뉴 리스트',
   })
-  @Type(() => MenuSimpleResponseDto)
-  menu_list: MenuSimpleResponseDto[];
+  @Type(() => FolderMenuResponseDto)
+  menu_list: FolderMenuResponseDto[];
 
   @ApiProperty({
     type: [Number],
@@ -35,7 +35,7 @@ export class FolderDetailResponseDto {
 
   constructor(
     folderName: string,
-    menuList: MenuSimpleResponseDto[],
+    menuList: FolderMenuResponseDto[],
     menuQuantities: number[],
     menuInputModes: number[],
   ) {

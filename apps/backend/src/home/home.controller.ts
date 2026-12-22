@@ -74,6 +74,7 @@ import { DeleteWorkoutRecordRequestDto } from './dto/request-dto/delete-workout-
 import { SearchWorkoutRequestDto } from './dto/request-dto/search-workout-request-dto';
 import { WorkoutDetailRequestDto } from './dto/request-dto/workout-detail-request-dto';
 import { UpsertWorkoutRecordRequestDto } from './dto/request-dto/upsert-workout-record-request-dto';
+import { ReplaceWorkoutRecordsRequestDto } from './dto/request-dto/replace-workout-records-request-dto';
 import { WorkoutRecordResponseDto } from './dto/response-dto/workout-record-response-dto';
 import { WorkoutSearchResponseDto } from './dto/response-dto/workout-search-response-dto';
 import { WorkoutDetailResponseDto } from './dto/response-dto/workout-detail-response-dto';
@@ -1429,6 +1430,50 @@ export class HomeController {
     return await this.homeService.upsertWorkoutRecord(
       user,
       upsertWorkoutRecordRequestDto,
+    );
+  }
+
+  // 하루 운동 기록 한 번에 바꾸기
+  @ApiBearerAuth('accessToken')
+  @ApiOperation({
+    summary: '하루 운동 기록 한 번에 바꾸기',
+    description:
+      '그 날짜의 운동 기록을 workout_list로 바꾸고, 보낸 순서대로 저장한다. 실패하면 기존 기록이 그대로 남는다',
+  })
+  @NullApiResponse({
+    status: 201,
+    description: '하루 운동 기록 바꾸기 성공',
+    message: 'Workout records replaced successfully',
+  })
+  @ErrorApiResponse({
+    status: 400,
+    description:
+      'Bad Request  \nbody 입력값의 필드 조건 및 JSON 형식 오류 또는 운동 유형 불일치',
+    message: 'Invalid request body',
+    error: 'BadRequestException',
+  })
+  @ErrorApiResponse({
+    status: 401,
+    description: '유효하지 않거나 기간이 만료된 accessToken',
+    message: 'Invalid or expired accessToken',
+    error: 'UnauthorizedException',
+  })
+  @ErrorApiResponse({
+    status: 404,
+    description: '운동을 찾을 수 없음',
+    message: 'Workout not found',
+    error: 'NotFoundException',
+  })
+  @ResponseMsg('Workout records replaced successfully')
+  @UseGuards(AuthGuard())
+  @Post('/workout/replace')
+  async replaceWorkoutRecords(
+    @GetUser() user: UserEntity,
+    @Body() replaceWorkoutRecordsRequestDto: ReplaceWorkoutRecordsRequestDto,
+  ): Promise<void> {
+    await this.homeService.replaceWorkoutRecords(
+      user,
+      replaceWorkoutRecordsRequestDto,
     );
   }
 

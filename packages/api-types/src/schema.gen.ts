@@ -1151,6 +1151,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/home/workout/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 하루 운동 기록 한 번에 바꾸기
+         * @description 그 날짜의 운동 기록을 workout_list로 바꾸고, 보낸 순서대로 저장한다. 실패하면 기존 기록이 그대로 남는다
+         */
+        post: operations["HomeController_replaceWorkoutRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/menstrual/records": {
         parameters: {
             query?: never;
@@ -2587,7 +2607,7 @@ export interface components {
              */
             menu_input_modes: number[];
             /** @description 메뉴 리스트 */
-            menu_list: components["schemas"]["MenuSimpleResponseDto"][];
+            menu_list: components["schemas"]["FolderMenuResponseDto"][];
             /**
              * @description 각 메뉴의 중량
              * @example [
@@ -2644,6 +2664,99 @@ export interface components {
              * @example 10
              */
             next_cursor: number | null;
+        };
+        FolderMenuResponseDto: {
+            /**
+             * @description 브랜드
+             * @example 맘스터치
+             */
+            brand: string | null;
+            /**
+             * @description 칼로리(g)
+             * @example 594
+             */
+            calories: number;
+            /**
+             * @description 탄수화물(g)
+             * @example 48
+             */
+            carbs: number | null;
+            /**
+             * @description 카테고리
+             * @example 버거류
+             */
+            category: string | null;
+            /**
+             * @description 데이터 분류
+             *     0: 공용
+             *     1: 개인용
+             * @example 0
+             */
+            data_source: number;
+            /**
+             * @description 지방(g)
+             * @example 28
+             */
+            fat: number | null;
+            /**
+             * @description id
+             * @example 1
+             */
+            id: number;
+            /**
+             * @description 삭제 여부
+             *     0: 사용 중
+             *     1: 삭제됨
+             * @example 0
+             */
+            is_deleted: number;
+            /**
+             * @description 메뉴명
+             * @example 싸이버거
+             */
+            name: string;
+            /**
+             * @description 단백질(g)
+             * @example 28
+             */
+            protein: number | null;
+            /**
+             * @description 지방이 0 또는 null인 경우 채워지는 포화지방(g). 그 밖에는 null(키는 항상 있다)
+             * @example 8
+             */
+            sat_fat: number | null;
+            /**
+             * @description 탄수화물이 0 또는 null인 경우 채워지는 당류(g). 그 밖에는 null(키는 항상 있다)
+             * @example 7
+             */
+            sugars: number | null;
+            /**
+             * @description 지방이 0 또는 null인 경우 채워지는 트랜스지방(g). 그 밖에는 null(키는 항상 있다)
+             * @example 0.5
+             */
+            trans_fat: number | null;
+            /**
+             * @description 지방이 0 또는 null인 경우 채워지는 불포화지방(g). 그 밖에는 null(키는 항상 있다)
+             * @example 19.5
+             */
+            un_sat_fat: number | null;
+            /**
+             * @description 중량 단위
+             *     0: g
+             *     1: ml
+             * @example 0
+             */
+            unit: number;
+            /**
+             * @description 단위량
+             * @example 인분
+             */
+            unit_quantity: string;
+            /**
+             * @description 중량
+             * @example 230
+             */
+            weight: number;
         };
         FoodImageRecognitionResponseDto: {
             /**
@@ -3883,6 +3996,45 @@ export interface components {
              * @example 20
              */
             limit?: number | null;
+        };
+        ReplaceWorkoutRecordItemRequestDto: {
+            /**
+             * @description 소모 칼로리
+             * @example 180
+             */
+            burned_calories: number;
+            /**
+             * @description 유산소 강도. 0: 낮음, 1: 보통, 2: 높음
+             * @example 1
+             */
+            intensity?: number | null;
+            /** @description 근력 운동 세트 목록 */
+            set_list?: components["schemas"]["WorkoutSetRequestDto"][] | null;
+            /**
+             * @description 운동 시간(분)
+             * @example 30
+             */
+            workout_duration: number;
+            /**
+             * @description 운동 id
+             * @example 1
+             */
+            workout_id: number;
+            /**
+             * @description 운동 유형
+             * @example weight
+             * @enum {string}
+             */
+            workout_type: "cardio" | "weight";
+        };
+        ReplaceWorkoutRecordsRequestDto: {
+            /**
+             * @description 운동 기록 날짜
+             * @example 2026-07-28
+             */
+            date: string;
+            /** @description 그 날짜에 남길 운동 전체. 보낸 순서대로 저장한다 */
+            workout_list: components["schemas"]["ReplaceWorkoutRecordItemRequestDto"][];
         };
         ResponseDto: Record<string, unknown>;
         RestaurantBrandPlaceResponseDto: {
@@ -9208,6 +9360,91 @@ export interface operations {
                         /** @example Invalid request body */
                         message?: string;
                         /** @example 400 */
+                        statusCode?: number;
+                    };
+                };
+            };
+            /** @description 운동을 찾을 수 없음 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example NotFoundException */
+                        error?: string;
+                        /** @example Workout not found */
+                        message?: string;
+                        /** @example 404 */
+                        statusCode?: number;
+                    };
+                };
+            };
+        };
+    };
+    HomeController_replaceWorkoutRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceWorkoutRecordsRequestDto"];
+            };
+        };
+        responses: {
+            /** @description 하루 운동 기록 바꾸기 성공 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseDto"] & {
+                        /**
+                         * @example null
+                         * @enum {unknown|null}
+                         */
+                        data: null;
+                        /** @example Workout records replaced successfully */
+                        message: string;
+                        /** @example 201 */
+                        statusCode: number;
+                    };
+                };
+            };
+            /**
+             * @description Bad Request
+             *     body 입력값의 필드 조건 및 JSON 형식 오류 또는 운동 유형 불일치
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example BadRequestException */
+                        error?: string;
+                        /** @example Invalid request body */
+                        message?: string;
+                        /** @example 400 */
+                        statusCode?: number;
+                    };
+                };
+            };
+            /** @description 유효하지 않거나 기간이 만료된 accessToken */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example UnauthorizedException */
+                        error?: string;
+                        /** @example Invalid or expired accessToken */
+                        message?: string;
+                        /** @example 401 */
                         statusCode?: number;
                     };
                 };

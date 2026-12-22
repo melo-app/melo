@@ -1296,7 +1296,7 @@
           "menu_list": {
             "description": "메뉴 리스트",
             "items": {
-              "$ref": "#/components/schemas/MenuSimpleResponseDto"
+              "$ref": "#/components/schemas/FolderMenuResponseDto"
             },
             "type": "array"
           },
@@ -1402,6 +1402,124 @@
         "required": [
           "folder_list",
           "next_cursor"
+        ],
+        "type": "object"
+      },
+      "FolderMenuResponseDto": {
+        "properties": {
+          "brand": {
+            "description": "브랜드",
+            "example": "맘스터치",
+            "nullable": true,
+            "type": "string"
+          },
+          "calories": {
+            "description": "칼로리(g)",
+            "example": 594,
+            "type": "number"
+          },
+          "carbs": {
+            "description": "탄수화물(g)",
+            "example": 48,
+            "nullable": true,
+            "type": "number"
+          },
+          "category": {
+            "description": "카테고리",
+            "example": "버거류",
+            "nullable": true,
+            "type": "string"
+          },
+          "data_source": {
+            "description": "데이터 분류  \n0: 공용  \n1: 개인용",
+            "example": 0,
+            "type": "number"
+          },
+          "fat": {
+            "description": "지방(g)",
+            "example": 28,
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "description": "id",
+            "example": 1,
+            "type": "number"
+          },
+          "is_deleted": {
+            "description": "삭제 여부  \n0: 사용 중  \n1: 삭제됨",
+            "example": 0,
+            "type": "number"
+          },
+          "name": {
+            "description": "메뉴명",
+            "example": "싸이버거",
+            "type": "string"
+          },
+          "protein": {
+            "description": "단백질(g)",
+            "example": 28,
+            "nullable": true,
+            "type": "number"
+          },
+          "sat_fat": {
+            "description": "지방이 0 또는 null인 경우 채워지는 포화지방(g). 그 밖에는 null(키는 항상 있다)",
+            "example": 8,
+            "nullable": true,
+            "type": "number"
+          },
+          "sugars": {
+            "description": "탄수화물이 0 또는 null인 경우 채워지는 당류(g). 그 밖에는 null(키는 항상 있다)",
+            "example": 7,
+            "nullable": true,
+            "type": "number"
+          },
+          "trans_fat": {
+            "description": "지방이 0 또는 null인 경우 채워지는 트랜스지방(g). 그 밖에는 null(키는 항상 있다)",
+            "example": 0.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "un_sat_fat": {
+            "description": "지방이 0 또는 null인 경우 채워지는 불포화지방(g). 그 밖에는 null(키는 항상 있다)",
+            "example": 19.5,
+            "nullable": true,
+            "type": "number"
+          },
+          "unit": {
+            "description": "중량 단위  \n0: g  \n1: ml",
+            "example": 0,
+            "type": "number"
+          },
+          "unit_quantity": {
+            "description": "단위량",
+            "example": "인분",
+            "type": "string"
+          },
+          "weight": {
+            "description": "중량",
+            "example": 230,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "data_source",
+          "name",
+          "brand",
+          "category",
+          "unit",
+          "weight",
+          "unit_quantity",
+          "calories",
+          "carbs",
+          "sugars",
+          "protein",
+          "fat",
+          "sat_fat",
+          "trans_fat",
+          "un_sat_fat",
+          "is_deleted"
         ],
         "type": "object"
       },
@@ -3236,6 +3354,76 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "ReplaceWorkoutRecordItemRequestDto": {
+        "properties": {
+          "burned_calories": {
+            "description": "소모 칼로리",
+            "example": 180,
+            "type": "number"
+          },
+          "intensity": {
+            "description": "유산소 강도. 0: 낮음, 1: 보통, 2: 높음",
+            "example": 1,
+            "nullable": true,
+            "type": "number"
+          },
+          "set_list": {
+            "description": "근력 운동 세트 목록",
+            "items": {
+              "$ref": "#/components/schemas/WorkoutSetRequestDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "workout_duration": {
+            "description": "운동 시간(분)",
+            "example": 30,
+            "type": "number"
+          },
+          "workout_id": {
+            "description": "운동 id",
+            "example": 1,
+            "type": "number"
+          },
+          "workout_type": {
+            "description": "운동 유형",
+            "enum": [
+              "cardio",
+              "weight"
+            ],
+            "example": "weight",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workout_id",
+          "workout_duration",
+          "burned_calories",
+          "workout_type"
+        ],
+        "type": "object"
+      },
+      "ReplaceWorkoutRecordsRequestDto": {
+        "properties": {
+          "date": {
+            "description": "운동 기록 날짜",
+            "example": "2026-07-28",
+            "type": "string"
+          },
+          "workout_list": {
+            "description": "그 날짜에 남길 운동 전체. 보낸 순서대로 저장한다",
+            "items": {
+              "$ref": "#/components/schemas/ReplaceWorkoutRecordItemRequestDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "date",
+          "workout_list"
+        ],
         "type": "object"
       },
       "ResponseDto": {
@@ -12252,6 +12440,141 @@
           }
         ],
         "summary": "운동 상세 내역",
+        "tags": [
+          "홈 탭"
+        ]
+      }
+    },
+    "/home/workout/replace": {
+      "post": {
+        "description": "그 날짜의 운동 기록을 workout_list로 바꾸고, 보낸 순서대로 저장한다. 실패하면 기존 기록이 그대로 남는다",
+        "operationId": "HomeController_replaceWorkoutRecords",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceWorkoutRecordsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "enum": [
+                            null
+                          ],
+                          "example": null,
+                          "nullable": true
+                        },
+                        "message": {
+                          "example": "Workout records replaced successfully",
+                          "type": "string"
+                        },
+                        "statusCode": {
+                          "example": 201,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "statusCode",
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "하루 운동 기록 바꾸기 성공"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "example": "BadRequestException",
+                      "type": "string"
+                    },
+                    "message": {
+                      "example": "Invalid request body",
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "example": 400,
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request  \nbody 입력값의 필드 조건 및 JSON 형식 오류 또는 운동 유형 불일치"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "example": "UnauthorizedException",
+                      "type": "string"
+                    },
+                    "message": {
+                      "example": "Invalid or expired accessToken",
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "example": 401,
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "유효하지 않거나 기간이 만료된 accessToken"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error": {
+                      "example": "NotFoundException",
+                      "type": "string"
+                    },
+                    "message": {
+                      "example": "Workout not found",
+                      "type": "string"
+                    },
+                    "statusCode": {
+                      "example": 404,
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
+            "description": "운동을 찾을 수 없음"
+          }
+        },
+        "security": [
+          {
+            "accessToken": []
+          }
+        ],
+        "summary": "하루 운동 기록 한 번에 바꾸기",
         "tags": [
           "홈 탭"
         ]
